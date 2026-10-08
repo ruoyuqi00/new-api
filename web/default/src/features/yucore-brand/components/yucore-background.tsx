@@ -19,12 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { lazy, Suspense } from 'react'
 
 import { useTheme } from '@/context/theme-provider'
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
-
-import {
-  readYucoreGraphicsBackend,
-  shouldUseYucoreDynamicGraphics,
-} from './yucore-motion-performance'
 
 const LazyYucoreSignalFieldWebgl = lazy(() =>
   import('./yucore-signal-field-webgl').then((module) => ({
@@ -52,12 +48,11 @@ export type YucoreBackgroundPreparation = 'none' | 'signal' | 'all'
 
 export function YucoreBackground(props: YucoreBackgroundProps) {
   const { resolvedTheme } = useTheme()
+  const effects = useVisualEffects()
   const intensity = props.intensity ?? 'calm'
   const active = props.active !== false
   const preparation = props.preparation ?? (active ? 'all' : 'none')
-  const dynamicGraphicsEnabled = shouldUseYucoreDynamicGraphics(
-    readYucoreGraphicsBackend()
-  )
+  const dynamicGraphicsEnabled = effects.dynamicGraphics
   const signalPrepared = preparation !== 'none' && dynamicGraphicsEnabled
   const earthPrepared = preparation === 'all'
 
@@ -88,6 +83,7 @@ export function YucoreBackground(props: YucoreBackgroundProps) {
             coreMode={props.coreMode}
             corePlacement={props.corePlacement}
             intensity={intensity}
+            motionProfile={effects.quality}
             className={cn(
               'z-[2]',
               intensity === 'calm' && 'opacity-[0.7]',
@@ -123,6 +119,7 @@ export function YucoreBackground(props: YucoreBackgroundProps) {
                 active={props.active}
                 colorMode={resolvedTheme}
                 density={intensity === 'hero' ? 'loader' : 'persistent'}
+                motionProfile={effects.quality}
               />
             </Suspense>
           ) : (

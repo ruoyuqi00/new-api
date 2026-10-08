@@ -27,6 +27,41 @@ import {
 } from './yucore-motion-performance'
 
 describe('YuCore motion performance profile', () => {
+  test('privacy-masked renderer labels are unknown rather than proof of hardware acceleration', () => {
+    for (const renderer of ['WebKit WebGL', 'WebGL', 'Mozilla', 'ANGLE']) {
+      assert.equal(classifyYucoreGraphicsBackend(true, renderer), 'unknown')
+    }
+    assert.equal(classifyYucoreGraphicsBackend(true, 'Apple M2'), 'hardware')
+  })
+
+  test('the temporary graphics probe rejects major caveats and releases its context', () => {
+    let options: WebGLContextAttributes | undefined
+    let released = false
+    const host = {
+      document: {
+        createElement: () => ({
+          getContext: (_kind: string, attributes: WebGLContextAttributes) => {
+            options = attributes
+            return {
+              RENDERER: 1,
+              getParameter: () => 'Apple M2',
+              getExtension: (name: string) =>
+                name === 'WEBGL_lose_context'
+                  ? {
+                      loseContext: () => {
+                        released = true
+                      },
+                    }
+                  : null,
+            }
+          },
+        }),
+      },
+    } as unknown as Window
+    assert.equal(readYucoreGraphicsBackend(host), 'hardware')
+    assert.equal(options?.failIfMajorPerformanceCaveat, true)
+    assert.equal(released, true)
+  })
   test('always selects reduced rendering for reduced-motion users', () => {
     assert.equal(
       resolveYucoreMotionProfile({

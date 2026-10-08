@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
 import { useYucoreTranslation } from '../i18n/use-yucore-translation'
@@ -115,17 +116,19 @@ interface YucoreCommandCenterProps {
 
 export function YucoreCommandCenter(props: YucoreCommandCenterProps) {
   const { t } = useYucoreTranslation()
+  const effects = useVisualEffects()
   const [activeIndex, setActiveIndex] = useState(0)
   const activeMode = commandModes[activeIndex]
   const ActiveIcon = activeMode.icon
 
   useEffect(() => {
+    if (effects.quality === 'reduced') return
     const interval = window.setInterval(() => {
       setActiveIndex((index) => (index + 1) % commandModes.length)
     }, 2600)
 
     return () => window.clearInterval(interval)
-  }, [])
+  }, [effects.quality])
 
   return (
     <div className={cn('yucore-command-deck relative', props.className)}>

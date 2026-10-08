@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
 import { getYucoreConsoleMotionMode } from './yucore-console-motion'
@@ -34,6 +35,7 @@ export function YucoreConsoleBackground(props: YucoreConsoleBackgroundProps) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
+  const effects = useVisualEffects()
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || !document.hidden
   )
@@ -47,7 +49,7 @@ export function YucoreConsoleBackground(props: YucoreConsoleBackgroundProps) {
 
   const motionMode = getYucoreConsoleMotionMode(
     pathname,
-    props.active !== false,
+    props.active !== false && effects.quality === 'full',
     documentVisible
   )
 

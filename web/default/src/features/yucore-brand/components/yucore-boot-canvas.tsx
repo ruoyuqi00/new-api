@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useRef } from 'react'
 
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
 import {
@@ -34,6 +35,7 @@ interface YucoreBootCanvasProps {
 const DEFAULT_BOOT_DURATION_MS = 5200
 
 export function YucoreBootCanvas(props: YucoreBootCanvasProps) {
+  const effects = useVisualEffects()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const durationMs =
     props.durationMs && props.durationMs > 0
@@ -41,6 +43,7 @@ export function YucoreBootCanvas(props: YucoreBootCanvasProps) {
       : DEFAULT_BOOT_DURATION_MS
 
   useEffect(() => {
+    if (!effects.dynamicGraphics) return
     const canvas = canvasRef.current
     if (!canvas) return
 
@@ -50,7 +53,9 @@ export function YucoreBootCanvas(props: YucoreBootCanvasProps) {
     let worker: Worker | undefined
     let resizeObserver: ResizeObserver | undefined
     let handleVisibilityChange: (() => void) | undefined
-    const budget = getYucoreMotionBudget(readYucoreMotionProfile())
+    const budget = getYucoreMotionBudget(
+      effects.quality === 'full' ? readYucoreMotionProfile() : effects.quality
+    )
     const startFallback = () => {
       void import('./yucore-boot-renderer').then((renderer) => {
         if (!disposed) {
@@ -132,10 +137,11 @@ export function YucoreBootCanvas(props: YucoreBootCanvasProps) {
       worker?.postMessage({ type: 'dispose' })
       worker?.terminate()
     }
-  }, [durationMs])
+  }, [durationMs, effects.quality, effects.dynamicGraphics])
 
   return (
     <canvas
+      key={`${durationMs}:${effects.quality}:${effects.dynamicGraphics}`}
       ref={canvasRef}
       className={cn(
         'yucore-boot-canvas absolute inset-0 h-full w-full',

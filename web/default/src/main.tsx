@@ -39,6 +39,7 @@ import {
   shouldNavigateToServerError,
   shouldShowGlobalQueryErrorToast,
 } from '@/lib/query-error-policy'
+import { initializeVisualEffects } from '@/lib/visual-effects'
 
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
@@ -54,6 +55,7 @@ import './styles/index.css'
 // VChart theme is driven by our ThemeProvider (html.light/html.dark) via per-chart `theme` prop.
 initializeFrontendCache()
 installBuildMetadata()
+initializeVisualEffects()
 
 function normalizeSystemName(name: unknown): string {
   const trimmed = typeof name === 'string' ? name.trim() : ''

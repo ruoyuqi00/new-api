@@ -1,0 +1,86 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/* The document flag also reaches menus and dialogs rendered outside the brand shell. */
+html[data-yucore-effects='balanced'] .yucore-app-shell *,
+html[data-yucore-effects='balanced'] [data-slot='dialog-content'],
+html[data-yucore-effects='balanced'] [data-slot='sheet-content'] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-yucore-effects='balanced'] .yucore-console-background *,
+html[data-yucore-effects='balanced'] .yucore-console-background::before,
+html[data-yucore-effects='balanced'] .yucore-console-background::after {
+  animation: none !important;
+}
+
+html[data-yucore-effects='reduced'] body *,
+html[data-yucore-effects='reduced'] body *::before,
+html[data-yucore-effects='reduced'] body *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Finish entrance/reveal animations in place so content never stays transparent.
+   Real loading spinners remain available; decorative loops run only once. */
+html[data-yucore-effects='reduced'] .yucore-app-shell *:not(.animate-spin),
+html[data-yucore-effects='reduced'] .yucore-app-shell *::before,
+html[data-yucore-effects='reduced'] .yucore-app-shell *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  will-change: auto !important;
+}
+
+html[data-yucore-effects='reduced'] .yucore-console-background,
+html[data-yucore-effects='reduced'] .yucore-console-background *,
+html[data-yucore-effects='reduced'] .yucore-console-background::before,
+html[data-yucore-effects='reduced'] .yucore-console-background::after,
+html[data-yucore-effects='reduced'] .yucore-background-static *,
+html[data-yucore-effects='reduced'] .yucore-background-static *::before,
+html[data-yucore-effects='reduced'] .yucore-background-static *::after {
+  animation: none !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+}
+
+html[data-yucore-effects='reduced'] .yucore-app-shell .yucore-workbench-header,
+html[data-yucore-effects='reduced'] .yucore-app-shell .yucore-public-header,
+html[data-yucore-effects='reduced']
+  .yucore-app-shell
+  [data-slot='sidebar-inner'] {
+  background: var(--background) !important;
+}
+
+html[data-yucore-effects='reduced'] [data-slot='dialog-content'],
+html[data-yucore-effects='reduced'] [data-slot='sheet-content'],
+html[data-yucore-effects='reduced'] [data-slot='popover-content'],
+html[data-yucore-effects='reduced'] [data-slot='dropdown-menu-content'] {
+  background-color: var(--popover) !important;
+}
+
+html[data-yucore-effects='reduced']
+  .yucore-app-shell
+  [class*='landing-animate'],
+html[data-yucore-effects='reduced'] .yucore-app-shell .animate-appear,
+html[data-yucore-effects='reduced'] .yucore-app-shell .animate-appear-zoom {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+}

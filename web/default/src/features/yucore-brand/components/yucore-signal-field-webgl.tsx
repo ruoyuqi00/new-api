@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useRef } from 'react'
 
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
 import {
@@ -492,15 +493,19 @@ function getIntensityValue(
 }
 
 export function YucoreSignalFieldWebgl(props: YucoreSignalFieldWebglProps) {
+  const effects = useVisualEffects()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const activeRef = useRef(props.active !== false)
   const activationRef = useRef<((active: boolean) => void) | null>(null)
   const resourcePropsRef = useRef(props)
   resourcePropsRef.current = props
-  const motionProfile = props.motionProfile ?? readYucoreMotionProfile()
+  const motionProfile =
+    props.motionProfile ??
+    (effects.quality === 'full' ? readYucoreMotionProfile() : effects.quality)
   const resourceKey = getSignalFieldResourceKey({ ...props, motionProfile })
 
   useEffect(() => {
+    if (!effects.dynamicGraphics) return
     const resourceProps = resourcePropsRef.current
     const budget = getYucoreMotionBudget(motionProfile)
     const canvas = canvasRef.current
@@ -782,7 +787,7 @@ export function YucoreSignalFieldWebgl(props: YucoreSignalFieldWebglProps) {
       gl.deleteBuffer(buffer)
       gl.deleteProgram(program)
     }
-  }, [motionProfile, resourceKey])
+  }, [motionProfile, resourceKey, effects.dynamicGraphics])
 
   useEffect(() => {
     activationRef.current?.(props.active !== false)

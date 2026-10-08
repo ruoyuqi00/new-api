@@ -20,6 +20,7 @@ import { Outlet, useRouterState } from '@tanstack/react-router'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
 import type { ReactNode } from 'react'
 
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import {
   CARD_ITEM_VARIANTS,
   CARD_STAGGER_VARIANTS,
@@ -38,6 +39,7 @@ interface PageTransitionProps {
 
 export function PageTransition(props: PageTransitionProps) {
   const shouldReduce = useReducedMotion()
+  const effects = useVisualEffects()
 
   if (shouldReduce) {
     return <div className={props.className}>{props.children}</div>
@@ -45,9 +47,17 @@ export function PageTransition(props: PageTransitionProps) {
 
   return (
     <motion.div
-      initial={MOTION_VARIANTS.pageEnter.initial}
+      initial={
+        effects.quality === 'reduced'
+          ? false
+          : MOTION_VARIANTS.pageEnter.initial
+      }
       animate={MOTION_VARIANTS.pageEnter.animate}
-      transition={MOTION_TRANSITION.default}
+      transition={
+        effects.quality === 'reduced'
+          ? MOTION_TRANSITION.none
+          : MOTION_TRANSITION.default
+      }
       className={props.className}
     >
       {props.children}
@@ -57,6 +67,7 @@ export function PageTransition(props: PageTransitionProps) {
 
 export function AnimatedOutlet() {
   const shouldReduce = useReducedMotion()
+  const effects = useVisualEffects()
   // Key the page transition by the matched route id, not the resolved pathname.
   // Navigating between params of the same route (e.g. dashboard tabs served by
   // /dashboard/$section) then re-renders in place instead of remounting the
@@ -76,9 +87,17 @@ export function AnimatedOutlet() {
   return (
     <motion.div
       key={routeKey}
-      initial={MOTION_VARIANTS.pageEnter.initial}
+      initial={
+        effects.quality === 'reduced'
+          ? false
+          : MOTION_VARIANTS.pageEnter.initial
+      }
       animate={MOTION_VARIANTS.pageEnter.animate}
-      transition={MOTION_TRANSITION.fast}
+      transition={
+        effects.quality === 'reduced'
+          ? MOTION_TRANSITION.none
+          : MOTION_TRANSITION.fast
+      }
       className='flex h-full min-h-0 flex-1 flex-col'
     >
       <Outlet />
@@ -132,7 +151,7 @@ export function TableStaggerContainer(props: StaggerContainerProps) {
   const shouldReduce = useReducedMotion()
 
   if (shouldReduce) {
-    return <>{props.children}</>
+    return props.children
   }
 
   return (

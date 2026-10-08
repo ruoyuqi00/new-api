@@ -19,12 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import type { CSSProperties } from 'react'
 
 import { useTheme } from '@/context/theme-provider'
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
-import {
-  readYucoreGraphicsBackend,
-  shouldUseYucoreDynamicGraphics,
-} from './yucore-motion-performance'
 import { YucoreWebglEarth } from './yucore-webgl-earth'
 
 interface YucorePersistentCoreProps {
@@ -172,12 +169,11 @@ const persistentCoreFieldDots = persistentCoreDots.filter(
 
 export function YucorePersistentCore(props: YucorePersistentCoreProps) {
   const { resolvedTheme } = useTheme()
+  const effects = useVisualEffects()
   if (!props.active) return null
 
-  const animated = props.animated !== false
-  const dynamicGraphicsEnabled = shouldUseYucoreDynamicGraphics(
-    readYucoreGraphicsBackend()
-  )
+  const animated = props.animated !== false && effects.quality !== 'reduced'
+  const dynamicGraphicsEnabled = effects.dynamicGraphics
   const webglActive = props.webglActive ?? (animated && dynamicGraphicsEnabled)
 
   return (
@@ -198,6 +194,7 @@ export function YucorePersistentCore(props: YucorePersistentCoreProps) {
         <span className='yucore-persistent-core-land yucore-persistent-core-land-b absolute inset-[-3%]' />
         {dynamicGraphicsEnabled ? (
           <YucoreWebglEarth
+            motionProfile={effects.quality}
             active={webglActive}
             className='yucore-persistent-core-webgl'
             colorMode={resolvedTheme}

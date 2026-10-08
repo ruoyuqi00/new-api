@@ -131,6 +131,9 @@ export function classifyYucoreGraphicsBackend(
 
   const normalizedRenderer = renderer?.trim()
   if (!normalizedRenderer) return 'unknown'
+  if (/^(?:webkit(?: webgl)?|webgl|mozilla|angle)$/i.test(normalizedRenderer)) {
+    return 'unknown'
+  }
   if (
     SOFTWARE_RENDERER_PATTERNS.some((pattern) =>
       pattern.test(normalizedRenderer)
@@ -159,7 +162,7 @@ export function readYucoreGraphicsBackend(
   try {
     gl = canvas.getContext('webgl', {
       alpha: true,
-      failIfMajorPerformanceCaveat: false,
+      failIfMajorPerformanceCaveat: true,
     })
   } catch {
     gl = null
@@ -169,11 +172,22 @@ export function readYucoreGraphicsBackend(
     return 'unavailable'
   }
 
-  const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
-  const renderer = debugInfo
-    ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
-    : gl.getParameter(gl.RENDERER)
-  const backend = classifyYucoreGraphicsBackend(true, String(renderer ?? ''))
+  let backend: YucoreGraphicsBackend = 'unknown'
+  try {
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
+    const renderer = debugInfo
+      ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+      : gl.getParameter(gl.RENDERER)
+    backend = classifyYucoreGraphicsBackend(true, String(renderer ?? ''))
+  } catch {
+    backend = 'unknown'
+  } finally {
+    try {
+      gl.getExtension('WEBGL_lose_context')?.loseContext()
+    } catch {
+      /* Context extensions may be blocked by privacy settings. */
+    }
+  }
   if (!host) cachedGraphicsBackend = backend
   return backend
 }

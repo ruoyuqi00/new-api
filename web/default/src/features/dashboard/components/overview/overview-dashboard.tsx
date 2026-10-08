@@ -60,6 +60,7 @@ import {
 } from '@/features/yucore-brand'
 import { useYucoreTranslation } from '@/features/yucore-brand/i18n/use-yucore-translation'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { getUserModels } from '@/lib/api'
 import { MOTION_TRANSITION } from '@/lib/motion'
 import { ROLE } from '@/lib/roles'
@@ -354,7 +355,9 @@ function RequestPreview(props: {
   signals: HeroSignal[]
 }) {
   const { t } = useYucoreTranslation()
-  const shouldReduceMotion = useReducedMotion()
+  const systemReduceMotion = useReducedMotion()
+  const effects = useVisualEffects()
+  const shouldReduceMotion = systemReduceMotion || effects.quality === 'reduced'
   const [isCopying, setIsCopying] = useState(false)
   const { copyToClipboard } = useCopyToClipboard({ notify: false })
   const previewCurl = buildCurlCommand({

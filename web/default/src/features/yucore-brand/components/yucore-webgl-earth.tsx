@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useRef } from 'react'
 
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
 import {
@@ -39,8 +40,7 @@ interface YucoreWebglEarthProps {
 
 // Version the public texture URL with its content hash so browsers cannot
 // reuse an older image after a production asset refresh.
-const EARTH_TEXTURE_URL =
-  '/yucore-earth-blue-marble.webp?v=cabfd92bfb306aff'
+const EARTH_TEXTURE_URL = '/yucore-earth-blue-marble.webp?v=cabfd92bfb306aff'
 
 const vertexShaderSource = `
 attribute vec2 a_position;
@@ -283,15 +283,19 @@ function createProgram(gl: WebGLRenderingContext) {
 }
 
 export function YucoreWebglEarth(props: YucoreWebglEarthProps) {
+  const effects = useVisualEffects()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const activeRef = useRef(props.active !== false)
   const activationRef = useRef<((active: boolean) => void) | null>(null)
   const resourcePropsRef = useRef(props)
   resourcePropsRef.current = props
-  const motionProfile = props.motionProfile ?? readYucoreMotionProfile()
+  const motionProfile =
+    props.motionProfile ??
+    (effects.quality === 'full' ? readYucoreMotionProfile() : effects.quality)
   const resourceKey = getEarthResourceKey({ ...props, motionProfile })
 
   useEffect(() => {
+    if (!effects.dynamicGraphics) return
     const resourceProps = resourcePropsRef.current
     const budget = getYucoreMotionBudget(motionProfile)
     const canvas = canvasRef.current
@@ -491,7 +495,7 @@ export function YucoreWebglEarth(props: YucoreWebglEarthProps) {
       gl.deleteTexture(earthTexture)
       gl.deleteProgram(program)
     }
-  }, [motionProfile, resourceKey])
+  }, [motionProfile, resourceKey, effects.dynamicGraphics])
 
   useEffect(() => {
     activationRef.current?.(props.active !== false)

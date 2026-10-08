@@ -20,6 +20,7 @@ import { Link } from '@tanstack/react-router'
 import { CheckCircle2 } from 'lucide-react'
 import { useEffect } from 'react'
 
+import { VisualEffectsSwitch } from '@/components/visual-effects-switch'
 import {
   YUCORE_BRAND_NAME,
   YucoreBackground,
@@ -82,6 +83,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       >
         <YucoreBrandMark />
       </Link>
+
+      <div className='absolute top-4 right-4 z-20 sm:top-8 sm:right-8'>
+        <VisualEffectsSwitch />
+      </div>
 
       <div className='yucore-auth-stage relative z-10 mx-auto grid min-h-svh w-full max-w-7xl items-center gap-8 px-4 py-24 min-[920px]:grid-cols-[1.08fr_0.92fr] min-[920px]:py-16 sm:px-8 lg:px-10'>
         <section className='yucore-auth-visual relative hidden min-h-[min(740px,calc(100svh-8rem))] min-[920px]:flex min-[920px]:flex-col min-[920px]:justify-end'>

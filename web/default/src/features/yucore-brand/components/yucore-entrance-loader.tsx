@@ -19,14 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 
 import { useTheme } from '@/context/theme-provider'
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
 import { useYucoreTranslation } from '../i18n/use-yucore-translation'
 import { YucoreBootCanvas } from './yucore-boot-canvas'
-import {
-  readYucoreGraphicsBackend,
-  shouldUseYucoreDynamicGraphics,
-} from './yucore-motion-performance'
 import { YucoreSignalFieldWebgl } from './yucore-signal-field-webgl'
 import { YucoreWebglEarth } from './yucore-webgl-earth'
 
@@ -860,10 +857,10 @@ function createLoaderSphereVisuals() {
 export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
   const { t } = useYucoreTranslation()
   const { resolvedTheme } = useTheme()
-  const dynamicGraphicsEnabled = shouldUseYucoreDynamicGraphics(
-    readYucoreGraphicsBackend()
-  )
+  const effects = useVisualEffects()
+  const dynamicGraphicsEnabled = effects.dynamicGraphics
   const [mounted, setMounted] = useState(true)
+  const completedRef = useRef(false)
   const [sequenceStage, setSequenceStage] = useState(0)
   const [particleVisuals, setParticleVisuals] = useState<ReturnType<
     typeof createLoaderParticleVisuals
@@ -878,20 +875,31 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
     typeof createLoaderSphereVisuals
   > | null>(null)
   const onCompleteRef = useRef(props.onComplete)
-  const durationMs =
+  const requestedDurationMs =
     props.durationMs && props.durationMs > 0
       ? props.durationMs
       : YUCORE_BOOT_LOADER_DURATION_MS
+  const durationMs = dynamicGraphicsEnabled ? requestedDurationMs : 350
 
   onCompleteRef.current = props.onComplete
 
   useEffect(() => {
+    if (completedRef.current) return
     setMounted(true)
     setSequenceStage(0)
     setParticleVisuals(null)
     setSphereVisuals(null)
     particleVisualsRef.current = null
     sphereVisualsRef.current = null
+
+    if (!dynamicGraphicsEnabled) {
+      const timer = window.setTimeout(() => {
+        completedRef.current = true
+        setMounted(false)
+        onCompleteRef.current?.()
+      }, durationMs)
+      return () => window.clearTimeout(timer)
+    }
 
     const timers = [
       window.setTimeout(() => {
@@ -924,6 +932,7 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
         particleVisualsRef.current = null
       }, durationMs * LOADER_PARTICLE_RELEASE_RATIO),
       window.setTimeout(() => {
+        completedRef.current = true
         setMounted(false)
         onCompleteRef.current?.()
       }, durationMs + 180),
@@ -934,9 +943,25 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
       particleVisualsRef.current = null
       sphereVisualsRef.current = null
     }
-  }, [durationMs])
+  }, [durationMs, dynamicGraphicsEnabled])
 
   if (!mounted) return null
+
+  if (!dynamicGraphicsEnabled) {
+    return (
+      <div
+        className='yucore-entrance-loader yucore-graphics-static bg-background text-foreground fixed inset-0 z-[100] flex items-center justify-center'
+        aria-live='polite'
+      >
+        <div className='text-center'>
+          <span className='text-primary text-2xl font-semibold'>YuCore</span>
+          <p className='text-muted-foreground mt-2 text-sm'>
+            {t('YuCore AI is connecting to the model core')}
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   const particleEffectsMounted =
     particleVisuals && sequenceStage < 5 && dynamicGraphicsEnabled
