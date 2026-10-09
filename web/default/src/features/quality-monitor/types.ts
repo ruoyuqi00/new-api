@@ -16,7 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { SystemTask } from '@/features/system-settings/types'
+
 import type { QualityMonitorPlanInput } from './lib/plan-schema'
+
+export type QualityMonitorTask = SystemTask<
+  { plan?: QualityMonitorPlan },
+  { plan_id?: number; group?: string; model?: string; completed?: boolean }
+>
 
 export type QualityMonitorQuestion =
   QualityMonitorPlanInput['questions'][number]

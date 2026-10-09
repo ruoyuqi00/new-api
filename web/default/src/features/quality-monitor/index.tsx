@@ -24,7 +24,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
@@ -44,7 +44,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { getQualityMonitorOptions, getQualityMonitorResults } from './api'
+import {
+  getLatestQualityMonitorTask,
+  getQualityMonitorOptions,
+  getQualityMonitorResults,
+} from './api'
 import { PlanManager } from './components/plan-manager'
 import { ResultsHistory } from './components/results-history'
 import type { QualityMonitorFilters } from './types'
@@ -74,6 +78,39 @@ export function QualityMonitor() {
     staleTime: 15_000,
     enabled: activeTab === 'results',
   })
+  const latestTask = useQuery({
+    queryKey: ['quality-monitor', 'latest-task'],
+    queryFn: getLatestQualityMonitorTask,
+    enabled: isAdmin,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status === 'pending' || status === 'running' ? 1500 : 10_000
+    },
+  })
+  const task = latestTask.data
+  const isRunning = task?.status === 'pending' || task?.status === 'running'
+  const observedActiveTask = useRef<string | undefined>(undefined)
+  const observedTerminalTask = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (isRunning) {
+      observedActiveTask.current = task?.task_id
+    } else if (task !== undefined) {
+      const terminalTask = task ? `${task.task_id}:${task.status}` : 'none'
+      const changed =
+        observedActiveTask.current !== undefined ||
+        (observedTerminalTask.current !== undefined &&
+          observedTerminalTask.current !== terminalTask)
+      observedActiveTask.current = undefined
+      observedTerminalTask.current = terminalTask
+      if (!changed) return
+      void queryClient.invalidateQueries({
+        queryKey: ['quality-monitor', 'results'],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['quality-monitor', 'plans'],
+      })
+    }
+  }, [isRunning, task, queryClient])
   const items = results.data?.items ?? []
   const passed = items.filter((result) => result.status === 'passed').length
   const wrong = items.filter((result) => result.status === 'failed').length
@@ -231,7 +268,7 @@ export function QualityMonitor() {
                         className='text-warning size-4'
                         aria-hidden='true'
                       />
-                      {t('Wrong answer')}
+                      {t('Answer did not match')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -296,7 +333,13 @@ export function QualityMonitor() {
             </TabsContent>
             {isAdmin && (
               <TabsContent value='plans'>
-                {options.data && <PlanManager options={options.data} />}
+                {options.data && (
+                  <PlanManager
+                    options={options.data}
+                    isRunning={isRunning}
+                    isTaskLoading={latestTask.isLoading}
+                  />
+                )}
                 {options.isLoading && <Skeleton className='h-64 rounded-xl' />}
               </TabsContent>
             )}

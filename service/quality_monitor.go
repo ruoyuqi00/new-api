@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -13,10 +14,19 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/types"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
 var ErrQualityMonitorBusy = errors.New("a quality monitor run is already active")
+
+var qualityMonitorNumber = regexp.MustCompile(`^[+-]?[0-9]+(?:\.[0-9]+)?$`)
+var qualityMonitorFinalNumber = regexp.MustCompile(`(?im)^\s*final_answer\s*[:：]\s*([+-]?[0-9]+(?:\.[0-9]+)?)\s*$`)
+var qualityMonitorFinalLabel = regexp.MustCompile(`(?im)^\s*final_answer\s*[:：]`)
+var qualityMonitorConclusionNumber = regexp.MustCompile(`(?i)(?:最终答案|最終答案|final answer|the answer|答案|最少(?:需要)?(?:取出)?|minimum(?: number)?(?: required)?)\s*(?:是|为|為|需要|取出|is|equals)?\s*[:：=]?\s*[*_$\\()\[\]{} ]*([+-]?[0-9]+(?:\.[0-9]+)?)`)
+var qualityMonitorBoxedNumber = regexp.MustCompile(`\\boxed\s*\{\s*([+-]?[0-9]+(?:\.[0-9]+)?)(?:\s*\\text\{[^{}]*\})?\s*\}`)
+var qualityMonitorBoxedConclusionPrefix = regexp.MustCompile(`(?i)^(?:(?:因此|所以)\s*)?(?:最终答案|最終答案|答案|最少|最终|最終|final answer|the answer|minimum)\s*(?:是|为|為|is)?\s*[:：=]?\s*$`)
+var qualityMonitorNumberEnding = regexp.MustCompile("^[*_`$\\\\()\\[\\]{} \\t]*(?:个|個|颗|顆|只|次|件|人|枚|元|秒|items?|candies|pieces?)?[*_`$\\\\()\\[\\]{} \\t]*(?:$|[。.!！？?;；]|\\n)")
 
 type QualityMonitorGroupOption struct {
 	Name   string   `json:"name"`
@@ -156,6 +166,10 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 			if strings.TrimSpace(q.ExpectedAnswer) == "" {
 				return errors.New("automatic grading requires a reference answer")
 			}
+		case "numeric":
+			if !qualityMonitorNumber.MatchString(strings.TrimSpace(q.ExpectedAnswer)) {
+				return errors.New("numeric matching requires a single numeric reference answer")
+			}
 		default:
 			return errors.New("invalid answer match type")
 		}
@@ -169,6 +183,9 @@ func EvaluateQualityMonitorAnswer(kind, answer, expected string) string {
 	if kind == "manual" {
 		return "ungraded"
 	}
+	if kind == "numeric" {
+		return evaluateQualityMonitorNumericAnswer(answer, expected)
+	}
 	if answer == "" || expected == "" {
 		return "failed"
 	}
@@ -176,6 +193,118 @@ func EvaluateQualityMonitorAnswer(kind, answer, expected string) string {
 		return "passed"
 	}
 	return "failed"
+}
+
+// Numeric grading compares an explicit conclusion, never a substring from the
+// reasoning. Ambiguous answers remain available for manual review.
+func evaluateQualityMonitorNumericAnswer(answer, expected string) string {
+	if !qualityMonitorNumber.MatchString(expected) || answer == "" {
+		return "ungraded"
+	}
+	reference, err := decimal.NewFromString(expected)
+	if err != nil {
+		return "ungraded"
+	}
+	// Examples and quotations are not the model's conclusion.
+	lines := strings.Split(answer, "\n")
+	inCode := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inCode = !inCode
+			lines[i] = ""
+		} else if inCode || strings.HasPrefix(trimmed, ">") {
+			lines[i] = ""
+		}
+	}
+	answer = strings.TrimSpace(strings.Join(lines, "\n"))
+	candidates := qualityMonitorFinalNumber.FindAllStringSubmatch(answer, -1)
+	if len(candidates) != len(qualityMonitorFinalLabel.FindAllStringIndex(answer, -1)) {
+		return "ungraded"
+	}
+	firstParagraph := strings.SplitN(answer, "\n\n", 2)[0]
+	conclusions, valid := qualityMonitorNumericConclusions(firstParagraph)
+	if !valid {
+		return "ungraded"
+	}
+	candidates = append(candidates, conclusions...)
+	// Validate every final label, including indeterminate labels in the opening.
+	for _, line := range strings.Split(answer, "\n") {
+		line = strings.TrimSpace(strings.TrimLeft(line, "#* "))
+		if strings.HasPrefix(line, "最终答案") || strings.HasPrefix(line, "最終答案") || strings.HasPrefix(line, "final answer") {
+			conclusions, valid := qualityMonitorNumericConclusions(line)
+			boxed, boxedValid := qualityMonitorNumericBoxedConclusions(line)
+			if !valid || !boxedValid || len(conclusions)+len(boxed) == 0 {
+				return "ungraded"
+			}
+			candidates = append(candidates, conclusions...)
+			candidates = append(candidates, boxed...)
+		}
+	}
+	boxed, valid := qualityMonitorNumericBoxedConclusions(answer)
+	if !valid {
+		return "ungraded"
+	}
+	candidates = append(candidates, boxed...)
+	if len(candidates) == 0 {
+		plain := strings.Trim(answer, " *_`\n\r\t")
+		if qualityMonitorNumber.MatchString(plain) {
+			candidates = [][]string{{plain, plain}}
+		}
+	}
+	if len(candidates) == 0 {
+		return "ungraded"
+	}
+	conclusion, err := decimal.NewFromString(candidates[0][1])
+	if err != nil {
+		return "ungraded"
+	}
+	for _, candidate := range candidates[1:] {
+		number, err := decimal.NewFromString(candidate[1])
+		if err != nil || !number.Equal(conclusion) {
+			return "ungraded"
+		}
+	}
+	if conclusion.Equal(reference) {
+		return "passed"
+	}
+	return "failed"
+}
+
+func qualityMonitorNumericConclusions(text string) ([][]string, bool) {
+	var conclusions [][]string
+	for _, match := range qualityMonitorConclusionNumber.FindAllStringSubmatchIndex(text, -1) {
+		lineStart := strings.LastIndex(text[:match[0]], "\n") + 1
+		prefix := strings.Trim(strings.TrimSpace(text[lineStart:match[0]]), "*_#")
+		if prefix != "" && prefix != "因此" && prefix != "所以" {
+			continue
+		}
+		tail := text[match[1]:]
+		// Reject fractions, ranges and calculations instead of extracting their
+		// first operand as a complete answer.
+		if !qualityMonitorNumberEnding.MatchString(tail) {
+			return nil, false
+		}
+		conclusions = append(conclusions, []string{text[match[0]:match[1]], text[match[2]:match[3]]})
+	}
+	return conclusions, true
+}
+
+func qualityMonitorNumericBoxedConclusions(text string) ([][]string, bool) {
+	var conclusions [][]string
+	for _, match := range qualityMonitorBoxedNumber.FindAllStringSubmatchIndex(text, -1) {
+		lineStart := strings.LastIndex(text[:match[0]], "\n") + 1
+		prefix := strings.Trim(text[lineStart:match[0]], " *_#$\\[\t")
+		standalone := strings.Trim(text[:match[0]], " *_`$\\[\r\n\t") == "" && strings.Trim(text[match[1]:], " *_`$\\]。.!\r\n\t") == ""
+		if !standalone && !qualityMonitorBoxedConclusionPrefix.MatchString(prefix) {
+			continue
+		}
+		if !qualityMonitorNumberEnding.MatchString(text[match[1]:]) {
+			return nil, false
+		}
+		conclusions = append(conclusions, []string{text[match[0]:match[1]], text[match[2]:match[3]]})
+	}
+	return conclusions, true
 }
 
 type qualityMonitorTaskPayload struct {
@@ -355,6 +484,9 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 							result.Status = EvaluateQualityMonitorAnswer(question.MatchType, result.Answer, question.ExpectedAnswer)
 							if result.AnswerTruncated && question.MatchType != "manual" {
 								result.Status = "failed"
+								if question.MatchType == "numeric" {
+									result.Status = "ungraded"
+								}
 							}
 						}
 						cancel()

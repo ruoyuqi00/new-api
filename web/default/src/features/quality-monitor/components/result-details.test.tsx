@@ -51,7 +51,7 @@ test('renders wrong answer separately from invocation failure and manual review'
   await i18n.changeLanguage('en')
   assert.match(
     renderToStaticMarkup(<ResultStatus status='failed' />),
-    /Wrong answer/
+    /Answer did not match/
   )
   assert.match(
     renderToStaticMarkup(<ResultStatus status='error' />),
@@ -74,6 +74,7 @@ test('shows complete prompt, reference and escaped actual answer with truncation
     /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;\n41/
   )
   assert.match(markup, /Answer truncated/)
+  assert.match(markup, /This does not indicate an API failure/)
   assert.doesNotMatch(markup, /<script>/)
   assert.doesNotMatch(
     markup,

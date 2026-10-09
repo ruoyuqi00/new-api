@@ -41,7 +41,7 @@ const questionSchema = z
         (value) => new TextEncoder().encode(value).length <= 8192,
         'Reference answer must be up to 8 KiB'
       ),
-    match_type: z.enum(['manual', 'exact', 'contains']),
+    match_type: z.enum(['manual', 'exact', 'contains', 'numeric']),
   })
   .refine(
     (question) =>
@@ -49,6 +49,15 @@ const questionSchema = z
       question.expected_answer.trim().length > 0,
     {
       message: 'Reference answer is required for automatic matching',
+      path: ['expected_answer'],
+    }
+  )
+  .refine(
+    (question) =>
+      question.match_type !== 'numeric' ||
+      /^[+-]?\d+(?:\.\d+)?$/.test(question.expected_answer.trim()),
+    {
+      message: 'Enter a single number for numeric matching',
       path: ['expected_answer'],
     }
   )

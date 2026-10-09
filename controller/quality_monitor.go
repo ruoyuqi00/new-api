@@ -79,6 +79,22 @@ func GetQualityMonitorPlans(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": plans})
 }
 
+func GetLatestQualityMonitorRun(c *gin.Context) {
+	if !qualityMonitorAdmin(c) {
+		return
+	}
+	task, err := model.GetLatestSystemTask(model.SystemTaskTypeQualityMonitor)
+	if err != nil {
+		qualityMonitorFailure(c, err)
+		return
+	}
+	if task == nil {
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": nil})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": task.ToResponse()})
+}
+
 func CreateQualityMonitorPlan(c *gin.Context) {
 	if !qualityMonitorAdmin(c) {
 		return
@@ -211,6 +227,12 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 	budget := uint(plan.MaxOutputTokens)
 	stream := false
 	request := &dto.OpenAIResponsesRequest{Model: plan.Models[0], Input: input, Reasoning: &dto.Reasoning{Effort: plan.ReasoningEffort}, MaxOutputTokens: &budget, Stream: &stream, Store: []byte("false")}
+	if question.MatchType == "numeric" {
+		request.Instructions, err = common.Marshal("Solve the question independently. You may explain your reasoning. End your reply with one separate line in the format final_answer: NUMBER, using a single integer or decimal without units. If no single numeric answer can be determined, do not invent one and omit that line.")
+		if err != nil {
+			return service.QualityMonitorProbeResult{}, err
+		}
+	}
 	result := testChannel(ctx, channel, 0, plan.Models[0], string(constant.EndpointTypeOpenAIResponse), false, "", channelTestOptions{Request: request, Group: plan.Groups[0]})
 	if result.localErr != nil {
 		if result.newAPIError != nil {

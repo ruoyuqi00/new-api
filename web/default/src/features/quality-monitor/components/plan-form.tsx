@@ -68,6 +68,7 @@ function QuestionFields(props: {
   const { t } = useTranslation()
   const form = useFormContext<QualityMonitorPlanInput>()
   const errors = form.formState.errors.questions?.[props.index]
+  const matchType = form.watch(`questions.${props.index}.match_type`)
   return (
     <FieldSet className='bg-muted/20 rounded-xl border p-4'>
       <FieldLegend className='mb-0 flex w-full items-center justify-between gap-2 text-sm'>
@@ -118,7 +119,24 @@ function QuestionFields(props: {
             <NativeSelectOption value='contains'>
               {t('Contains (case insensitive)')}
             </NativeSelectOption>
+            <NativeSelectOption value='numeric'>
+              {t('Numeric conclusion')}
+            </NativeSelectOption>
           </NativeSelect>
+          {matchType === 'numeric' && (
+            <FieldDescription>
+              {t(
+                'Compare the final number and keep the full explanation. Ambiguous or truncated answers need review.'
+              )}
+            </FieldDescription>
+          )}
+          {matchType === 'exact' && (
+            <FieldDescription>
+              {t(
+                'The complete reply must match the reference. Use numeric conclusion for a number with explanation.'
+              )}
+            </FieldDescription>
+          )}
         </Field>
         <Field data-invalid={Boolean(errors?.expected_answer)}>
           <FieldLabel htmlFor={`expected-${props.index}`}>
@@ -130,6 +148,11 @@ function QuestionFields(props: {
             rows={2}
             aria-invalid={Boolean(errors?.expected_answer)}
           />
+          {matchType === 'numeric' && (
+            <FieldDescription>
+              {t('Enter one number, such as 21 or -0.5.')}
+            </FieldDescription>
+          )}
           {errors?.expected_answer?.message && (
             <FieldError>{t(errors.expected_answer.message)}</FieldError>
           )}

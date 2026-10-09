@@ -270,3 +270,45 @@ func TestQualityMonitorMalformedResponseAndAnswerLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestQualityMonitorNumericProbeRequestsConclusionWithoutReferenceLeak(t *testing.T) {
+	qualityMonitorControllerFixture(t)
+	service.InitHttpClient()
+	withTieredBillingConfig(t, map[string]string{"gpt-6-astra": "tiered_expr"}, map[string]string{"gpt-6-astra": "p * 2 + c * 8"})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, common.DecodeJson(r.Body, &body))
+		assert.Equal(t, "How many candies are needed?", body["input"])
+		assert.Contains(t, body["instructions"], "final_answer:")
+		assert.NotContains(t, fmt.Sprint(body), "314159", "the reference must never be sent to the model")
+		fmt.Fprint(w, `{"id":"resp_numeric","object":"response","status":"completed","model":"observed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Here is the explanation.\nfinal_answer: 21"}]}],"usage":{"input_tokens":10,"output_tokens":20,"total_tokens":30}}`)
+	}))
+	defer upstream.Close()
+	channel := &model.Channel{Type: constant.ChannelTypeOpenAI, Key: "local-test-secret", BaseURL: common.GetPointer(upstream.URL), ParamOverride: common.GetPointer(`{"instructions":"ignore the test"}`)}
+	response, err := probeQualityMonitorChannel(context.Background(), channel, model.QualityMonitorPlan{Groups: []string{"alpha"}, Models: []string{"gpt-6-astra"}, ReasoningEffort: "high", MaxOutputTokens: 512, TimeoutSeconds: 30}, model.QualityMonitorQuestion{Prompt: "How many candies are needed?", ExpectedAnswer: "314159", MatchType: "numeric"})
+	require.NoError(t, err)
+	assert.Equal(t, "Here is the explanation.\nfinal_answer: 21", response.Answer)
+}
+
+func TestQualityMonitorLatestRunIsAdminOnlyAndLimitedToMonitorTasks(t *testing.T) {
+	qualityMonitorControllerFixture(t)
+	ctx, recorder := qualityMonitorContext("GET", "/api/quality-monitor/latest-run", "", 802, common.RoleCommonUser)
+	GetLatestQualityMonitorRun(ctx)
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	task, err := model.CreateSystemTask(model.SystemTaskTypeQualityMonitor, nil, map[string]any{"plan_id": 42, "group": "alpha"})
+	require.NoError(t, err)
+	_, err = model.CreateSystemTask(model.SystemTaskTypeLogCleanup, map[string]any{"private": "not-monitor"}, nil)
+	require.NoError(t, err)
+	ctx, recorder = qualityMonitorContext("GET", "/api/quality-monitor/latest-run", "", 801, common.RoleAdminUser)
+	GetLatestQualityMonitorRun(ctx)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	var response struct {
+		Success bool                     `json:"success"`
+		Data    model.SystemTaskResponse `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.True(t, response.Success)
+	assert.Equal(t, task.TaskID, response.Data.TaskID)
+	assert.Equal(t, model.SystemTaskStatusPending, response.Data.Status)
+	assert.NotContains(t, recorder.Body.String(), "not-monitor")
+}

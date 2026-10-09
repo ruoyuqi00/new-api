@@ -91,9 +91,10 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	if len(options) > 0 && options[0].Request != nil {
 		custom = &options[0]
 	}
-	var frozenInput, frozenReasoning, frozenBudget []byte
+	var frozenInput, frozenReasoning, frozenBudget, frozenInstructions []byte
 	if custom != nil {
 		frozenInput = bytes.Clone(custom.Request.Input)
+		frozenInstructions = bytes.Clone(custom.Request.Instructions)
 		var err error
 		frozenReasoning, err = common.Marshal(custom.Request.Reasoning)
 		if err != nil {
@@ -493,6 +494,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			return testResult{localErr: err}
 		}
 		frozen["input"] = frozenInput
+		if len(frozenInstructions) > 0 {
+			frozen["instructions"] = frozenInstructions
+		}
 		frozen["reasoning"] = frozenReasoning
 		frozen["max_output_tokens"] = frozenBudget
 		frozen["stream"] = json.RawMessage("false")

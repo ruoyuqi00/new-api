@@ -178,6 +178,95 @@ func TestQualityMonitorAnswerDecisions(t *testing.T) {
 	}
 }
 
+func TestQualityMonitorNumericConclusionMatching(t *testing.T) {
+	cases := []struct{ name, answer, expected, want string }{
+		{"explanation after correct opening", "最少取出 **21 个**。\n\n取9个圆形和12个五角星形，9+12=21。如果不利用形状，则需要29个。", "21", "passed"},
+		{"wrong conclusion mentions reference in reasoning", "最少需要 **29 个**。\n21个不能保证，因此答案是29个。", "21", "failed"},
+		{"substring is not a number match", "答案是121。", "21", "failed"},
+		{"boxed conclusion", "计算过程：9+12=21。\n因此最少为\\[\\boxed{21\\text{ 个}}\\]。", "21", "passed"},
+		{"late labelled boxed conclusion", "计算过程：9+12=21。\n\n最终答案：\\boxed{21}。", "21", "passed"},
+		{"late boxed expression requires review", "final_answer: 21\n\n最终答案：\\boxed{21}+8=29。", "21", "ungraded"},
+		{"final label after calculations", "先计算7+9+12=28，再加1。\n最终答案：29个。", "21", "failed"},
+		{"unlabelled reasoning is not a conclusion", "9个与12个合计21个，但是仍需继续验证。", "21", "ungraded"},
+		{"conflicting conclusions need review", "答案是21个。\n最终答案：29个。", "21", "ungraded"},
+		{"plain answer", " **21** ", "21", "passed"},
+		{"english conclusion", "The answer is **21**.\nHere is the reasoning: 9 + 12 = 21.", "21", "passed"},
+		{"equivalent decimal", "Final answer: -0.50", "-0.5", "passed"},
+		{"fractional digit changes value", "答案是21.1个。", "21", "failed"},
+		{"no numeric conclusion", "暂时无法确定。", "21", "ungraded"},
+		{"invalid numeric reference", "答案是21个。", "twenty one", "ungraded"},
+		{"fraction is not its numerator", "答案是21/2。", "21", "ungraded"},
+		{"expression is not its first operand", "答案是21+8=29。", "21", "ungraded"},
+		{"range is not a single conclusion", "答案是21到29。", "21", "ungraded"},
+		{"alternative is not a single conclusion", "答案是21或者29。", "21", "ungraded"},
+		{"labelled correction to wrong value", "答案是21个。\n\n最终答案：29个。", "21", "ungraded"},
+		{"explicit final field after explanation", "21个不能保证，所以取29个。\nfinal_answer: 29", "21", "failed"},
+		{"conclusion in quoted code is not authoritative", "```text\n答案是21\n```\n以上是假设，还需要验证。", "21", "ungraded"},
+		{"explicit field conflicts with labelled conclusion", "Final answer: 29.\nfinal_answer: 21", "21", "ungraded"},
+		{"boxed operand is not final", "计算过程：\\boxed{21}+8=29。", "21", "ungraded"},
+		{"boxed intermediate is not a conclusion", "计算过程：\\boxed{21}。这只是中间值，还需要验证。", "21", "ungraded"},
+		{"hypothetical boxed answer is not a conclusion", "假设答案为\\boxed{21}。这不能保证，必须取29个。", "21", "ungraded"},
+		{"multiline hypothetical box needs review", "假设答案为\n\\boxed{21}。\n这不能保证，必须取29个。", "21", "ungraded"},
+		{"standalone boxed answer", "\\[\\boxed{21}\\]。", "21", "passed"},
+		{"indeterminate final label in opening paragraph", "答案是21个。\n最终答案：无法确定。", "21", "ungraded"},
+		{"hypothetical is not a conclusion", "假设答案是21个。这不足以保证，必须取29个。", "21", "ungraded"},
+		{"negated conclusion is not an answer", "答案不是21个，而是29个。", "21", "ungraded"},
+		{"conflicting boxed explanation", "最少取出21个。\n\n因此最终为\\boxed{29}。", "21", "ungraded"},
+		{"malformed final field needs review", "final_answer: 21\nfinal_answer: 29 or 30", "21", "ungraded"},
+		{"ambiguous labelled final answer", "Final answer: 21 or 29.\nfinal_answer: 21", "21", "ungraded"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, EvaluateQualityMonitorAnswer("numeric", tc.answer, tc.expected))
+		})
+	}
+	assert.Equal(t, "failed", EvaluateQualityMonitorAnswer("exact", "答案是21个。", "21"), "existing exact semantics must remain strict")
+}
+
+func TestQualityMonitorNumericTruncatedAnswerRequiresReview(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	plan.Questions[0].MatchType = "numeric"
+	plan.Questions[0].ExpectedAnswer = "21"
+	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
+	task, err := StartQualityMonitorRun(plan.ID)
+	require.NoError(t, err)
+	claimed, ok, err := model.ClaimSystemTask(task.ID, model.SystemTaskTypeQualityMonitor, "runner", common.GetTimestamp()+60)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, RunQualityMonitorTask(context.Background(), claimed, "runner", func(context.Context, *model.Channel, model.QualityMonitorPlan, model.QualityMonitorQuestion) (QualityMonitorProbeResult, error) {
+		return QualityMonitorProbeResult{Answer: "答案是21个。", AnswerTruncated: true}, nil
+	}))
+	var result model.QualityMonitorResult
+	require.NoError(t, model.DB.First(&result).Error)
+	assert.Equal(t, "ungraded", result.Status)
+	assert.True(t, result.AnswerTruncated)
+}
+
+func TestQualityMonitorNumericRuleValidationAndFullAnswerPreserved(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	plan.Questions[0].MatchType = "numeric"
+	plan.Questions[0].ExpectedAnswer = "21"
+	require.NoError(t, ValidateQualityMonitorPlan(&plan))
+	plan.Questions[0].ExpectedAnswer = "21个"
+	require.Error(t, ValidateQualityMonitorPlan(&plan))
+	plan.Questions[0].ExpectedAnswer = "21"
+	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
+	task, err := StartQualityMonitorRun(plan.ID)
+	require.NoError(t, err)
+	claimed, ok, err := model.ClaimSystemTask(task.ID, model.SystemTaskTypeQualityMonitor, "numeric-runner", common.GetTimestamp()+60)
+	require.NoError(t, err)
+	require.True(t, ok)
+	answer := "最少取出 **21 个**。\n\n取9个圆形和12个五角星形，理由如下。"
+	require.NoError(t, RunQualityMonitorTask(context.Background(), claimed, "numeric-runner", func(context.Context, *model.Channel, model.QualityMonitorPlan, model.QualityMonitorQuestion) (QualityMonitorProbeResult, error) {
+		return QualityMonitorProbeResult{Answer: answer}, nil
+	}))
+	items, _, err := model.ListQualityMonitorResults(model.QualityMonitorResultFilter{Admin: true, Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, "passed", items[0].Status)
+	assert.Equal(t, answer, items[0].Answer)
+}
+
 func TestQualityMonitorManualRunPausedAndGlobalConflict(t *testing.T) {
 	plan := qualityMonitorFixture(t)
 	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))

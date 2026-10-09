@@ -42,6 +42,27 @@ const validPlan = {
 }
 
 describe('quality monitor plan validation', () => {
+  test('supports numeric conclusion matching with a single numeric reference', () => {
+    const question = { ...validPlan.questions[0], match_type: 'numeric' }
+    for (const expected_answer of ['21', '-0.5', '+21.0']) {
+      assert.equal(
+        qualityMonitorPlanSchema.safeParse({
+          ...validPlan,
+          questions: [{ ...question, expected_answer }],
+        }).success,
+        true
+      )
+    }
+    for (const expected_answer of ['21个', '21 or 29', 'twenty one', '']) {
+      assert.equal(
+        qualityMonitorPlanSchema.safeParse({
+          ...validPlan,
+          questions: [{ ...question, expected_answer }],
+        }).success,
+        false
+      )
+    }
+  })
   test('counts plan names by Unicode characters and question IDs by UTF-8 bytes', () => {
     assert.equal(
       qualityMonitorPlanSchema.safeParse({

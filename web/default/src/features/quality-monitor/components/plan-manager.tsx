@@ -75,7 +75,11 @@ import { qualityMonitorPlanSchema } from '../lib/plan-schema'
 import type { QualityMonitorOptions, QualityMonitorPlan } from '../types'
 import { PlanForm } from './plan-form'
 
-export function PlanManager(props: { options: QualityMonitorOptions }) {
+export function PlanManager(props: {
+  options: QualityMonitorOptions
+  isRunning: boolean
+  isTaskLoading: boolean
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [editorOpen, setEditorOpen] = useState(false)
@@ -103,8 +107,16 @@ export function PlanManager(props: { options: QualityMonitorOptions }) {
   })
   const run = useMutation({
     mutationFn: runQualityMonitorPlan,
-    onSuccess: () => {
-      toast.success(t('Probe queued. Refresh results after completion.'))
+    onSuccess: (result) => {
+      if (result.already_running) {
+        toast.info(
+          t(
+            'A probe is already running. Its results will appear when it completes.'
+          )
+        )
+      } else {
+        toast.success(t('Probe queued. Refresh results after completion.'))
+      }
       void queryClient.invalidateQueries({ queryKey: ['quality-monitor'] })
     },
   })
@@ -132,6 +144,15 @@ export function PlanManager(props: { options: QualityMonitorOptions }) {
           {t('Create plan')}
         </Button>
       </div>
+      {props.isRunning && (
+        <Alert>
+          <AlertDescription>
+            {t(
+              'Probe in progress. Run now becomes available after this round completes.'
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
       {plans.isLoading && <Skeleton className='h-52 rounded-xl' />}
       {plans.isError && (
         <Alert variant='destructive'>
@@ -258,7 +279,9 @@ export function PlanManager(props: { options: QualityMonitorOptions }) {
                 type='button'
                 variant='outline'
                 size='sm'
-                disabled={run.isPending}
+                disabled={
+                  run.isPending || props.isRunning || props.isTaskLoading
+                }
                 onClick={() => run.mutate(plan.id)}
               >
                 <HugeiconsIcon
@@ -266,7 +289,7 @@ export function PlanManager(props: { options: QualityMonitorOptions }) {
                   data-icon='inline-start'
                   aria-hidden='true'
                 />
-                {t('Run now')}
+                {props.isRunning ? t('Probe in progress') : t('Run now')}
               </Button>
               <Button
                 type='button'

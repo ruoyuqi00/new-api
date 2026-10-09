@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import axios from 'axios'
+
 import { api } from '@/lib/api'
 
 import type { QualityMonitorPlanInput } from './lib/plan-schema'
@@ -24,6 +26,7 @@ import type {
   QualityMonitorOptions,
   QualityMonitorPlan,
   QualityMonitorResults,
+  QualityMonitorTask,
 } from './types'
 
 type Response<T> = { success: boolean; message: string; data: T }
@@ -75,9 +78,25 @@ export async function deleteQualityMonitorPlan(id: number): Promise<void> {
 
 export async function runQualityMonitorPlan(
   id: number
-): Promise<{ task_id: string }> {
-  const response = await api.post<Response<{ task_id: string }>>(
-    `${endpoint}/plans/${id}/run`
+): Promise<{ task_id: string; already_running?: boolean }> {
+  try {
+    const response = await api.post<Response<{ task_id: string }>>(
+      `${endpoint}/plans/${id}/run`,
+      undefined,
+      { skipErrorHandler: true }
+    )
+    return response.data.data
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 409) {
+      return { task_id: '', already_running: true }
+    }
+    throw error
+  }
+}
+
+export async function getLatestQualityMonitorTask(): Promise<QualityMonitorTask | null> {
+  const response = await api.get<Response<QualityMonitorTask | null>>(
+    `${endpoint}/latest-run`
   )
   return response.data.data
 }

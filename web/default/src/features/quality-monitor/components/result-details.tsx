@@ -30,7 +30,7 @@ import type { QualityMonitorResult } from '../types'
 
 const statusLabels = {
   passed: 'Passed',
-  failed: 'Wrong answer',
+  failed: 'Answer did not match',
   ungraded: 'Needs review',
   error: 'Call failed',
   skipped: 'Skipped',
@@ -115,6 +115,13 @@ export function ResultDetails(props: {
           </dd>
         </div>
       </dl>
+      {result.status === 'failed' && (
+        <p className='text-warning text-xs'>
+          {t(
+            'The reply did not meet this question’s matching rule. This does not indicate an API failure.'
+          )}
+        </p>
+      )}
       {result.answer_truncated && (
         <p className='text-warning text-xs'>
           {t('Answer truncated at the storage limit')}
