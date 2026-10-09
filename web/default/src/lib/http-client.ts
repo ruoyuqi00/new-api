@@ -29,7 +29,10 @@ import {
   refreshAuthentication,
   type AuthRequestSnapshot,
 } from '@/lib/auth-session'
-import { getServerErrorMessageKey } from '@/lib/server-error-message'
+import {
+  getRateLimitMessage,
+  getServerErrorMessageKey,
+} from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 declare module 'axios' {
@@ -152,11 +155,14 @@ api.interceptors.response.use(
       }
     } else if (!skipErrorHandler) {
       const messageKey = getServerErrorMessageKey(error)
-      const message = messageKey
-        ? t(messageKey)
-        : error?.response?.data?.message ||
-          error?.message ||
-          t('Request failed')
+      const rateLimitMessage = getRateLimitMessage(error)
+      const message =
+        rateLimitMessage ||
+        (messageKey
+          ? t(messageKey)
+          : error?.response?.data?.message ||
+            error?.message ||
+            t('Request failed'))
       toast.error(message)
     }
     throw error

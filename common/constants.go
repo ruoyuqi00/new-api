@@ -251,6 +251,10 @@ var (
 	CriticalRateLimitEnable   bool
 	CriticalRateLimitNum            = 20
 	CriticalRateLimitDuration int64 = 20 * 60
+	SessionRateLimitNum             = 120
+	SessionRateLimitDuration  int64 = 60
+	TokenKeyRateLimitNum            = 60
+	TokenKeyRateLimitDuration int64 = 60
 
 	UploadRateLimitNum            = 10
 	UploadRateLimitDuration int64 = 60

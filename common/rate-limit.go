@@ -43,6 +43,11 @@ func (l *InMemoryRateLimiter) clearExpiredItems() {
 
 // Request parameter duration's unit is seconds
 func (l *InMemoryRateLimiter) Request(key string, maxRequestNum int, duration int64) bool {
+	allowed, _ := l.RequestWithRetryAfter(key, maxRequestNum, duration)
+	return allowed
+}
+
+func (l *InMemoryRateLimiter) RequestWithRetryAfter(key string, maxRequestNum int, duration int64) (bool, int64) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 	// [old <-- new]
@@ -51,14 +56,14 @@ func (l *InMemoryRateLimiter) Request(key string, maxRequestNum int, duration in
 	if ok {
 		if len(*queue) < maxRequestNum {
 			*queue = append(*queue, now)
-			return true
+			return true, 0
 		} else {
 			if now-(*queue)[0] >= duration {
 				*queue = (*queue)[1:]
 				*queue = append(*queue, now)
-				return true
+				return true, 0
 			} else {
-				return false
+				return false, duration - (now - (*queue)[0])
 			}
 		}
 	} else {
@@ -66,5 +71,5 @@ func (l *InMemoryRateLimiter) Request(key string, maxRequestNum int, duration in
 		l.store[key] = &s
 		*(l.store[key]) = append(*(l.store[key]), now)
 	}
-	return true
+	return true, 0
 }

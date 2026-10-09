@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { t } from 'i18next'
+
 const serverErrorMessageKeys = {
   AUTH_SESSION_LIMIT:
     'Too many active login sessions. On a device where you are already signed in, open Login sessions and use “Sign out other sessions” to revoke them. If you cannot access a signed-in device, reset your password to sign out all sessions.',
@@ -57,4 +59,29 @@ export function getServerErrorMessageKey(value: unknown): string | null {
       payload.code as keyof typeof serverErrorMessageKeys
     ] ?? null
   )
+}
+
+export function getRateLimitMessage(value: unknown): string | null {
+  if (!isRecord(value) || !isRecord(value.response)) return null
+  const response = value.response
+  if (response.status !== 429) return null
+  const payload = serverErrorPayload(value)
+  // Account/session-specific 429s retain their more useful recovery guidance.
+  if (payload?.code && payload.code !== 'RATE_LIMITED') return null
+  const headers = isRecord(response.headers) ? response.headers : undefined
+  const seconds = Number(payload?.retry_after ?? headers?.['retry-after'])
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return t('Too many requests. Please wait a moment and try again.')
+  }
+  if (seconds <= 60) {
+    return t(
+      'Too many requests. Please try again in about {{count}} seconds.',
+      {
+        count: Math.ceil(seconds),
+      }
+    )
+  }
+  return t('Too many requests. Please try again in about {{count}} minutes.', {
+    count: Math.ceil(seconds / 60),
+  })
 }

@@ -54,7 +54,7 @@ func redisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark st
 		// See: https://stackoverflow.com/questions/50970900/why-is-time-since-returning-negative-durations-on-windows
 		if int64(nowTime.Sub(oldTime).Seconds()) < duration {
 			rdb.Expire(ctx, key, common.RateLimitKeyExpirationDuration)
-			writeRateLimited(c, duration)
+			writeRateLimited(c, duration-int64(nowTime.Sub(oldTime).Seconds()))
 			return
 		} else {
 			rdb.LPush(ctx, key, time.Now().Format(timeFormat))
@@ -66,8 +66,8 @@ func redisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark st
 
 func memoryRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark string) {
 	key := mark + c.ClientIP()
-	if !inMemoryRateLimiter.Request(key, maxRequestNum, duration) {
-		writeRateLimited(c, duration)
+	if allowed, retryAfter := inMemoryRateLimiter.RequestWithRetryAfter(key, maxRequestNum, duration); !allowed {
+		writeRateLimited(c, retryAfter)
 		return
 	}
 }
@@ -76,8 +76,12 @@ func writeRateLimited(c *gin.Context, retryAfterSeconds int64) {
 	if retryAfterSeconds > 0 {
 		c.Header("Retry-After", strconv.FormatInt(retryAfterSeconds, 10))
 	}
-	c.Status(http.StatusTooManyRequests)
-	c.Abort()
+	c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+		"success":     false,
+		"code":        "RATE_LIMITED",
+		"message":     "Too many requests. Please try again later.",
+		"retry_after": retryAfterSeconds,
+	})
 }
 
 func rateLimitFactory(maxRequestNum int, duration int64, mark string) func(c *gin.Context) {
@@ -110,9 +114,37 @@ func GlobalAPIRateLimit() func(c *gin.Context) {
 
 func CriticalRateLimit() func(c *gin.Context) {
 	if common.CriticalRateLimitEnable {
-		return rateLimitFactory(common.CriticalRateLimitNum, common.CriticalRateLimitDuration, "CT")
+		inMemoryRateLimiter.Init(common.RateLimitKeyExpirationDuration)
+		return func(c *gin.Context) {
+			// FullPath uses the registered template, so query strings and IDs
+			// cannot create new buckets. Unrelated operations cannot consume it.
+			mark := "CT:" + c.Request.Method + ":" + c.FullPath() + ":"
+			if common.RedisEnabled {
+				redisRateLimiter(c, common.CriticalRateLimitNum, common.CriticalRateLimitDuration, mark)
+				return
+			}
+			memoryRateLimiter(c, common.CriticalRateLimitNum, common.CriticalRateLimitDuration, mark)
+		}
 	}
 	return defNext
+}
+
+// Browser bootstrap and refresh happen more often than credential submissions.
+// They stay IP-limited but never share a password-login or key-read budget.
+func SessionRateLimit() gin.HandlerFunc {
+	if !common.CriticalRateLimitEnable {
+		return defNext
+	}
+	return rateLimitFactory(common.SessionRateLimitNum, common.SessionRateLimitDuration, "SESSION")
+}
+
+// Authentication must run first. Key visibility belongs to a user, regardless
+// of how many users share a network or how often their public IP changes.
+func TokenKeyRateLimit() gin.HandlerFunc {
+	if !common.CriticalRateLimitEnable {
+		return defNext
+	}
+	return userRateLimitFactory(common.TokenKeyRateLimitNum, common.TokenKeyRateLimitDuration, "TOKEN_KEY")
 }
 
 func DownloadRateLimit() func(c *gin.Context) {
@@ -149,8 +181,8 @@ func userRateLimitFactory(maxRequestNum int, duration int64, mark string) func(c
 			return
 		}
 		key := fmt.Sprintf("%s:user:%d", mark, userId)
-		if !inMemoryRateLimiter.Request(key, maxRequestNum, duration) {
-			writeRateLimited(c, duration)
+		if allowed, retryAfter := inMemoryRateLimiter.RequestWithRetryAfter(key, maxRequestNum, duration); !allowed {
+			writeRateLimited(c, retryAfter)
 			return
 		}
 	}
@@ -190,7 +222,7 @@ func userRedisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, key
 		}
 		if int64(nowTime.Sub(oldTime).Seconds()) < duration {
 			rdb.Expire(ctx, key, common.RateLimitKeyExpirationDuration)
-			writeRateLimited(c, duration)
+			writeRateLimited(c, duration-int64(nowTime.Sub(oldTime).Seconds()))
 			return
 		} else {
 			rdb.LPush(ctx, key, time.Now().Format(timeFormat))
