@@ -2,6 +2,7 @@ package types
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,4 +44,36 @@ func TestNewAPIErrorPublicProjectionPreservesLocalValidationMessage(t *testing.T
 	public := apiError.ToPublicOpenAIError("req-local")
 	assert.Contains(t, public.Message, "model is required")
 	assert.Contains(t, public.Message, "req-local")
+}
+
+func TestPublicRoutingErrorsHideInternalConfiguration(t *testing.T) {
+	privateMessage := "分组 专享GPT-PRO兜底 下模型 gpt-test 无可用渠道 channel #2581 private-pool"
+	for _, tc := range []struct {
+		name   string
+		code   ErrorCode
+		status int
+	}{
+		{"initial selection", ErrorCodeModelNotFound, http.StatusServiceUnavailable},
+		{"retry selection", ErrorCodeGetChannelFailed, http.StatusServiceUnavailable},
+		{"pool full", ErrorCodeGetChannelFailed, http.StatusTooManyRequests},
+		{"missing credentials", ErrorCodeChannelNoAvailableKey, http.StatusServiceUnavailable},
+		{"channel configuration", ErrorCodeChannelParamOverrideInvalid, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			apiError := NewErrorWithStatusCode(errors.New(privateMessage), tc.code, tc.status)
+			public := apiError.ToPublicOpenAIError("req-routing")
+			assert.Equal(t, tc.status, apiError.StatusCode)
+			assert.Equal(t, tc.code, public.Code)
+			assert.Equal(t, "new_api_error", public.Type)
+			assert.Contains(t, public.Message, "req-routing")
+			for _, detail := range []string{"专享GPT-PRO兜底", "2581", "private-pool"} {
+				assert.NotContains(t, public.Message, detail)
+			}
+			claude := apiError.ToPublicClaudeError("req-routing")
+			assert.Equal(t, public.Message, claude.Message)
+			assert.Equal(t, public.Type, claude.Type)
+			assert.Equal(t, privateMessage, apiError.Error(), "internal diagnostic must remain available")
+			assert.Contains(t, apiError.ToOpenAIError().Message, "专享GPT-PRO兜底")
+		})
+	}
 }

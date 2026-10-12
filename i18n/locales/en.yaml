@@ -32,6 +32,8 @@ auth.user_id_format_error: "Unauthorized, New-Api-User header format error"
 auth.user_id_mismatch: "Unauthorized, New-Api-User does not match logged in user"
 auth.user_banned: "User has been banned"
 auth.insufficient_privilege: "Unauthorized, insufficient privileges"
+auth.group_access_denied: "This API key does not have permission to access the requested service."
+auth.group_unavailable: "The service selected for this API key is no longer available. Please update the API key settings."
 
 # Token messages
 token.name_too_long: "Token name is too long"

@@ -10,12 +10,44 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRetryChannelSelectionKeepsRoutingDetailsPrivate(t *testing.T) {
+	previousDB, previousLogDB := model.DB, model.LOG_DB
+	previousMemory, previousRedis := common.MemoryCacheEnabled, common.RedisEnabled
+	previousType, previousLogType := common.MainDatabaseType(), common.LogDatabaseType()
+	t.Cleanup(func() {
+		model.DB, model.LOG_DB = previousDB, previousLogDB
+		common.MemoryCacheEnabled, common.RedisEnabled = previousMemory, previousRedis
+		common.SetDatabaseTypes(previousType, previousLogType)
+	})
+	db := setupModelListControllerTestDB(t)
+	common.MemoryCacheEnabled = false
+	// A failed routing query must not expose the token's group or database details.
+	require.NoError(t, db.Migrator().DropTable(&model.Ability{}))
+	c := newRelayRetryTestContext(t, false)
+	channel, apiError := getChannel(c, &relaycommon.RelayInfo{OriginModelName: "gpt-test", ChannelMeta: &relaycommon.ChannelMeta{}}, &service.RetryParam{
+		Ctx: c, TokenGroup: "private-分组-重试", ModelName: "gpt-test", RequestPath: "/v1/responses",
+	})
+	assert.Nil(t, channel)
+	require.NotNil(t, apiError)
+	assert.Equal(t, http.StatusServiceUnavailable, apiError.StatusCode)
+	assert.Equal(t, types.ErrorCodeGetChannelFailed, apiError.GetErrorCode())
+	assert.Contains(t, apiError.Error(), "private-分组-重试")
+	public := apiError.ToPublicOpenAIError("req-retry")
+	assert.Equal(t, types.ErrorCodeGetChannelFailed, public.Code)
+	assert.Contains(t, public.Message, "req-retry")
+	assert.NotContains(t, public.Message, "private-")
+	assert.NotContains(t, public.Message, "abilities")
+	assert.NotContains(t, public.Message, "retry）")
+}
 
 func newRelayRetryTestContext(t *testing.T, canceled bool) *gin.Context {
 	t.Helper()

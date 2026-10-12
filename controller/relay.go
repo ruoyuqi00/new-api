@@ -855,12 +855,28 @@ func setUnknownTaskSubmissionData(taskErr *dto.TaskError, taskID string) {
 	}
 }
 
-// respondTaskError 统一输出 Task 错误响应（含 429 限流提示改写）
+// respondTaskError keeps routing diagnostics private without changing the
+// internal error or task tracking data used for accounting and recovery.
 func respondTaskError(c *gin.Context, taskErr *dto.TaskError) {
-	if taskErr.StatusCode == http.StatusTooManyRequests {
-		taskErr.Message = "当前分组上游负载已饱和，请稍后再试"
+	public := *taskErr
+	var apiError *types.NewAPIError
+	switch taskErr.Code {
+	case "get_channel_failed", "model_not_found", "setup_locked_channel_failed", "channel_pool_acquire_failed", "channel_pool_full", "invalid_channel_id":
+		apiError = types.NewErrorWithStatusCode(errors.New(taskErr.Message), types.ErrorCodeGetChannelFailed, taskErr.StatusCode)
+	default:
+		if strings.HasPrefix(taskErr.Code, "channel:") {
+			apiError = types.NewErrorWithStatusCode(errors.New(taskErr.Message), types.ErrorCodeGetChannelFailed, taskErr.StatusCode)
+		} else {
+			errors.As(taskErr.Error, &apiError)
+		}
 	}
-	c.JSON(taskErr.StatusCode, taskErr)
+	if apiError != nil {
+		logger.LogError(c, fmt.Sprintf("task error (%s): %s", taskErr.Code, apiError.Error()))
+		public.Message = apiError.ToPublicOpenAIError(c.GetString(common.RequestIdKey)).Message
+	} else if taskErr.StatusCode == http.StatusTooManyRequests {
+		public.Message = common.MessageWithRequestId("当前服务负载已饱和，请稍后再试", c.GetString(common.RequestIdKey))
+	}
+	c.JSON(taskErr.StatusCode, &public)
 }
 
 func shouldRetryTaskRelay(c *gin.Context, channelId int, taskErr *dto.TaskError, retryTimes int) bool {

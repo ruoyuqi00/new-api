@@ -38,6 +38,8 @@ const (
 	MsgAuthUserIdMismatch        = "auth.user_id_mismatch"
 	MsgAuthUserBanned            = "auth.user_banned"
 	MsgAuthInsufficientPrivilege = "auth.insufficient_privilege"
+	MsgAuthGroupAccessDenied     = "auth.group_access_denied"
+	MsgAuthGroupUnavailable      = "auth.group_unavailable"
 )
 
 // Token related messages

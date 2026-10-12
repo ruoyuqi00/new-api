@@ -262,7 +262,7 @@ func Distribute() func(c *gin.Context) {
 		if channel != nil && !channelContextReady {
 			if setupErr := SetupContextForSelectedChannel(c, channel, modelRequest.Model); setupErr != nil {
 				service.ReleaseCurrentChannelPoolLease(c)
-				abortWithOpenAiMessage(c, setupErr.StatusCode, setupErr.Error(), setupErr.GetErrorCode())
+				abortWithOpenAiError(c, setupErr)
 				return
 			}
 			channelContextReady = true

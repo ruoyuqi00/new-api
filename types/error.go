@@ -242,24 +242,50 @@ func (e *NewAPIError) ToClaudeError() ClaudeError {
 }
 
 func (e *NewAPIError) ToPublicOpenAIError(requestID string) OpenAIError {
-	result := e.ToOpenAIError()
-	if e != nil && e.publicError != nil {
-		result = *e.publicError
+	var result OpenAIError
+	if public := e.publicErrorProjection(); public != nil {
+		result = *public
+	} else {
+		result = e.ToOpenAIError()
 	}
 	result.Message = common.MessageWithRequestId(result.Message, requestID)
 	return result
 }
 
 func (e *NewAPIError) ToPublicClaudeError(requestID string) ClaudeError {
-	if e != nil && e.publicError != nil {
+	if public := e.publicErrorProjection(); public != nil {
 		return ClaudeError{
-			Type:    e.publicError.Type,
-			Message: common.MessageWithRequestId(e.publicError.Message, requestID),
+			Type:    public.Type,
+			Message: common.MessageWithRequestId(public.Message, requestID),
 		}
 	}
 	result := e.ToClaudeError()
 	result.Message = common.MessageWithRequestId(result.Message, requestID)
 	return result
+}
+
+// Routing and channel configuration errors carry private diagnostics. Keep
+// those on the internal error and expose only a stable client-facing message.
+func (e *NewAPIError) publicErrorProjection() *OpenAIError {
+	if e == nil {
+		return nil
+	}
+	if e.publicError != nil {
+		return e.publicError
+	}
+	if e.errorCode != ErrorCodeGetChannelFailed && e.errorCode != ErrorCodeModelNotFound &&
+		!strings.HasPrefix(string(e.errorCode), "channel:") {
+		return nil
+	}
+	message := "The requested model is temporarily unavailable. Please try again later."
+	if e.StatusCode == http.StatusTooManyRequests {
+		message = "The service is busy. Please try again later."
+	}
+	return &OpenAIError{
+		Message: message,
+		Type:    string(ErrorTypeNewAPIError),
+		Code:    e.errorCode,
+	}
 }
 
 type NewAPIErrorOptions func(*NewAPIError)
