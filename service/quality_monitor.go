@@ -37,16 +37,24 @@ type QualityMonitorOptions struct {
 	Groups []QualityMonitorGroupOption `json:"groups"`
 }
 
-func QualityMonitorModels() []string { return []string{"gpt-6-astra", "gpt-6.1-sol"} }
+func QualityMonitorModels() []string {
+	return []string{"gpt-6-astra", "gpt-6.1-sol", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+}
 
-// Probes use the existing Responses adapters without translating the request to
-// a different upstream protocol. Other capabilities remain valid groups, but
-// unsupported group/model combinations are persisted as skipped results.
-func QualityMonitorChannelSupported(channelType int) bool {
+// Probes use native Responses or Claude Messages adapters. Unsupported
+// group/model combinations are persisted as skipped results.
+func QualityMonitorChannelSupported(channelType int, modelName string) bool {
 	apiType, _ := common.ChannelType2APIType(channelType)
-	// Codex deliberately drops max_output_tokens and therefore cannot honor the
-	// plan's frozen output budget. Do not submit a probe through that adapter.
-	return apiType == constant.APITypeOpenAI
+	switch modelName {
+	case "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5":
+		return apiType == constant.APITypeAnthropic
+	case "gpt-6-astra", "gpt-6.1-sol":
+		// Codex deliberately drops max_output_tokens and therefore cannot honor the
+		// plan's frozen output budget. Do not submit a probe through that adapter.
+		return apiType == constant.APITypeOpenAI
+	default:
+		return false
+	}
 }
 
 func GetQualityMonitorOptions(allowedGroups map[string]string) (QualityMonitorOptions, error) {
@@ -69,7 +77,7 @@ func GetQualityMonitorOptions(allowedGroups map[string]string) (QualityMonitorOp
 		if groups[a.Group] == nil {
 			groups[a.Group] = map[string]bool{}
 		}
-		if (a.Model == "gpt-6-astra" || a.Model == "gpt-6.1-sol") && QualityMonitorChannelSupported(a.ChannelType) {
+		if QualityMonitorChannelSupported(a.ChannelType, a.Model) {
 			groups[a.Group][a.Model] = true
 		}
 	}
@@ -79,7 +87,7 @@ func GetQualityMonitorOptions(allowedGroups map[string]string) (QualityMonitorOp
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		models := make([]string, 0, 2)
+		models := make([]string, 0, len(result.Models))
 		for _, m := range result.Models {
 			if groups[name][m] {
 				models = append(models, m)
@@ -98,8 +106,8 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 	if len(p.Groups) < 1 || len(p.Groups) > 20 {
 		return errors.New("select 1–20 groups")
 	}
-	if len(p.Models) < 1 || len(p.Models) > 2 {
-		return errors.New("select 1–2 models")
+	if len(p.Models) < 1 || len(p.Models) > len(QualityMonitorModels()) {
+		return errors.New("select 1–5 models")
 	}
 	if len(p.Questions) < 1 || len(p.Questions) > 5 {
 		return errors.New("provide 1–5 questions")
@@ -122,8 +130,12 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 		return errors.New("invalid reasoning effort")
 	}
 	seen := map[string]bool{}
+	allowedModels := map[string]bool{}
+	for _, m := range QualityMonitorModels() {
+		allowedModels[m] = true
+	}
 	for _, m := range p.Models {
-		if (m != "gpt-6-astra" && m != "gpt-6.1-sol") || seen[m] {
+		if !allowedModels[m] || seen[m] {
 			return errors.New("invalid or duplicate model")
 		}
 		seen[m] = true
@@ -515,15 +527,19 @@ func SelectQualityMonitorChannel(group, modelName string) (*model.Channel, error
 	}
 	skip := map[int]struct{}{}
 	for _, a := range abilities {
-		if a.ChannelStatus != common.ChannelStatusEnabled || !QualityMonitorChannelSupported(a.ChannelType) {
+		if a.ChannelStatus != common.ChannelStatusEnabled || !QualityMonitorChannelSupported(a.ChannelType, modelName) {
 			skip[a.ChannelID] = struct{}{}
 		}
 	}
-	channel, err := model.GetChannelWithOptions(group, modelName, 0, "/v1/responses", model.ChannelSelectionOptions{SkipChannelIDs: skip})
+	requestPath := "/v1/responses"
+	if strings.HasPrefix(modelName, "claude-") {
+		requestPath = "/v1/messages"
+	}
+	channel, err := model.GetChannelWithOptions(group, modelName, 0, requestPath, model.ChannelSelectionOptions{SkipChannelIDs: skip})
 	if err != nil {
 		return nil, fmt.Errorf("quality monitor channel selection failed: %w", err)
 	}
-	if channel != nil && (channel.Status != common.ChannelStatusEnabled || !QualityMonitorChannelSupported(channel.Type)) {
+	if channel != nil && (channel.Status != common.ChannelStatusEnabled || !QualityMonitorChannelSupported(channel.Type, modelName)) {
 		return nil, nil
 	}
 	return channel, nil

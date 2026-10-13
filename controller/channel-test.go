@@ -46,10 +46,10 @@ type testResult struct {
 	estimatedQuota      int
 }
 
-// A custom Responses request is a site-funded monitor probe. Ordinary callers
+// A custom request is a site-funded monitor probe. Ordinary callers
 // retain the existing request, response limit, user context and consume log.
 type channelTestOptions struct {
-	Request *dto.OpenAIResponsesRequest
+	Request dto.Request
 	Group   string
 }
 
@@ -91,18 +91,25 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	if len(options) > 0 && options[0].Request != nil {
 		custom = &options[0]
 	}
-	var frozenInput, frozenReasoning, frozenBudget, frozenInstructions []byte
+	var frozenRequest map[string]json.RawMessage
+	var frozenFields, excludedFields []string
 	if custom != nil {
-		frozenInput = bytes.Clone(custom.Request.Input)
-		frozenInstructions = bytes.Clone(custom.Request.Instructions)
-		var err error
-		frozenReasoning, err = common.Marshal(custom.Request.Reasoning)
+		original, err := common.Marshal(custom.Request)
 		if err != nil {
 			return testResult{localErr: err}
 		}
-		frozenBudget, err = common.Marshal(custom.Request.MaxOutputTokens)
-		if err != nil {
+		if err := common.Unmarshal(original, &frozenRequest); err != nil {
 			return testResult{localErr: err}
+		}
+		switch custom.Request.(type) {
+		case *dto.OpenAIResponsesRequest:
+			frozenFields = []string{"input", "instructions", "reasoning", "max_output_tokens", "stream", "store"}
+			excludedFields = []string{"previous_response_id", "conversation", "background", "tools", "tool_choice", "max_tool_calls", "prompt"}
+		case *dto.ClaudeRequest:
+			frozenFields = []string{"messages", "system", "thinking", "output_config", "max_tokens", "stream"}
+			excludedFields = []string{"tools", "tool_choice", "mcp_servers", "container", "context_management", "max_tokens_to_sample", "prompt", "temperature", "top_p", "top_k", "stop_sequences", "output_format"}
+		default:
+			return testResult{localErr: errors.New("unsupported monitor request format")}
 		}
 	}
 	if ctx == nil {
@@ -432,9 +439,12 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		}
 	default:
 		// Chat/Completion 等其他请求类型
-		if generalReq, ok := request.(*dto.GeneralOpenAIRequest); ok {
-			convertedRequest, err = adaptor.ConvertOpenAIRequest(c, info, generalReq)
-		} else {
+		switch req := request.(type) {
+		case *dto.ClaudeRequest:
+			convertedRequest, err = adaptor.ConvertClaudeRequest(c, info, req)
+		case *dto.GeneralOpenAIRequest:
+			convertedRequest, err = adaptor.ConvertOpenAIRequest(c, info, req)
+		default:
 			return testResult{
 				context:     c,
 				localErr:    errors.New("invalid general request type"),
@@ -493,15 +503,14 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		if err := common.Unmarshal(jsonData, &frozen); err != nil {
 			return testResult{localErr: err}
 		}
-		frozen["input"] = frozenInput
-		if len(frozenInstructions) > 0 {
-			frozen["instructions"] = frozenInstructions
+		for _, key := range frozenFields {
+			if value, ok := frozenRequest[key]; ok {
+				frozen[key] = value
+			} else {
+				delete(frozen, key)
+			}
 		}
-		frozen["reasoning"] = frozenReasoning
-		frozen["max_output_tokens"] = frozenBudget
-		frozen["stream"] = json.RawMessage("false")
-		frozen["store"] = json.RawMessage("false")
-		for _, key := range []string{"previous_response_id", "conversation", "background", "tools", "tool_choice", "max_tool_calls", "prompt"} {
+		for _, key := range excludedFields {
 			delete(frozen, key)
 		}
 		jsonData, err = common.Marshal(frozen)
@@ -520,6 +529,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		}
 	}
 	var httpResp *http.Response
+	monitorResponseTruncated := false
 	if resp != nil {
 		httpResp = resp.(*http.Response)
 		if custom != nil {
@@ -536,8 +546,17 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 				err := fmt.Errorf("upstream HTTP %d", httpResp.StatusCode)
 				return testResult{localErr: err, newAPIError: types.NewErrorWithStatusCode(err, types.ErrorCodeBadResponseStatusCode, httpResp.StatusCode)}
 			}
-			if !gjson.ValidBytes(body) || gjson.GetBytes(body, "object").String() != "response" || gjson.GetBytes(body, "id").String() == "" || gjson.GetBytes(body, "status").String() != "completed" || !gjson.GetBytes(body, "output").IsArray() {
-				err := errors.New("invalid or incomplete Responses response")
+			valid := gjson.ValidBytes(body) && gjson.GetBytes(body, "id").String() != ""
+			switch custom.Request.(type) {
+			case *dto.OpenAIResponsesRequest:
+				valid = valid && gjson.GetBytes(body, "object").String() == "response" && gjson.GetBytes(body, "status").String() == "completed" && gjson.GetBytes(body, "output").IsArray()
+			case *dto.ClaudeRequest:
+				stop := gjson.GetBytes(body, "stop_reason").String()
+				monitorResponseTruncated = stop == "max_tokens"
+				valid = valid && gjson.GetBytes(body, "type").String() == "message" && gjson.GetBytes(body, "role").String() == "assistant" && gjson.GetBytes(body, "content").IsArray() && (stop == "end_turn" || stop == "stop_sequence" || stop == "refusal" || monitorResponseTruncated)
+			}
+			if !valid {
+				err := errors.New("invalid or incomplete monitor response")
 				return testResult{localErr: err, newAPIError: types.NewError(err, types.ErrorCodeBadResponseBody)}
 			}
 			httpResp.Body = io.NopCloser(bytes.NewReader(body))
@@ -617,8 +636,8 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		value := answer.String()
 		// MySQL TEXT permits at most 65535 bytes; stay within the 64 KiB
 		// answer budget on all supported databases.
-		truncated := len(value) > (64<<10)-1
-		if truncated {
+		truncated := monitorResponseTruncated || len(value) > (64<<10)-1
+		if len(value) > (64<<10)-1 {
 			end := (64 << 10) - 1
 			for end > 0 && !utf8.ValidString(value[:end]) {
 				end--

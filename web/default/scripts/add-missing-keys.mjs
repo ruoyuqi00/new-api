@@ -27,6 +27,8 @@ function stableStringify(obj) {
 
 const newKeys = {
   en: {
+    'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.':
+      'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.',
     'Payment completed. Do not send another transfer.':
       'Payment completed. Do not send another transfer.',
     'This payment invoice has expired. Do not send USDT to this address.':
@@ -247,6 +249,8 @@ const newKeys = {
     'Must be greater than zero': 'Must be greater than zero',
   },
   zh: {
+    'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.':
+      '使用可重复的题目，对比各分组 GPT 和 Claude 5.5 模型的真实回答。',
     'Payment completed. Do not send another transfer.':
       '付款已完成，请勿再次转账。',
     'This payment invoice has expired. Do not send USDT to this address.':
@@ -461,6 +465,8 @@ const newKeys = {
     'Must be greater than zero': '必须大于 0',
   },
   fr: {
+    'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.':
+      'Comparez les réponses réelles des modèles GPT et Claude 5.5 entre vos groupes avec des questions reproductibles.',
     'Payment completed. Do not send another transfer.':
       "Paiement terminé. N'effectuez pas de nouveau virement.",
     'This payment invoice has expired. Do not send USDT to this address.':
@@ -684,6 +690,8 @@ const newKeys = {
     'Must be greater than zero': 'Doit être supérieur à zéro',
   },
   ja: {
+    'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.':
+      '同じ質問を使って、各グループの GPT と Claude 5.5 モデルの実際の回答を比較します。',
     'Payment completed. Do not send another transfer.':
       '支払いは完了しました。再送金しないでください。',
     'This payment invoice has expired. Do not send USDT to this address.':
@@ -903,6 +911,8 @@ const newKeys = {
     'Must be greater than zero': '0 より大きい値が必要です',
   },
   ru: {
+    'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.':
+      'Сравнивайте реальные ответы моделей GPT и Claude 5.5 в разных группах с помощью повторяемых вопросов.',
     'Payment completed. Do not send another transfer.':
       'Платёж завершён. Не отправляйте повторный перевод.',
     'This payment invoice has expired. Do not send USDT to this address.':
@@ -1125,6 +1135,8 @@ const newKeys = {
     'Must be greater than zero': 'Значение должно быть больше нуля',
   },
   vi: {
+    'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.':
+      'So sánh câu trả lời thực tế của các mô hình GPT và Claude 5.5 giữa các nhóm bằng những câu hỏi có thể lặp lại.',
     'Payment completed. Do not send another transfer.':
       'Thanh toán đã hoàn tất. Không chuyển thêm lần nữa.',
     'This payment invoice has expired. Do not send USDT to this address.':

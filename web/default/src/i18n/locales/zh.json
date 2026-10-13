@@ -1026,6 +1026,7 @@
     "Compare each vendor's token share over the past 24 hours": "对比过去 24 小时各厂商的 Token 份额",
     "Compare each vendor's token share over the past month": "对比过去一个月各厂商的 Token 份额",
     "Compare each vendor's token share since launch": "对比自上线以来各厂商的 Token 份额",
+    "Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.": "使用可重复的题目，对比各分组 GPT 和 Claude 5.5 模型的真实回答。",
     "Compare real answers from gpt-6-astra and gpt-6.1-sol across your groups with repeatable questions.": "使用可重复的题目，对比各分组中 gpt-6-astra 和 gpt-6.1-sol 的真实回答。",
     "Compare the final number and keep the full explanation. Ambiguous or truncated answers need review.": "比较最终数值并保留完整解释；结论含糊或回复截断时需人工确认。",
     "Compare the most popular models on the platform": "对比平台上最受欢迎的模型",

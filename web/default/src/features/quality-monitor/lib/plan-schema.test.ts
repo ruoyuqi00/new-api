@@ -42,6 +42,38 @@ const validPlan = {
 }
 
 describe('quality monitor plan validation', () => {
+  test('accepts Claude 5.5 targets alongside GPT while retaining the round limit', () => {
+    const models = [
+      'gpt-6-astra',
+      'gpt-6.1-sol',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-haiku-5-5',
+    ]
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({ ...validPlan, models }).success,
+      true
+    )
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({
+        ...validPlan,
+        models,
+        groups: Array.from({ length: 20 }, (_, index) => `group-${index}`),
+        questions: [
+          ...validPlan.questions,
+          { ...validPlan.questions[0], id: 'second' },
+        ],
+      }).success,
+      false
+    )
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({
+        ...validPlan,
+        models: ['claude-opus-4-7'],
+      }).success,
+      false
+    )
+  })
   test('supports numeric conclusion matching with a single numeric reference', () => {
     const question = { ...validPlan.questions[0], match_type: 'numeric' }
     for (const expected_answer of ['21', '-0.5', '+21.0']) {

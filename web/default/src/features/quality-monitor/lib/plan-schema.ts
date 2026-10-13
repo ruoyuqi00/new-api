@@ -83,9 +83,17 @@ export const qualityMonitorPlanSchema = z
         'Groups must be unique'
       ),
     models: z
-      .array(z.enum(['gpt-6-astra', 'gpt-6.1-sol']))
+      .array(
+        z.enum([
+          'gpt-6-astra',
+          'gpt-6.1-sol',
+          'claude-opus-5-5',
+          'claude-sonnet-5-5',
+          'claude-haiku-5-5',
+        ])
+      )
       .min(1, 'Select at least one model')
-      .max(2)
+      .max(5)
       .refine(
         (values) => new Set(values).size === values.length,
         'Models must be unique'

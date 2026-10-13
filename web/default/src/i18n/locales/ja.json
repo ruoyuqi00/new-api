@@ -1026,6 +1026,7 @@
     "Compare each vendor's token share over the past 24 hours": "過去24時間における各ベンダーのトークンシェアを比較",
     "Compare each vendor's token share over the past month": "過去1か月における各ベンダーのトークンシェアを比較",
     "Compare each vendor's token share since launch": "ローンチ以降の各ベンダーのトークンシェアを比較",
+    "Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.": "同じ質問を使って、各グループの GPT と Claude 5.5 モデルの実際の回答を比較します。",
     "Compare real answers from gpt-6-astra and gpt-6.1-sol across your groups with repeatable questions.": "同じ質問を使って、各グループの gpt-6-astra と gpt-6.1-sol の実際の回答を比較します。",
     "Compare the final number and keep the full explanation. Ambiguous or truncated answers need review.": "最終的な数値を比較し、説明は全文保存します。結論が曖昧または切り詰められた場合は確認が必要です。",
     "Compare the most popular models on the platform": "プラットフォームで最も人気のあるモデルを比較",

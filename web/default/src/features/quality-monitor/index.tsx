@@ -152,7 +152,7 @@ export function QualityMonitor() {
               </CardTitle>
               <CardDescription className='max-w-3xl leading-relaxed'>
                 {t(
-                  'Compare real answers from gpt-6-astra and gpt-6.1-sol across your groups with repeatable questions.'
+                  'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.'
                 )}
               </CardDescription>
             </CardHeader>
@@ -230,12 +230,11 @@ export function QualityMonitor() {
                     <NativeSelectOption value=''>
                       {t('All models')}
                     </NativeSelectOption>
-                    <NativeSelectOption value='gpt-6-astra'>
-                      gpt-6-astra
-                    </NativeSelectOption>
-                    <NativeSelectOption value='gpt-6.1-sol'>
-                      gpt-6.1-sol
-                    </NativeSelectOption>
+                    {options.data?.models.map((model) => (
+                      <NativeSelectOption key={model} value={model}>
+                        {model}
+                      </NativeSelectOption>
+                    ))}
                   </NativeSelect>
                 </Field>
               </div>

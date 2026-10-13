@@ -65,6 +65,15 @@ test('probe completion updates results after switching away from plans', async (
   let taskID = 'scheduled-task'
   let hasResult = false
   let rejectRun = false
+  let savedModels: string[] = []
+  const monitorModels = [
+    'gpt-6-astra',
+    'gpt-6.1-sol',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+  ]
+  let filteredModel = ''
   await page.addInitScript(() => {
     localStorage.setItem('i18nextLng', 'en')
     localStorage.setItem('setup_status_checked', 'true')
@@ -106,12 +115,21 @@ test('probe completion updates results after switching away from plans', async (
       data = ''
     } else if (path === '/api/quality-monitor/options') {
       data = {
-        models: plan.models,
-        groups: [{ name: 'standard', models: plan.models }],
+        models: monitorModels,
+        groups: [{ name: 'standard', models: monitorModels }],
       }
     } else if (path === '/api/quality-monitor/plans') {
       data = [plan]
+    } else if (
+      path === '/api/quality-monitor/plans/1' &&
+      route.request().method() === 'PUT'
+    ) {
+      const submitted = route.request().postDataJSON() as typeof plan
+      savedModels = submitted.models
+      data = { ...plan, ...submitted }
     } else if (path === '/api/quality-monitor/results') {
+      filteredModel =
+        new URL(route.request().url()).searchParams.get('model') ?? ''
       data = { items: hasResult ? [result] : [], total: hasResult ? 1 : 0 }
     } else if (path === '/api/quality-monitor/latest-run') {
       data = taskPresent
@@ -151,6 +169,10 @@ test('probe completion updates results after switching away from plans', async (
   await expect(
     page.getByText('No probe results yet', { exact: true })
   ).toBeVisible()
+  const modelFilter = page.getByRole('combobox', { name: 'Model', exact: true })
+  await modelFilter.selectOption('claude-opus-5-5')
+  await expect.poll(() => filteredModel).toBe('claude-opus-5-5')
+  await modelFilter.selectOption('')
   // The first scheduled round can complete entirely between two idle polls.
   taskPresent = true
   hasResult = true
@@ -204,4 +226,30 @@ test('probe completion updates results after switching away from plans', async (
     path: testInfo.outputPath('numeric-form.png'),
     fullPage: true,
   })
+  for (const model of monitorModels.slice(2)) {
+    const target = dialog.getByRole('button', { name: model, exact: true })
+    await target.scrollIntoViewIfNeeded()
+    await target.click()
+    await expect(target).toHaveAttribute('aria-pressed', 'true')
+  }
+  await page.screenshot({
+    path: testInfo.outputPath('claude-targets-light.png'),
+    fullPage: true,
+  })
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('light')
+    document.documentElement.classList.add('dark')
+  })
+  await page.screenshot({
+    path: testInfo.outputPath('claude-targets-dark.png'),
+    fullPage: true,
+  })
+  await dialog.getByRole('button', { name: 'Save plan', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(savedModels).toEqual([
+    'gpt-6-astra',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+  ])
 })

@@ -290,6 +290,106 @@ func TestQualityMonitorNumericProbeRequestsConclusionWithoutReferenceLeak(t *tes
 	assert.Equal(t, "Here is the explanation.\nfinal_answer: 21", response.Answer)
 }
 
+func TestQualityMonitorClaudeNativeProbeAndAccounting(t *testing.T) {
+	db := qualityMonitorControllerFixture(t)
+	service.InitHttpClient()
+	withTieredBillingConfig(t, map[string]string{"claude-opus-5-5": "tiered_expr", "claude-sonnet-5-5": "tiered_expr", "claude-haiku-5-5": "tiered_expr"}, map[string]string{"claude-opus-5-5": "p * 2 + c * 8", "claude-sonnet-5-5": "p * 2 + c * 8", "claude-haiku-5-5": "p * 2 + c * 8"})
+	requests := make(chan map[string]any, 3)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/messages", r.URL.Path)
+		assert.Equal(t, "local-claude-secret", r.Header.Get("x-api-key"))
+		assert.Equal(t, "2023-06-01", r.Header.Get("anthropic-version"))
+		var body map[string]any
+		if err := common.DecodeJson(r.Body, &body); err != nil {
+			http.Error(w, "bad input", http.StatusBadRequest)
+			return
+		}
+		requests <- body
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"msg_probe","type":"message","role":"assistant","model":"claude-observed","content":[{"type":"thinking","thinking":"The reference is not the answer.","signature":"local"},{"type":"text","text":"Six times seven is 42.\nfinal_answer: 42"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":20}}`)
+	}))
+	defer upstream.Close()
+	models := []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+	priority := int64(10)
+	channel := model.Channel{Name: "Claude native", Type: constant.ChannelTypeAnthropic, Status: common.ChannelStatusEnabled, Key: "local-claude-secret", BaseURL: common.GetPointer(upstream.URL), Models: strings.Join(models, ","), Group: "alpha", Priority: &priority}
+	channel.ModelMapping = common.GetPointer(`{"claude-opus-5-5":"claude-opus-5-5-native"}`)
+	channel.ParamOverride = common.GetPointer(`{"messages":[{"role":"user","content":"wrong question"}],"system":"wrong instruction","max_tokens":5,"max_tokens_to_sample":99999,"stream":true,"thinking":{"type":"disabled"},"output_config":{"effort":"low"},"tools":[{"name":"must-not-call"}]}`)
+	require.NoError(t, db.Create(&channel).Error)
+	for _, name := range models {
+		require.NoError(t, db.Create(&model.Ability{Group: "alpha", Model: name, ChannelId: channel.Id, Enabled: true, Priority: &priority, Weight: 100}).Error)
+	}
+	plan := model.QualityMonitorPlan{Name: "Claude quality", Groups: []string{"alpha"}, Models: models, IntervalMinutes: 60, ReasoningEffort: "high", MaxOutputTokens: 2048, TimeoutSeconds: 30, Questions: []model.QualityMonitorQuestion{{ID: "q1", Prompt: "What is six times seven?", ExpectedAnswer: "314159", MatchType: "numeric"}}}
+	require.NoError(t, service.ValidateQualityMonitorPlan(&plan))
+	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
+	task, err := service.StartQualityMonitorRun(plan.ID)
+	require.NoError(t, err)
+	claimed, ok, err := model.ClaimSystemTask(task.ID, model.SystemTaskTypeQualityMonitor, "claude-runner", common.GetTimestamp()+60)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, service.RunQualityMonitorTask(context.Background(), claimed, "claude-runner", probeQualityMonitorChannel))
+	require.Len(t, requests, 3)
+	for _, expectedModel := range []string{"claude-opus-5-5-native", "claude-sonnet-5-5", "claude-haiku-5-5"} {
+		sent := <-requests
+		assert.Equal(t, expectedModel, sent["model"])
+		assert.Equal(t, []any{map[string]any{"role": "user", "content": "What is six times seven?"}}, sent["messages"])
+		assert.EqualValues(t, 2048, sent["max_tokens"])
+		assert.Equal(t, false, sent["stream"])
+		assert.Equal(t, map[string]any{"type": "adaptive"}, sent["thinking"])
+		assert.Equal(t, map[string]any{"effort": "high"}, sent["output_config"])
+		assert.Contains(t, sent["system"], "final_answer:")
+		assert.NotContains(t, fmt.Sprint(sent), "314159")
+		for _, field := range []string{"max_tokens_to_sample", "tools", "input", "reasoning", "max_output_tokens", "store"} {
+			assert.NotContains(t, sent, field)
+		}
+	}
+	items, _, err := model.ListQualityMonitorResults(model.QualityMonitorResultFilter{Admin: true, Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	require.Len(t, items, 3)
+	for _, item := range items {
+		assert.Equal(t, "Six times seven is 42.\nfinal_answer: 42", item.Answer)
+		assert.Equal(t, "failed", item.Status)
+		assert.Equal(t, "claude-observed", item.ActualResponseModel)
+		assert.Equal(t, channel.Id, item.ChannelID)
+		assert.Greater(t, item.EstimatedQuota, 0)
+	}
+	var user model.User
+	require.NoError(t, db.First(&user, 801).Error)
+	assert.Equal(t, 123456, user.Quota)
+	assert.Equal(t, 789, user.UsedQuota)
+	for _, table := range []any{&model.Log{}, &model.QuotaData{}} {
+		var count int64
+		require.NoError(t, db.Model(table).Count(&count).Error)
+		assert.Zero(t, count)
+	}
+	var afterChannel model.Channel
+	require.NoError(t, db.First(&afterChannel, channel.Id).Error)
+	assert.Zero(t, afterChannel.UsedQuota)
+}
+
+func TestQualityMonitorClaudeIncompleteAnswersAreNotGraded(t *testing.T) {
+	qualityMonitorControllerFixture(t)
+	service.InitHttpClient()
+	withTieredBillingConfig(t, map[string]string{"claude-opus-5-5": "tiered_expr"}, map[string]string{"claude-opus-5-5": "p * 2 + c * 8"})
+	for _, stop := range []string{"max_tokens", "tool_use", "pause_turn", ""} {
+		t.Run(stop, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"id":"msg_partial","type":"message","role":"assistant","model":"claude-observed","content":[{"type":"text","text":"final_answer: 42"}],"stop_reason":%q,"usage":{"input_tokens":10,"output_tokens":20}}`, stop)
+			}))
+			defer upstream.Close()
+			channel := &model.Channel{Type: constant.ChannelTypeAnthropic, Key: "local-claude-secret", BaseURL: common.GetPointer(upstream.URL)}
+			response, err := probeQualityMonitorChannel(context.Background(), channel, model.QualityMonitorPlan{Groups: []string{"alpha"}, Models: []string{"claude-opus-5-5"}, ReasoningEffort: "high", MaxOutputTokens: 2048}, model.QualityMonitorQuestion{Prompt: "What is six times seven?", ExpectedAnswer: "42", MatchType: "numeric"})
+			if stop == "max_tokens" {
+				require.NoError(t, err)
+				assert.True(t, response.AnswerTruncated)
+				assert.Equal(t, "final_answer: 42", response.Answer)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
 func TestQualityMonitorLatestRunIsAdminOnlyAndLimitedToMonitorTasks(t *testing.T) {
 	qualityMonitorControllerFixture(t)
 	ctx, recorder := qualityMonitorContext("GET", "/api/quality-monitor/latest-run", "", 802, common.RoleCommonUser)

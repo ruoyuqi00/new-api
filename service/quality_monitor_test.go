@@ -91,6 +91,33 @@ func TestQualityMonitorDisabledPriorityDoesNotHideActiveFallback(t *testing.T) {
 	assert.Equal(t, "alpha", channel.Name)
 }
 
+func TestQualityMonitorClaudeTargetsUseNativeChannels(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	models := []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+	nativePriority, incompatiblePriority := int64(10), int64(100)
+	for _, name := range models {
+		native := model.Channel{Name: name, Type: constant.ChannelTypeAnthropic, Status: common.ChannelStatusEnabled, Key: "unused", Models: name, Group: "alpha", Priority: &nativePriority}
+		require.NoError(t, model.DB.Create(&native).Error)
+		require.NoError(t, model.DB.Create(&model.Ability{Group: "alpha", Model: name, ChannelId: native.Id, Enabled: true, Priority: &nativePriority, Weight: 100}).Error)
+		incompatible := model.Channel{Name: "responses-only", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Key: "unused", Models: name, Group: "alpha", Priority: &incompatiblePriority}
+		require.NoError(t, model.DB.Create(&incompatible).Error)
+		require.NoError(t, model.DB.Create(&model.Ability{Group: "alpha", Model: name, ChannelId: incompatible.Id, Enabled: true, Priority: &incompatiblePriority, Weight: 100}).Error)
+		selected, err := SelectQualityMonitorChannel("alpha", name)
+		require.NoError(t, err)
+		require.NotNil(t, selected)
+		assert.Equal(t, native.Id, selected.Id)
+	}
+	options, err := GetQualityMonitorOptions(map[string]string{"alpha": "Alpha"})
+	require.NoError(t, err)
+	require.Len(t, options.Groups, 1)
+	assert.ElementsMatch(t, append([]string{"gpt-6-astra", "gpt-6.1-sol"}, models...), options.Models)
+	assert.ElementsMatch(t, append([]string{"gpt-6-astra"}, models...), options.Groups[0].Models)
+	plan.Models = []string{"gpt-6-astra", "gpt-6.1-sol", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+	require.NoError(t, ValidateQualityMonitorPlan(&plan))
+	plan.Models = []string{"claude-opus-4-7"}
+	require.Error(t, ValidateQualityMonitorPlan(&plan))
+}
+
 func TestQualityMonitorSnapshotAndLostLeaseCannotSubmitNextQuestion(t *testing.T) {
 	plan := qualityMonitorFixture(t)
 	plan.Questions = append(plan.Questions, model.QualityMonitorQuestion{ID: "q2", Prompt: "second", MatchType: "manual"})

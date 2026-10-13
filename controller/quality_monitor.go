@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -226,14 +227,34 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 	}
 	budget := uint(plan.MaxOutputTokens)
 	stream := false
-	request := &dto.OpenAIResponsesRequest{Model: plan.Models[0], Input: input, Reasoning: &dto.Reasoning{Effort: plan.ReasoningEffort}, MaxOutputTokens: &budget, Stream: &stream, Store: []byte("false")}
+	numericInstructions := ""
 	if question.MatchType == "numeric" {
-		request.Instructions, err = common.Marshal("Solve the question independently. You may explain your reasoning. End your reply with one separate line in the format final_answer: NUMBER, using a single integer or decimal without units. If no single numeric answer can be determined, do not invent one and omit that line.")
+		numericInstructions = "Solve the question independently. You may explain your reasoning. End your reply with one separate line in the format final_answer: NUMBER, using a single integer or decimal without units. If no single numeric answer can be determined, do not invent one and omit that line."
+	}
+	var request dto.Request
+	endpoint := constant.EndpointTypeOpenAIResponse
+	if strings.HasPrefix(plan.Models[0], "claude-") {
+		outputConfig, marshalErr := common.Marshal(dto.OutputConfigForEffort{Effort: plan.ReasoningEffort})
+		if marshalErr != nil {
+			return service.QualityMonitorProbeResult{}, marshalErr
+		}
+		claudeRequest := &dto.ClaudeRequest{Model: plan.Models[0], Messages: []dto.ClaudeMessage{{Role: "user", Content: question.Prompt}}, MaxTokens: &budget, Stream: &stream, Thinking: &dto.Thinking{Type: "adaptive"}, OutputConfig: outputConfig}
+		if numericInstructions != "" {
+			claudeRequest.System = numericInstructions
+		}
+		request = claudeRequest
+		endpoint = constant.EndpointTypeAnthropic
+	} else {
+		responsesRequest := &dto.OpenAIResponsesRequest{Model: plan.Models[0], Input: input, Reasoning: &dto.Reasoning{Effort: plan.ReasoningEffort}, MaxOutputTokens: &budget, Stream: &stream, Store: []byte("false")}
+		if numericInstructions != "" {
+			responsesRequest.Instructions, err = common.Marshal(numericInstructions)
+		}
 		if err != nil {
 			return service.QualityMonitorProbeResult{}, err
 		}
+		request = responsesRequest
 	}
-	result := testChannel(ctx, channel, 0, plan.Models[0], string(constant.EndpointTypeOpenAIResponse), false, "", channelTestOptions{Request: request, Group: plan.Groups[0]})
+	result := testChannel(ctx, channel, 0, plan.Models[0], string(endpoint), false, "", channelTestOptions{Request: request, Group: plan.Groups[0]})
 	if result.localErr != nil {
 		if result.newAPIError != nil {
 			return service.QualityMonitorProbeResult{}, result.newAPIError

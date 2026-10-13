@@ -282,12 +282,11 @@ export function PlanForm(props: PlanFormProps) {
                     aria-labelledby='monitor-models-label'
                     className='flex-wrap justify-start'
                   >
-                    <ToggleGroupItem value='gpt-6-astra'>
-                      gpt-6-astra
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value='gpt-6.1-sol'>
-                      gpt-6.1-sol
-                    </ToggleGroupItem>
+                    {props.options.models.map((model) => (
+                      <ToggleGroupItem key={model} value={model}>
+                        {model}
+                      </ToggleGroupItem>
+                    ))}
                   </ToggleGroup>
                 )}
               />
