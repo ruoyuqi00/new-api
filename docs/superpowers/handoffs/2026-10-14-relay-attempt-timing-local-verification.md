@@ -2,6 +2,8 @@
 
 日期：2026-10-14（北京时间）
 
+后续状态：用户已批准并完成本次生产热切换，发布记录见 `2026-10-14-relay-attempt-timing-hot-cutover.md`。本文保留本地验收时的状态与验证证据。
+
 ## 范围与当前状态
 
 - 工作树：`D:/newapi-710-yuapi/tmp/worktrees/image-api-resolution-routing-20260907`
