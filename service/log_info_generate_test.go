@@ -11,7 +11,37 @@ import (
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestUsageLogFirstResponseTimeUsesFinalAttempt(t *testing.T) {
+	start := time.Date(2026, 10, 14, 1, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		attempt time.Time
+		first   time.Time
+		want    float64
+	}{
+		{name: "retry first event", attempt: start.Add(20 * time.Second), first: start.Add(22 * time.Second), want: 2000},
+		{name: "direct first event unchanged", first: start.Add(22 * time.Second), want: 22000},
+		{name: "retry no first event", attempt: start.Add(20 * time.Second), first: start.Add(-time.Second), want: -1000},
+		{name: "retry previous attempt event only", attempt: start.Add(20 * time.Second), first: start.Add(5 * time.Second), want: -1000},
+		{name: "direct no first event unchanged", first: start.Add(-time.Second), want: -1000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+			info := &relaycommon.RelayInfo{StartTime: start, AttemptStartTime: tc.attempt, FirstResponseTime: tc.first, ChannelMeta: &relaycommon.ChannelMeta{}}
+			other := GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
+			require.Contains(t, other, "frt")
+			assert.Equal(t, tc.want, other["frt"])
+			for _, field := range []string{"retry_wait_ms", "total_frt", "total_latency_ms", "attempt_start_time"} {
+				assert.NotContains(t, other, field)
+			}
+			assert.Equal(t, start, info.StartTime)
+		})
+	}
+}
 
 func TestGenerateTextOtherInfoKeepsForwardedModelSnapshot(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())

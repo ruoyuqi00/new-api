@@ -33,13 +33,17 @@ func RecordRelaySample(info *relaycommon.RelayInfo, success bool, outputTokens i
 	if isTextRelayForAvailability(info) {
 		_ = groupavailability.RecordSample(info.UsingGroup, success)
 	}
-	now := time.Now()
-	hasTtft := info.IsStream && info.HasSendResponse()
+	Record(relayPerformanceSample(info, success, outputTokens, time.Now()))
+}
+
+func relayPerformanceSample(info *relaycommon.RelayInfo, success bool, outputTokens int64, now time.Time) Sample {
+	startTime := info.GetLatencyStartTime()
+	hasTtft := info.IsStream && info.FirstResponseTime.After(startTime)
 	ttftMs := int64(0)
 	if hasTtft {
-		ttftMs = info.FirstResponseTime.Sub(info.StartTime).Milliseconds()
+		ttftMs = info.FirstResponseTime.Sub(startTime).Milliseconds()
 	}
-	latencyMs := now.Sub(info.StartTime).Milliseconds()
+	latencyMs := now.Sub(startTime).Milliseconds()
 	generationMs := latencyMs
 	if hasTtft {
 		generationMs = now.Sub(info.FirstResponseTime).Milliseconds()
@@ -47,7 +51,7 @@ func RecordRelaySample(info *relaycommon.RelayInfo, success bool, outputTokens i
 	if generationMs <= 0 {
 		generationMs = latencyMs
 	}
-	Record(Sample{
+	return Sample{
 		Model:        info.OriginModelName,
 		Group:        info.UsingGroup,
 		LatencyMs:    latencyMs,
@@ -56,7 +60,7 @@ func RecordRelaySample(info *relaycommon.RelayInfo, success bool, outputTokens i
 		Success:      success,
 		OutputTokens: outputTokens,
 		GenerationMs: generationMs,
-	})
+	}
 }
 
 // isTextRelayForAvailability keeps Claude Messages monitoring active when a

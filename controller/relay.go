@@ -261,6 +261,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		c.Request.Body = io.NopCloser(bodyStorage)
 
+		// A retry's displayed latency belongs to the newly selected attempt.
+		// Keep the original request clock for request identity and diagnostics.
+		if relayInfo.AttemptStartTime.IsZero() {
+			relayInfo.AttemptStartTime = relayInfo.StartTime
+		} else {
+			relayInfo.AttemptStartTime = time.Now()
+		}
+		common.SetContextKey(c, constant.ContextKeyRelayAttemptStartTime, relayInfo.AttemptStartTime)
+
 		switch relayFormat {
 		case types.RelayFormatOpenAIRealtime:
 			newAPIError = relay.WssHelper(c, relayInfo)
@@ -571,7 +580,10 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		}
 		service.AppendChannelAffinityAdminInfo(c, adminInfo)
 		other["admin_info"] = adminInfo
-		startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
+		startTime := common.GetContextKeyTime(c, constant.ContextKeyRelayAttemptStartTime)
+		if startTime.IsZero() {
+			startTime = common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
+		}
 		if startTime.IsZero() {
 			startTime = time.Now()
 		}

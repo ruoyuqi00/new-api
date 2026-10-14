@@ -189,14 +189,17 @@ type TokenCountMeta struct {
 }
 
 type RelayInfo struct {
-	TokenId           int
-	TokenKey          string
-	TokenGroup        string
-	UserId            int
-	UsingGroup        string // 使用的分组，当auto跨分组重试时，会变动
-	UserGroup         string // 用户所在分组
-	TokenUnlimited    bool
-	StartTime         time.Time
+	TokenId        int
+	TokenKey       string
+	TokenGroup     string
+	UserId         int
+	UsingGroup     string // 使用的分组，当auto跨分组重试时，会变动
+	UserGroup      string // 用户所在分组
+	TokenUnlimited bool
+	StartTime      time.Time
+	// AttemptStartTime excludes earlier attempts from displayed latency without
+	// changing the original request timestamp or the stream acceptance state.
+	AttemptStartTime  time.Time
 	FirstResponseTime time.Time
 	isFirstResponse   bool
 	//SendLastReasoningResponse bool
@@ -830,10 +833,19 @@ func (info *RelayInfo) GetEstimatePromptTokens() int {
 }
 
 func (info *RelayInfo) SetFirstResponseTime() {
-	if info.isFirstResponse {
+	// A retryable empty stream may already have recorded an event. Its timing
+	// must not become the first response of the subsequent successful attempt.
+	if info.isFirstResponse || (!info.AttemptStartTime.IsZero() && info.FirstResponseTime.Before(info.AttemptStartTime)) {
 		info.FirstResponseTime = time.Now()
 		info.isFirstResponse = false
 	}
+}
+
+func (info *RelayInfo) GetLatencyStartTime() time.Time {
+	if !info.AttemptStartTime.IsZero() {
+		return info.AttemptStartTime
+	}
+	return info.StartTime
 }
 
 func (info *RelayInfo) HasSendResponse() bool {

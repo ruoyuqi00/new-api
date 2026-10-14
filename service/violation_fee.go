@@ -178,7 +178,7 @@ func recordInputModerationViolation(
 	chargedQuota int,
 	chargeSucceeded bool,
 ) {
-	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
+	useTimeSeconds := time.Now().Unix() - relayInfo.GetLatencyStartTime().Unix()
 	categories := append([]string(nil), result.Categories...)
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:      0,
@@ -371,7 +371,7 @@ func recordLocalSensitiveViolation(
 		Quota:              chargedQuota,
 		Content:            sensitiveInput,
 		TokenId:            relayInfo.TokenId,
-		UseTimeSeconds:     int(time.Now().Unix() - relayInfo.StartTime.Unix()),
+		UseTimeSeconds:     int(time.Now().Unix() - relayInfo.GetLatencyStartTime().Unix()),
 		IsStream:           relayInfo.IsStream,
 		Group:              relayInfo.UsingGroup,
 		ContentIsSensitive: true,
@@ -443,7 +443,7 @@ func recordViolationFee(
 	feeQuota int,
 	channelID int,
 ) {
-	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
+	useTimeSeconds := time.Now().Unix() - relayInfo.GetLatencyStartTime().Unix()
 	tokenName := ctx.GetString("token_name")
 	violationCode := apiErr.GetErrorCode()
 	if reason == violationFeeReasonGrokCSAM {
