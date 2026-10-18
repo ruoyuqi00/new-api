@@ -163,13 +163,21 @@ describe('quality monitor plan validation', () => {
       { max_output_tokens: 127 },
       { max_output_tokens: 8193 },
       { timeout_seconds: 9 },
-      { timeout_seconds: 181 },
+      { timeout_seconds: 601 },
     ]) {
       assert.equal(
         qualityMonitorPlanSchema.safeParse({ ...validPlan, ...patch }).success,
         false
       )
     }
+  })
+
+  test('accepts a six-minute timeout for long reasoning probes', () => {
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({ ...validPlan, timeout_seconds: 600 })
+        .success,
+      true
+    )
   })
 
   test('rejects more than twenty groups, five questions or one hundred calls', () => {

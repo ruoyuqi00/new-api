@@ -112,8 +112,8 @@ export const qualityMonitorPlanSchema = z
     timeout_seconds: z
       .number({ error: 'Enter a whole number' })
       .int('Enter a whole number')
-      .min(10, 'Timeout must be between 10 and 180 seconds')
-      .max(180, 'Timeout must be between 10 and 180 seconds'),
+      .min(10, 'Timeout must be between 10 and 600 seconds')
+      .max(600, 'Timeout must be between 10 and 600 seconds'),
     questions: z
       .array(questionSchema)
       .min(1, 'Add at least one question')

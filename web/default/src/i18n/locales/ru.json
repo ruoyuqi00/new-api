@@ -5054,6 +5054,7 @@
     "Timeline": "Хронология",
     "Timeout (seconds)": "Тайм-аут (секунды)",
     "Timeout must be between 10 and 180 seconds": "Тайм-аут должен быть от 10 до 180 секунд",
+    "Timeout must be between 10 and 600 seconds": "Тайм-аут должен быть от 10 до 600 секунд",
     "times": "раз",
     "Timing": "Время",
     "Tip": "Совет",

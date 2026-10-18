@@ -175,7 +175,7 @@ export function PlanForm(props: PlanFormProps) {
       interval_minutes: 60,
       reasoning_effort: 'high',
       max_output_tokens: 2048,
-      timeout_seconds: 120,
+      timeout_seconds: 300,
       questions: [
         {
           id: crypto.randomUUID(),
@@ -401,7 +401,7 @@ export function PlanForm(props: PlanFormProps) {
                   {...form.register('timeout_seconds', { valueAsNumber: true })}
                   type='number'
                   min={10}
-                  max={180}
+                  max={600}
                   step={1}
                   aria-invalid={Boolean(errors.timeout_seconds)}
                 />

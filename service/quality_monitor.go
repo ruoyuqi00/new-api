@@ -20,6 +20,8 @@ import (
 
 var ErrQualityMonitorBusy = errors.New("a quality monitor run is already active")
 
+const qualityMonitorMaxTimeoutSeconds = 600
+
 var qualityMonitorNumber = regexp.MustCompile(`^[+-]?[0-9]+(?:\.[0-9]+)?$`)
 var qualityMonitorFinalNumber = regexp.MustCompile(`(?im)^\s*final_answer\s*[:：]\s*([+-]?[0-9]+(?:\.[0-9]+)?)\s*$`)
 var qualityMonitorFinalLabel = regexp.MustCompile(`(?im)^\s*final_answer\s*[:：]`)
@@ -121,8 +123,8 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 	if p.MaxOutputTokens < 128 || p.MaxOutputTokens > 8192 {
 		return errors.New("output budget must be 128–8192 tokens")
 	}
-	if p.TimeoutSeconds < 10 || p.TimeoutSeconds > 180 {
-		return errors.New("timeout must be 10–180 seconds")
+	if p.TimeoutSeconds < 10 || p.TimeoutSeconds > qualityMonitorMaxTimeoutSeconds {
+		return errors.New("timeout must be 10–600 seconds")
 	}
 	switch p.ReasoningEffort {
 	case "low", "medium", "high", "max":
@@ -379,7 +381,7 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 	}
 	now := common.GetTimestamp()
 	calls := len(plan.Groups) * len(plan.Models) * len(plan.Questions)
-	if calls < 1 || calls > 100 || plan.TimeoutSeconds < 10 || plan.TimeoutSeconds > 180 || plan.IntervalMinutes < 1 || plan.IntervalMinutes > 10080 {
+	if calls < 1 || calls > 100 || plan.TimeoutSeconds < 10 || plan.TimeoutSeconds > qualityMonitorMaxTimeoutSeconds || plan.IntervalMinutes < 1 || plan.IntervalMinutes > 10080 {
 		return errors.New("invalid stored quality monitor plan")
 	}
 	// Reserve the entire possible run before the first paid request. A crashed

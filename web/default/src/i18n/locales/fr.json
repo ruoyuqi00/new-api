@@ -5054,6 +5054,7 @@
     "Timeline": "Chronologie",
     "Timeout (seconds)": "Délai maximal (secondes)",
     "Timeout must be between 10 and 180 seconds": "Le délai doit être compris entre 10 et 180 secondes",
+    "Timeout must be between 10 and 600 seconds": "Le délai doit être compris entre 10 et 600 secondes",
     "times": "Fois",
     "Timing": "Durée",
     "Tip": "Astuce",

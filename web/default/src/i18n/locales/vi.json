@@ -5054,6 +5054,7 @@
     "Timeline": "Dòng thời gian",
     "Timeout (seconds)": "Thời gian chờ (giây)",
     "Timeout must be between 10 and 180 seconds": "Thời gian chờ phải từ 10 đến 180 giây",
+    "Timeout must be between 10 and 600 seconds": "Thời gian chờ phải từ 10 đến 600 giây",
     "times": "lần",
     "Timing": "Thời gian",
     "Tip": "Mẹo",

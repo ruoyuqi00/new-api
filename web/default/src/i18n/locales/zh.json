@@ -5054,6 +5054,7 @@
     "Timeline": "时间线",
     "Timeout (seconds)": "超时（秒）",
     "Timeout must be between 10 and 180 seconds": "超时必须在 10–180 秒之间",
+    "Timeout must be between 10 and 600 seconds": "超时必须在 10–600 秒之间",
     "times": "次",
     "Timing": "耗时",
     "Tip": "提示",

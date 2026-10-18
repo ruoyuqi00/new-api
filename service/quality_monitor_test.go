@@ -49,6 +49,14 @@ func TestQualityMonitorMaximumQuestionSetManualEnqueueRoundTrip(t *testing.T) {
 	assert.Equal(t, "high", payload.Plan.ReasoningEffort)
 }
 
+func TestQualityMonitorAllowsLongRunningProbesWithinSixMinutes(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	plan.TimeoutSeconds = 600
+	require.NoError(t, ValidateQualityMonitorPlan(&plan))
+	plan.TimeoutSeconds = 601
+	require.Error(t, ValidateQualityMonitorPlan(&plan))
+}
+
 func TestQualityMonitorTruncatedAnswerCannotAutoPass(t *testing.T) {
 	plan := qualityMonitorFixture(t)
 	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))

@@ -5054,6 +5054,7 @@
     "Timeline": "タイムライン",
     "Timeout (seconds)": "タイムアウト（秒）",
     "Timeout must be between 10 and 180 seconds": "タイムアウトは10～180秒にしてください",
+    "Timeout must be between 10 and 600 seconds": "タイムアウトは10～600秒の間で指定してください",
     "times": "回",
     "Timing": "所要時間",
     "Tip": "ヒント",

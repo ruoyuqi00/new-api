@@ -5054,6 +5054,7 @@
     "Timeline": "Timeline",
     "Timeout (seconds)": "Timeout (seconds)",
     "Timeout must be between 10 and 180 seconds": "Timeout must be between 10 and 180 seconds",
+    "Timeout must be between 10 and 600 seconds": "Timeout must be between 10 and 600 seconds",
     "times": "times",
     "Timing": "Timing",
     "Tip": "Tip",
