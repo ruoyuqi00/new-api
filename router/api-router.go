@@ -380,6 +380,7 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			qualityMonitorRoute.GET("/options", controller.GetQualityMonitorOptions)
 			qualityMonitorRoute.GET("/results", controller.GetQualityMonitorResults)
+			qualityMonitorRoute.PUT("/results/:id/review", middleware.AdminAuth(), controller.ReviewQualityMonitorResult)
 			qualityMonitorRoute.GET("/plans", middleware.AdminAuth(), controller.GetQualityMonitorPlans)
 			qualityMonitorRoute.GET("/latest-run", middleware.AdminAuth(), controller.GetLatestQualityMonitorRun)
 			qualityMonitorRoute.POST("/plans", middleware.AdminAuth(), controller.CreateQualityMonitorPlan)

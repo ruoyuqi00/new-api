@@ -88,3 +88,24 @@ test('exposes channel, reported model, estimate and internal error only to admin
   assert.match(markup, /reported-model/)
   assert.match(markup, /Estimated quota/)
 })
+
+test('shows manual verdict alongside the original automatic verdict without exposing private review notes', () => {
+  const reviewed = {
+    ...result,
+    review_status: 'passed' as const,
+    review_note: 'Private reviewer note',
+    reviewed_at: 1700000010,
+  }
+  const publicMarkup = renderToStaticMarkup(
+    <ResultDetails result={reviewed} isAdmin={false} />
+  )
+  assert.match(publicMarkup, /Manually reviewed/)
+  assert.match(publicMarkup, /Passed/)
+  assert.match(publicMarkup, /Automatic verdict/)
+  assert.match(publicMarkup, /Answer did not match/)
+  assert.doesNotMatch(publicMarkup, /Private reviewer note/)
+  const adminMarkup = renderToStaticMarkup(
+    <ResultDetails result={reviewed} isAdmin />
+  )
+  assert.match(adminMarkup, /Private reviewer note/)
+})

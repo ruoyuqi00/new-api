@@ -137,6 +137,7 @@ test('probe completion updates results after switching away from plans', async (
             task_id: taskID,
             task_type: 'quality_monitor',
             status: taskStatus,
+            state: { plan_id: 1 },
             progress_current: 0,
             progress_total: 1,
           }
@@ -252,4 +253,211 @@ test('probe completion updates results after switching away from plans', async (
     'claude-sonnet-5-5',
     'claude-haiku-5-5',
   ])
+})
+
+test('manual review, animated SVG preview and a single selected plan work independently', async ({
+  page,
+}, testInfo) => {
+  const plans = [plan, { ...plan, id: 2, name: 'Animation monitor' }]
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240"><style>@import url('https://blocked.invalid/stylesheet');@keyframes pulse{50%{opacity:.3}}.pulse{animation:pulse 2s infinite}</style><rect width="400" height="240" rx="24" fill="#111827"/><circle class="pulse" cx="80" cy="120" r="24" fill="#9e8cff"><animate attributeName="cx" values="80;320;80" dur="4s" repeatCount="indefinite"/></circle><script>parent.hacked=true;fetch('https://blocked.invalid/script')</script><image href="https://blocked.invalid/image"/><foreignObject><iframe src="https://blocked.invalid/frame"></iframe></foreignObject><a href="https://blocked.invalid/link"><text x="20" y="30">Preview</text></a></svg>`
+  let reviewed = {
+    ...result,
+    plan_id: 2,
+    plan_name: plans[1].name,
+    status: 'ungraded',
+    prompt: 'Draw an animated SVG',
+    expected_answer: '',
+    answer: `Here is the animation:\n\`\`\`svg\n${svg}\n\`\`\``,
+    review_status: '',
+    review_note: '',
+    reviewed_by: 0,
+    reviewed_at: 0,
+  }
+  let active = false
+  let selectedFilter = ''
+  const runIDs: number[] = []
+  const blockedRequests: string[] = []
+  await page.route('https://blocked.invalid/**', async (route) => {
+    blockedRequests.push(route.request().url())
+    await route.abort()
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('i18nextLng', 'en')
+    localStorage.setItem('setup_status_checked', 'true')
+    document.cookie = 'vite-ui-theme=light; path=/'
+  })
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    let data: unknown = {}
+    if (url.pathname === '/api/user/auth/refresh') {
+      data = {
+        access_token: 'local-review-token',
+        token_type: 'Bearer',
+        access_expires_at: 4102444800,
+        user: { id: 1, username: 'monitor', role: 10, group: 'standard' },
+        session: {
+          sid: 'local-review',
+          current: true,
+          expires_at: 4102444800,
+          login_method: 'password',
+          ip: '127.0.0.1',
+          user_agent: 'Playwright',
+          created_at: 1791526432,
+          last_active_at: 1791526432,
+        },
+      }
+    } else if (url.pathname === '/api/status') {
+      data = { system_name: 'YuAPI', announcements_enabled: false }
+    } else if (url.pathname === '/api/user/self') {
+      data = { id: 1, username: 'monitor', role: 10, group: 'standard' }
+    } else if (url.pathname === '/api/notice') data = ''
+    else if (url.pathname === '/api/quality-monitor/options') {
+      data = {
+        models: plan.models,
+        groups: [{ name: 'standard', models: plan.models }],
+      }
+    } else if (url.pathname === '/api/quality-monitor/plans') data = plans
+    else if (url.pathname === '/api/quality-monitor/results') {
+      selectedFilter = url.searchParams.get('plan_id') ?? ''
+      const items = selectedFilter === '1' ? [] : [reviewed]
+      data = { items, total: items.length }
+    } else if (url.pathname === '/api/quality-monitor/results/1/review') {
+      const body = route.request().postDataJSON() as {
+        status: string
+        note: string
+      }
+      reviewed = {
+        ...reviewed,
+        review_status: body.status,
+        review_note: body.status ? body.note : '',
+        reviewed_by: 1,
+        reviewed_at: 1792300000,
+      }
+      data = reviewed
+    } else if (url.pathname === '/api/quality-monitor/latest-run') {
+      data = active
+        ? {
+            task_id: 'only-plan-2',
+            status: 'running',
+            state: { plan_id: 2 },
+            payload: { plan: plans[1] },
+          }
+        : null
+    } else if (/\/plans\/\d+\/run$/.test(url.pathname)) {
+      runIDs.push(Number(url.pathname.split('/').at(-2)))
+      active = true
+      data = { task_id: 'only-plan-2' }
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data }),
+    })
+  })
+  await page.goto('/quality-monitor')
+  await page.getByRole('button', { name: 'Review answer', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Preview SVG animation', exact: true })
+    .click()
+  const frame = page.frameLocator('iframe[title="SVG preview 1"]')
+  await expect(frame.locator('svg')).toBeVisible()
+  await expect(frame.locator('circle animate')).toHaveAttribute(
+    'repeatCount',
+    'indefinite'
+  )
+  await expect(frame.locator('script, foreignObject, a')).toHaveCount(0)
+  await expect(page.locator('iframe[title="SVG preview 1"]')).toHaveAttribute(
+    'sandbox',
+    ''
+  )
+  const position = await frame.locator('svg').evaluate((svg) => {
+    const element = svg as SVGSVGElement
+    const circle = element.querySelector('circle')
+    if (!circle) throw new Error('Missing animated circle')
+    element.pauseAnimations()
+    element.setCurrentTime(0)
+    const start = circle.cx.animVal.value
+    element.setCurrentTime(1)
+    return {
+      start,
+      next: circle.cx.animVal.value,
+      animation: getComputedStyle(circle).animationName,
+    }
+  })
+  expect(position.start).not.toBe(position.next)
+  expect(position.animation).toBe('pulse')
+  expect(blockedRequests).toEqual([])
+  await page
+    .getByRole('combobox', { name: 'Review verdict' })
+    .selectOption('passed')
+  await page
+    .getByRole('textbox', { name: 'Review note (admin only)' })
+    .fill('Animation checked by admin')
+  await page.getByRole('button', { name: 'Save review', exact: true }).click()
+  await expect(
+    page.getByText('Manually reviewed', { exact: true }).first()
+  ).toBeVisible()
+  await expect(
+    page.getByText('Automatic verdict:', { exact: true })
+  ).toBeVisible()
+  await expect(page.getByText('Needs review', { exact: true })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('review-light.png'),
+    fullPage: true,
+  })
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('light')
+    document.documentElement.classList.add('dark')
+  })
+  await page.screenshot({
+    path: testInfo.outputPath('review-dark.png'),
+    fullPage: true,
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Review answer', exact: true }).click()
+  await expect(
+    page.getByRole('combobox', { name: 'Review verdict' })
+  ).toHaveValue('passed')
+  await expect(
+    page.getByRole('textbox', { name: 'Review note (admin only)' })
+  ).toHaveValue('Animation checked by admin')
+  await page.getByRole('combobox', { name: 'Review verdict' }).selectOption('')
+  await page.getByRole('button', { name: 'Save review', exact: true }).click()
+  await expect(
+    page.getByText('Manually reviewed', { exact: true })
+  ).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Monitoring plans' }).click()
+  const second = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByText('Animation monitor', { exact: true }) })
+  await second.getByRole('button', { name: 'Run now', exact: true }).click()
+  await expect(
+    second.getByRole('button', { name: 'Probe in progress', exact: true })
+  ).toBeDisabled()
+  await expect(
+    page.getByRole('button', { name: 'Probe in progress', exact: true })
+  ).toHaveCount(1)
+  await expect(
+    page.getByRole('button', { name: 'Run now', exact: true })
+  ).toBeDisabled()
+  expect(runIDs).toEqual([2])
+  await page.screenshot({
+    path: testInfo.outputPath('selected-plan.png'),
+    fullPage: true,
+  })
+  await second
+    .getByRole('button', { name: 'View results', exact: true })
+    .click()
+  await expect(
+    page.getByRole('combobox', { name: 'Monitoring plan', exact: true })
+  ).toHaveValue('2')
+  await expect.poll(() => selectedFilter).toBe('2')
+  await page
+    .getByRole('combobox', { name: 'Monitoring plan', exact: true })
+    .selectOption('1')
+  await expect(
+    page.getByText('No probe results yet', { exact: true })
+  ).toBeVisible()
+  expect(runIDs).toEqual([2])
+  expect(blockedRequests).toEqual([])
 })

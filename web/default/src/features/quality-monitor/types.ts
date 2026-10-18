@@ -52,6 +52,10 @@ export type QualityMonitorResult = {
   expected_answer: string
   answer: string
   status: 'passed' | 'failed' | 'ungraded' | 'error' | 'skipped'
+  review_status?: '' | 'passed' | 'failed'
+  review_note?: string
+  reviewed_by?: number
+  reviewed_at?: number
   duration_ms: number
   created_at: number
   answer_truncated: boolean

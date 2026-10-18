@@ -47,6 +47,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import {
   getLatestQualityMonitorTask,
   getQualityMonitorOptions,
+  getQualityMonitorPlans,
   getQualityMonitorResults,
 } from './api'
 import { PlanManager } from './components/plan-manager'
@@ -77,6 +78,11 @@ export function QualityMonitor() {
     queryFn: () => getQualityMonitorResults(filters),
     staleTime: 15_000,
     enabled: activeTab === 'results',
+  })
+  const plans = useQuery({
+    queryKey: ['quality-monitor', 'plans'],
+    queryFn: getQualityMonitorPlans,
+    enabled: isAdmin,
   })
   const latestTask = useQuery({
     queryKey: ['quality-monitor', 'latest-task'],
@@ -112,8 +118,12 @@ export function QualityMonitor() {
     }
   }, [isRunning, task, queryClient])
   const items = results.data?.items ?? []
-  const passed = items.filter((result) => result.status === 'passed').length
-  const wrong = items.filter((result) => result.status === 'failed').length
+  const passed = items.filter(
+    (result) => (result.review_status || result.status) === 'passed'
+  ).length
+  const wrong = items.filter(
+    (result) => (result.review_status || result.status) === 'failed'
+  ).length
   const errors = items.filter((result) => result.status === 'error').length
 
   return (
@@ -184,7 +194,35 @@ export function QualityMonitor() {
               )}
             </TabsList>
             <TabsContent value='results' className='flex flex-col gap-4'>
-              <div className='flex flex-col gap-3 sm:flex-row'>
+              <div className='flex flex-col flex-wrap gap-3 sm:flex-row'>
+                {isAdmin && (
+                  <Field className='sm:max-w-xs'>
+                    <FieldLabel htmlFor='quality-plan-filter'>
+                      {t('Monitoring plan')}
+                    </FieldLabel>
+                    <NativeSelect
+                      className='w-full'
+                      id='quality-plan-filter'
+                      value={filters.plan_id ?? ''}
+                      onChange={(event) =>
+                        setFilters((previous) => ({
+                          ...previous,
+                          plan_id: Number(event.target.value) || undefined,
+                          page: 1,
+                        }))
+                      }
+                    >
+                      <NativeSelectOption value=''>
+                        {t('All plans')}
+                      </NativeSelectOption>
+                      {plans.data?.map((plan) => (
+                        <NativeSelectOption key={plan.id} value={plan.id}>
+                          {plan.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                )}
                 <Field className='sm:max-w-xs'>
                   <FieldLabel htmlFor='quality-group-filter'>
                     {t('Group')}
@@ -335,8 +373,18 @@ export function QualityMonitor() {
                 {options.data && (
                   <PlanManager
                     options={options.data}
-                    isRunning={isRunning}
+                    task={task}
                     isTaskLoading={latestTask.isLoading}
+                    onViewResults={(planId) => {
+                      setFilters((previous) => ({
+                        ...previous,
+                        plan_id: planId,
+                        group: '',
+                        model: '',
+                        page: 1,
+                      }))
+                      setTab('results')
+                    }}
                   />
                 )}
                 {options.isLoading && <Skeleton className='h-64 rounded-xl' />}

@@ -27,6 +27,7 @@ import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { cn } from '@/lib/utils'
 
 import type { QualityMonitorResult } from '../types'
+import { AnswerPreview } from './answer-preview'
 
 const statusLabels = {
   passed: 'Passed',
@@ -89,6 +90,25 @@ export function ResultDetails(props: {
           {t('Copy answer')}
         </Button>
       </div>
+      {result.review_status && (
+        <div className='flex flex-wrap items-center gap-2 text-xs'>
+          <Badge variant='secondary'>{t('Manually reviewed')}</Badge>
+          <ResultStatus status={result.review_status} />
+          <span className='text-muted-foreground'>
+            {t('Automatic verdict')}:
+          </span>
+          <ResultStatus status={result.status} />
+          {result.reviewed_at ? (
+            <time
+              className='text-muted-foreground'
+              dateTime={new Date(result.reviewed_at * 1000).toISOString()}
+            >
+              {new Date(result.reviewed_at * 1000).toLocaleString()}
+            </time>
+          ) : null}
+        </div>
+      )}
+      <AnswerPreview answer={result.answer} />
       <dl className='grid min-w-0 gap-4'>
         <div>
           <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
@@ -115,7 +135,7 @@ export function ResultDetails(props: {
           </dd>
         </div>
       </dl>
-      {result.status === 'failed' && (
+      {result.status === 'failed' && !result.review_status && (
         <p className='text-warning text-xs'>
           {t(
             'The reply did not meet this question’s matching rule. This does not indicate an API failure.'
@@ -148,6 +168,14 @@ export function ResultDetails(props: {
               <dt>{t('Internal error')}</dt>
               <dd className='text-foreground mt-1 [overflow-wrap:anywhere] break-words whitespace-pre-wrap'>
                 {result.error}
+              </dd>
+            </div>
+          )}
+          {result.review_note && (
+            <div className='sm:col-span-3'>
+              <dt>{t('Review note (admin only)')}</dt>
+              <dd className='text-foreground mt-1 [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                {result.review_note}
               </dd>
             </div>
           )}

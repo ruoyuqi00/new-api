@@ -67,6 +67,46 @@ func TestQualityMonitorTruncatedAnswerCannotAutoPass(t *testing.T) {
 	assert.Equal(t, "failed", items[0].Status)
 }
 
+func TestQualityMonitorManualRunOnlyExecutesSelectedPlan(t *testing.T) {
+	selected := qualityMonitorFixture(t)
+	require.NoError(t, model.SaveQualityMonitorPlan(&selected, true))
+	other := selected
+	other.Name = "Other due plan"
+	other.Questions = []model.QualityMonitorQuestion{{ID: "other", Prompt: "Do not run", MatchType: "manual"}}
+	require.NoError(t, model.SaveQualityMonitorPlan(&other, true))
+	other.Enabled = true
+	require.NoError(t, model.SaveQualityMonitorPlan(&other, false))
+	before, err := model.GetQualityMonitorPlan(other.ID)
+	require.NoError(t, err)
+	task, err := StartQualityMonitorRun(selected.ID)
+	require.NoError(t, err)
+	var state struct {
+		PlanID int `json:"plan_id"`
+	}
+	require.NoError(t, common.UnmarshalJsonStr(task.State, &state))
+	assert.Equal(t, selected.ID, state.PlanID, "pending runs must identify their selected plan")
+	claimed, ok, err := model.ClaimSystemTask(task.ID, model.SystemTaskTypeQualityMonitor, "runner", common.GetTimestamp()+60)
+	require.NoError(t, err)
+	require.True(t, ok)
+	calls := 0
+	require.NoError(t, RunQualityMonitorTask(context.Background(), claimed, "runner", func(_ context.Context, _ *model.Channel, plan model.QualityMonitorPlan, question model.QualityMonitorQuestion) (QualityMonitorProbeResult, error) {
+		calls++
+		assert.Equal(t, selected.ID, plan.ID)
+		assert.Equal(t, selected.Questions[0].Prompt, question.Prompt)
+		return QualityMonitorProbeResult{Answer: "42"}, nil
+	}))
+	assert.Equal(t, 1, calls)
+	after, err := model.GetQualityMonitorPlan(other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, before.LastRunAt, after.LastRunAt)
+	assert.Equal(t, before.NextRunAt, after.NextRunAt)
+	items, total, err := model.ListQualityMonitorResults(model.QualityMonitorResultFilter{Admin: true, PlanID: selected.ID})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, selected.ID, items[0].PlanID)
+}
+
 func TestQualityMonitorCodexAndDisabledChannelsAreSkipped(t *testing.T) {
 	qualityMonitorFixture(t)
 	require.NoError(t, model.DB.Model(&model.Channel{}).Where("name = ?", "alpha").Update("type", constant.ChannelTypeCodex).Error)

@@ -47,6 +47,83 @@ func qualityMonitorContext(method, path, body string, id, role int) (*gin.Contex
 	return ctx, recorder
 }
 
+func TestQualityMonitorManualReviewPreservesAnswerAndAutomaticVerdict(t *testing.T) {
+	db := qualityMonitorControllerFixture(t)
+	plan := model.QualityMonitorPlan{Name: "Visual", Published: true, Groups: []string{"alpha"}, Models: []string{"gpt-6-astra"}}
+	require.NoError(t, db.Create(&plan).Error)
+	result := model.QualityMonitorResult{PlanID: plan.ID, Group: "alpha", Status: "ungraded", Answer: "<svg></svg>", CreatedAt: common.GetTimestamp()}
+	require.NoError(t, db.Create(&result).Error)
+	for _, actor := range []struct{ id, role, code int }{{0, 0, 401}, {802, common.RoleCommonUser, 403}, {801, common.RoleAdminUser, 200}} {
+		ctx, recorder := qualityMonitorContext("PUT", "/review", `{"status":"passed","note":"Checked the animation","answer":"tampered","reviewed_by":999}`, actor.id, actor.role)
+		ctx.Params = gin.Params{{Key: "id", Value: fmt.Sprint(result.ID)}}
+		ReviewQualityMonitorResult(ctx)
+		assert.Equal(t, actor.code, recorder.Code, recorder.Body.String())
+	}
+	var saved model.QualityMonitorResult
+	require.NoError(t, db.First(&saved, result.ID).Error)
+	assert.Equal(t, "ungraded", saved.Status)
+	assert.Equal(t, result.Answer, saved.Answer)
+	assert.Equal(t, "passed", saved.ReviewStatus)
+	assert.Equal(t, "Checked the animation", saved.ReviewNote)
+	assert.Equal(t, 801, saved.ReviewedBy)
+	assert.Positive(t, saved.ReviewedAt)
+	ctx, recorder := qualityMonitorContext("GET", "/results", "", 802, common.RoleCommonUser)
+	GetQualityMonitorResults(ctx)
+	var public struct {
+		Data struct{ Items []map[string]any }
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &public))
+	require.Len(t, public.Data.Items, 1)
+	assert.Equal(t, "passed", public.Data.Items[0]["review_status"])
+	assert.Equal(t, "ungraded", public.Data.Items[0]["status"])
+	assert.NotContains(t, public.Data.Items[0], "review_note")
+	assert.NotContains(t, public.Data.Items[0], "reviewed_by")
+	ctx, recorder = qualityMonitorContext("PUT", "/review", `{"status":""}`, 801, common.RoleAdminUser)
+	ctx.Params = gin.Params{{Key: "id", Value: fmt.Sprint(result.ID)}}
+	ReviewQualityMonitorResult(ctx)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.NoError(t, db.First(&saved, result.ID).Error)
+	assert.Empty(t, saved.ReviewStatus)
+	assert.Empty(t, saved.ReviewNote)
+	assert.Equal(t, "ungraded", saved.Status)
+}
+
+func TestQualityMonitorReviewRejectsInvalidResultsAndInput(t *testing.T) {
+	db := qualityMonitorControllerFixture(t)
+	for _, tc := range []struct {
+		name, status, answer, body string
+		missing                    bool
+		code                       int
+	}{
+		{"call failure", "error", "partial", `{"status":"passed"}`, false, 400},
+		{"skipped", "skipped", "", `{"status":"failed"}`, false, 400},
+		{"empty answer", "ungraded", " ", `{"status":"passed"}`, false, 400},
+		{"invalid verdict", "passed", "42", `{"status":"error"}`, false, 400},
+		{"missing verdict", "passed", "42", `{}`, false, 400},
+		{"oversized note", "failed", "42", `{"status":"passed","note":"` + strings.Repeat("x", 2001) + `"}`, false, 400},
+		{"missing result", "ungraded", "42", `{"status":"passed"}`, true, 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := model.QualityMonitorResult{Status: tc.status, Answer: tc.answer}
+			id := 99999
+			if !tc.missing {
+				require.NoError(t, db.Create(&row).Error)
+				id = row.ID
+			}
+			ctx, recorder := qualityMonitorContext("PUT", "/review", tc.body, 801, common.RoleAdminUser)
+			ctx.Params = gin.Params{{Key: "id", Value: fmt.Sprint(id)}}
+			ReviewQualityMonitorResult(ctx)
+			assert.Equal(t, tc.code, recorder.Code, recorder.Body.String())
+			if !tc.missing {
+				var saved model.QualityMonitorResult
+				require.NoError(t, db.First(&saved, id).Error)
+				assert.Empty(t, saved.ReviewStatus)
+				assert.Equal(t, row.Status, saved.Status)
+			}
+		})
+	}
+}
+
 func TestQualityMonitorReadPermissionsAndRedaction(t *testing.T) {
 	db := qualityMonitorControllerFixture(t)
 	published := model.QualityMonitorPlan{Name: "Published", Published: true, Groups: []string{"alpha"}, Models: []string{"gpt-6-astra"}, Questions: []model.QualityMonitorQuestion{}}

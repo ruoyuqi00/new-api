@@ -25,12 +25,25 @@ import type {
   QualityMonitorFilters,
   QualityMonitorOptions,
   QualityMonitorPlan,
+  QualityMonitorResult,
   QualityMonitorResults,
   QualityMonitorTask,
 } from './types'
 
 type Response<T> = { success: boolean; message: string; data: T }
 const endpoint = '/api/quality-monitor'
+
+export async function reviewQualityMonitorResult(input: {
+  id: number
+  status: '' | 'passed' | 'failed'
+  note: string
+}): Promise<QualityMonitorResult> {
+  const response = await api.put<Response<QualityMonitorResult>>(
+    `${endpoint}/results/${input.id}/review`,
+    { status: input.status, note: input.note }
+  )
+  return response.data.data
+}
 
 export async function getQualityMonitorOptions(): Promise<QualityMonitorOptions> {
   const response = await api.get<Response<QualityMonitorOptions>>(

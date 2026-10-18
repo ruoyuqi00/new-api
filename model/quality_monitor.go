@@ -1,6 +1,10 @@
 package model
 
 import (
+	"errors"
+	"strings"
+	"unicode/utf8"
+
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
@@ -136,6 +140,10 @@ type QualityMonitorResult struct {
 	ExpectedAnswer      string `json:"expected_answer" gorm:"type:text"`
 	Answer              string `json:"answer" gorm:"type:text"`
 	Status              string `json:"status" gorm:"type:varchar(16)"`
+	ReviewStatus        string `json:"review_status" gorm:"type:varchar(16)"`
+	ReviewNote          string `json:"review_note,omitempty" gorm:"type:text"`
+	ReviewedBy          int    `json:"reviewed_by,omitempty"`
+	ReviewedAt          int64  `json:"reviewed_at" gorm:"bigint"`
 	DurationMS          int64  `json:"duration_ms"`
 	CreatedAt           int64  `json:"created_at" gorm:"bigint;index"`
 	AnswerTruncated     bool   `json:"answer_truncated"`
@@ -144,6 +152,35 @@ type QualityMonitorResult struct {
 	Error               string `json:"error,omitempty" gorm:"type:text"`
 	ActualResponseModel string `json:"actual_response_model,omitempty" gorm:"type:varchar(255)"`
 	EstimatedQuota      int    `json:"estimated_quota,omitempty"`
+}
+
+// ReviewQualityMonitorResult keeps the captured answer and automatic verdict
+// intact. An empty review status restores the automatic verdict.
+func ReviewQualityMonitorResult(id int, status, note string, reviewerID int) (*QualityMonitorResult, error) {
+	if reviewerID < 1 || (status != "" && status != "passed" && status != "failed") {
+		return nil, errors.New("invalid review")
+	}
+	note = strings.TrimSpace(note)
+	if utf8.RuneCountInString(note) > 2000 {
+		return nil, errors.New("review note exceeds 2000 characters")
+	}
+	var result QualityMonitorResult
+	if err := DB.First(&result, id).Error; err != nil {
+		return nil, err
+	}
+	if status != "" && (result.Status == "error" || result.Status == "skipped" || strings.TrimSpace(result.Answer) == "") {
+		return nil, errors.New("only returned answers can be reviewed")
+	}
+	if status == "" {
+		note = ""
+	}
+	updates := map[string]any{"review_status": status, "review_note": note, "reviewed_by": reviewerID, "reviewed_at": common.GetTimestamp()}
+	if err := DB.Model(&QualityMonitorResult{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	// Re-read also handles a concurrently deleted result, without Save's insert fallback.
+	err := DB.First(&result, id).Error
+	return &result, err
 }
 
 type QualityMonitorResultFilter struct {

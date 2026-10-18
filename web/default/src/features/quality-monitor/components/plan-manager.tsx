@@ -72,13 +72,18 @@ import {
   saveQualityMonitorPlan,
 } from '../api'
 import { qualityMonitorPlanSchema } from '../lib/plan-schema'
-import type { QualityMonitorOptions, QualityMonitorPlan } from '../types'
+import type {
+  QualityMonitorOptions,
+  QualityMonitorPlan,
+  QualityMonitorTask,
+} from '../types'
 import { PlanForm } from './plan-form'
 
 export function PlanManager(props: {
   options: QualityMonitorOptions
-  isRunning: boolean
+  task?: QualityMonitorTask | null
   isTaskLoading: boolean
+  onViewResults: (planId: number) => void
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -89,6 +94,14 @@ export function PlanManager(props: {
     queryKey: ['quality-monitor', 'plans'],
     queryFn: getQualityMonitorPlans,
   })
+  const isRunning =
+    props.task?.status === 'pending' || props.task?.status === 'running'
+  const activePlanId = isRunning
+    ? (props.task?.state?.plan_id ?? props.task?.payload?.plan?.id)
+    : undefined
+  const activePlanName =
+    props.task?.payload?.plan?.name ??
+    plans.data?.find((plan) => plan.id === activePlanId)?.name
   const save = useMutation({
     mutationFn: saveQualityMonitorPlan,
     onSuccess: () => {
@@ -107,7 +120,7 @@ export function PlanManager(props: {
   })
   const run = useMutation({
     mutationFn: runQualityMonitorPlan,
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       if (result.already_running) {
         toast.info(
           t(
@@ -117,7 +130,7 @@ export function PlanManager(props: {
       } else {
         toast.success(t('Probe queued. Refresh results after completion.'))
       }
-      void queryClient.invalidateQueries({ queryKey: ['quality-monitor'] })
+      await queryClient.invalidateQueries({ queryKey: ['quality-monitor'] })
     },
   })
 
@@ -144,12 +157,17 @@ export function PlanManager(props: {
           {t('Create plan')}
         </Button>
       </div>
-      {props.isRunning && (
+      {isRunning && (
         <Alert>
           <AlertDescription>
-            {t(
-              'Probe in progress. Run now becomes available after this round completes.'
-            )}
+            {activePlanName
+              ? t(
+                  'Running plan: {{name}}. Other plans are not running in this round.',
+                  { name: activePlanName }
+                )
+              : t(
+                  'Checking the next scheduled plan. Other plans wait until this round completes.'
+                )}
           </AlertDescription>
         </Alert>
       )}
@@ -182,144 +200,159 @@ export function PlanManager(props: {
         </Empty>
       )}
       <div className='grid items-start gap-4 xl:grid-cols-2'>
-        {plans.data?.map((plan) => (
-          <Card key={plan.id}>
-            <CardHeader className='gap-3'>
-              <div className='flex flex-wrap items-start justify-between gap-2'>
-                <CardTitle className='min-w-0 break-words'>
-                  {plan.name}
-                </CardTitle>
-                <div className='flex gap-1.5'>
-                  <Badge variant={plan.enabled ? 'default' : 'secondary'}>
-                    {plan.enabled ? t('Enabled') : t('Paused')}
-                  </Badge>
-                  <Badge variant='outline'>
-                    {plan.published ? t('Published') : t('Private')}
-                  </Badge>
+        {plans.data?.map((plan) => {
+          let runLabel = t('Run now')
+          if (run.isPending && run.variables === plan.id && !isRunning) {
+            runLabel = t('Queuing probe')
+          }
+          if (isRunning && activePlanId === plan.id) {
+            runLabel = t('Probe in progress')
+          }
+          return (
+            <Card key={plan.id}>
+              <CardHeader className='gap-3'>
+                <div className='flex flex-wrap items-start justify-between gap-2'>
+                  <CardTitle className='min-w-0 break-words'>
+                    {plan.name}
+                  </CardTitle>
+                  <div className='flex gap-1.5'>
+                    <Badge variant={plan.enabled ? 'default' : 'secondary'}>
+                      {plan.enabled ? t('Enabled') : t('Paused')}
+                    </Badge>
+                    <Badge variant='outline'>
+                      {plan.published ? t('Published') : t('Private')}
+                    </Badge>
+                  </div>
                 </div>
-              </div>
-              <CardDescription className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-                <span className='inline-flex items-center gap-1'>
+                <CardDescription className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+                  <span className='inline-flex items-center gap-1'>
+                    <HugeiconsIcon
+                      icon={Clock01Icon}
+                      className='size-3.5'
+                      aria-hidden='true'
+                    />
+                    {t('Every {{count}} minutes', {
+                      count: plan.interval_minutes,
+                    })}
+                  </span>
+                  <span>
+                    {t('{{count}} questions', { count: plan.questions.length })}
+                  </span>
+                </CardDescription>
+              </CardHeader>
+              <CardContent className='flex flex-col gap-3'>
+                <div className='flex flex-wrap gap-1.5'>
+                  {plan.groups.map((group) => (
+                    <Badge
+                      variant='secondary'
+                      key={group}
+                      className='max-w-full break-all whitespace-normal'
+                    >
+                      {group}
+                    </Badge>
+                  ))}
+                </div>
+                <div className='flex flex-wrap gap-2 text-xs'>
+                  {plan.models.map((model) => (
+                    <span key={model} className='font-mono'>
+                      {model}
+                    </span>
+                  ))}
+                </div>
+                <dl className='text-muted-foreground grid gap-1 text-xs'>
+                  <div className='flex flex-wrap justify-between gap-x-2'>
+                    <dt>{t('Last probe')}</dt>
+                    <dd>
+                      {plan.last_run_at
+                        ? new Date(plan.last_run_at * 1000).toLocaleString()
+                        : t('Never')}
+                    </dd>
+                  </div>
+                  <div className='flex flex-wrap justify-between gap-x-2'>
+                    <dt>{t('Next probe')}</dt>
+                    <dd>
+                      {plan.enabled && plan.next_run_at
+                        ? new Date(plan.next_run_at * 1000).toLocaleString()
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+              </CardContent>
+              <CardFooter className='flex flex-wrap gap-2'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  disabled={save.isPending}
+                  onClick={() =>
+                    save.mutate({
+                      id: plan.id,
+                      plan: qualityMonitorPlanSchema.parse({
+                        ...plan,
+                        enabled: !plan.enabled,
+                      }),
+                    })
+                  }
+                >
                   <HugeiconsIcon
-                    icon={Clock01Icon}
-                    className='size-3.5'
+                    icon={plan.enabled ? PauseIcon : PlayIcon}
+                    data-icon='inline-start'
                     aria-hidden='true'
                   />
-                  {t('Every {{count}} minutes', {
-                    count: plan.interval_minutes,
-                  })}
-                </span>
-                <span>
-                  {t('{{count}} questions', { count: plan.questions.length })}
-                </span>
-              </CardDescription>
-            </CardHeader>
-            <CardContent className='flex flex-col gap-3'>
-              <div className='flex flex-wrap gap-1.5'>
-                {plan.groups.map((group) => (
-                  <Badge
-                    variant='secondary'
-                    key={group}
-                    className='max-w-full break-all whitespace-normal'
-                  >
-                    {group}
-                  </Badge>
-                ))}
-              </div>
-              <div className='flex flex-wrap gap-2 text-xs'>
-                {plan.models.map((model) => (
-                  <span key={model} className='font-mono'>
-                    {model}
-                  </span>
-                ))}
-              </div>
-              <dl className='text-muted-foreground grid gap-1 text-xs'>
-                <div className='flex flex-wrap justify-between gap-x-2'>
-                  <dt>{t('Last probe')}</dt>
-                  <dd>
-                    {plan.last_run_at
-                      ? new Date(plan.last_run_at * 1000).toLocaleString()
-                      : t('Never')}
-                  </dd>
-                </div>
-                <div className='flex flex-wrap justify-between gap-x-2'>
-                  <dt>{t('Next probe')}</dt>
-                  <dd>
-                    {plan.enabled && plan.next_run_at
-                      ? new Date(plan.next_run_at * 1000).toLocaleString()
-                      : '—'}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-            <CardFooter className='flex flex-wrap gap-2'>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                disabled={save.isPending}
-                onClick={() =>
-                  save.mutate({
-                    id: plan.id,
-                    plan: qualityMonitorPlanSchema.parse({
-                      ...plan,
-                      enabled: !plan.enabled,
-                    }),
-                  })
-                }
-              >
-                <HugeiconsIcon
-                  icon={plan.enabled ? PauseIcon : PlayIcon}
-                  data-icon='inline-start'
-                  aria-hidden='true'
-                />
-                {plan.enabled ? t('Pause') : t('Enable')}
-              </Button>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                disabled={
-                  run.isPending || props.isRunning || props.isTaskLoading
-                }
-                onClick={() => run.mutate(plan.id)}
-              >
-                <HugeiconsIcon
-                  icon={FlashIcon}
-                  data-icon='inline-start'
-                  aria-hidden='true'
-                />
-                {props.isRunning ? t('Probe in progress') : t('Run now')}
-              </Button>
-              <Button
-                type='button'
-                variant='ghost'
-                size='sm'
-                onClick={() => {
-                  setEditingPlan(plan)
-                  setEditorOpen(true)
-                }}
-              >
-                <HugeiconsIcon
-                  icon={PencilEdit01Icon}
-                  data-icon='inline-start'
-                  aria-hidden='true'
-                />
-                {t('Edit')}
-              </Button>
-              <Button
-                type='button'
-                variant='ghost'
-                size='icon-sm'
-                className='text-destructive ml-auto'
-                aria-label={t('Delete plan')}
-                onClick={() => setDeletingPlan(plan)}
-              >
-                <HugeiconsIcon icon={Delete02Icon} aria-hidden='true' />
-              </Button>
-            </CardFooter>
-          </Card>
-        ))}
+                  {plan.enabled ? t('Pause') : t('Enable')}
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  disabled={run.isPending || isRunning || props.isTaskLoading}
+                  onClick={() => run.mutate(plan.id)}
+                >
+                  <HugeiconsIcon
+                    icon={FlashIcon}
+                    data-icon='inline-start'
+                    aria-hidden='true'
+                  />
+                  {runLabel}
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  onClick={() => props.onViewResults(plan.id)}
+                >
+                  {t('View results')}
+                </Button>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='sm'
+                  onClick={() => {
+                    setEditingPlan(plan)
+                    setEditorOpen(true)
+                  }}
+                >
+                  <HugeiconsIcon
+                    icon={PencilEdit01Icon}
+                    data-icon='inline-start'
+                    aria-hidden='true'
+                  />
+                  {t('Edit')}
+                </Button>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='icon-sm'
+                  className='text-destructive ml-auto'
+                  aria-label={t('Delete plan')}
+                  onClick={() => setDeletingPlan(plan)}
+                >
+                  <HugeiconsIcon icon={Delete02Icon} aria-hidden='true' />
+                </Button>
+              </CardFooter>
+            </Card>
+          )
+        })}
       </div>
       <Dialog
         open={editorOpen}

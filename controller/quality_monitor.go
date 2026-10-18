@@ -186,6 +186,32 @@ func RunQualityMonitorPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"task_id": task.TaskID}})
 }
 
+func ReviewQualityMonitorResult(c *gin.Context) {
+	if !qualityMonitorAdmin(c) {
+		return
+	}
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id < 1 {
+		qualityMonitorFailure(c, errors.New("invalid result id"))
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	var review struct {
+		Status *string `json:"status"`
+		Note   string  `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&review); err != nil || review.Status == nil {
+		qualityMonitorFailure(c, errors.New("invalid review"))
+		return
+	}
+	result, err := model.ReviewQualityMonitorResult(id, *review.Status, review.Note, c.GetInt("id"))
+	if err != nil {
+		qualityMonitorFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": result})
+}
+
 func GetQualityMonitorResults(c *gin.Context) {
 	groups, err := qualityMonitorAllowedGroups(c)
 	if err != nil {
@@ -212,7 +238,7 @@ func GetQualityMonitorResults(c *gin.Context) {
 	if !filter.Admin {
 		public := make([]gin.H, 0, len(items))
 		for _, r := range items {
-			public = append(public, gin.H{"id": r.ID, "plan_id": r.PlanID, "plan_name": r.PlanName, "group": r.Group, "model": r.Model, "question_id": r.QuestionID, "prompt": r.Prompt, "expected_answer": r.ExpectedAnswer, "answer": r.Answer, "status": r.Status, "duration_ms": r.DurationMS, "created_at": r.CreatedAt, "answer_truncated": r.AnswerTruncated, "reasoning_effort": r.ReasoningEffort})
+			public = append(public, gin.H{"id": r.ID, "plan_id": r.PlanID, "plan_name": r.PlanName, "group": r.Group, "model": r.Model, "question_id": r.QuestionID, "prompt": r.Prompt, "expected_answer": r.ExpectedAnswer, "answer": r.Answer, "status": r.Status, "review_status": r.ReviewStatus, "reviewed_at": r.ReviewedAt, "duration_ms": r.DurationMS, "created_at": r.CreatedAt, "answer_truncated": r.AnswerTruncated, "reasoning_effort": r.ReasoningEffort})
 		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"items": public, "total": total}})
 		return

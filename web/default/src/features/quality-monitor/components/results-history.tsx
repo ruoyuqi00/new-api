@@ -44,6 +44,7 @@ import { cn } from '@/lib/utils'
 
 import type { QualityMonitorResult } from '../types'
 import { ResultDetails, ResultStatus } from './result-details'
+import { ResultReview } from './result-review'
 
 type ResultsHistoryProps = {
   items: QualityMonitorResult[]
@@ -99,7 +100,9 @@ export function ResultsHistory(props: ResultsHistoryProps) {
                   {result.model}
                 </span>
                 <span className='ml-auto'>
-                  <ResultStatus status={result.status} />
+                  <ResultStatus
+                    status={result.review_status || result.status}
+                  />
                 </span>
                 <HugeiconsIcon
                   icon={ArrowDown01Icon}
@@ -115,6 +118,9 @@ export function ResultsHistory(props: ResultsHistoryProps) {
               </p>
               <div className='text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
                 <span>{result.plan_name}</span>
+                {result.review_status && (
+                  <span className='text-primary'>{t('Manually reviewed')}</span>
+                )}
                 <time
                   dateTime={new Date(result.created_at * 1000).toISOString()}
                 >
@@ -132,9 +138,30 @@ export function ResultsHistory(props: ResultsHistoryProps) {
                 </span>
               </div>
             </button>
+            {props.isAdmin &&
+              result.answer.trim() &&
+              result.status !== 'error' &&
+              result.status !== 'skipped' && (
+                <div className='border-t px-4 py-2'>
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    onClick={() => setOpened(result.id)}
+                  >
+                    {t('Review answer')}
+                  </Button>
+                </div>
+              )}
             {opened === result.id && (
               <div id={`result-${result.id}`} className='px-3 pb-3'>
                 <ResultDetails result={result} isAdmin={props.isAdmin} />
+                {props.isAdmin && (
+                  <ResultReview
+                    key={`${result.id}:${result.review_status}:${result.reviewed_at}:${result.review_note}`}
+                    result={result}
+                  />
+                )}
               </div>
             )}
           </article>

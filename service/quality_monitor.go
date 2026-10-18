@@ -343,7 +343,7 @@ func StartQualityMonitorRun(planID int) (*model.SystemTask, error) {
 	} else if active != nil {
 		return nil, ErrQualityMonitorBusy
 	}
-	task, err := model.CreateSystemTask(model.SystemTaskTypeQualityMonitor, qualityMonitorTaskPayload{Plan: plan}, nil)
+	task, err := model.CreateSystemTask(model.SystemTaskTypeQualityMonitor, qualityMonitorTaskPayload{Plan: plan}, map[string]any{"plan_id": plan.ID})
 	if err != nil {
 		if active, lookupErr := model.GetActiveSystemTask(model.SystemTaskTypeQualityMonitor); lookupErr == nil && active != nil {
 			return nil, ErrQualityMonitorBusy
