@@ -28,6 +28,6 @@
 
 预览使用独立 SQLite 与本地模拟上游，不调用付费生产渠道。预览入口：`http://127.0.0.1:13050/quality-monitor`。
 
-本次仅完成本地实现与验证，尚未进行生产热切换。
+2026-10-18 用户批准后已进行生产热切换，运行版本 `80d54dcf1-quality-review-20261018`。发布与恢复记录见 [生产热切换记录](superpowers/handoffs/2026-10-18-quality-monitor-review-hot-cutover.md)。
 
 已验证：Go controller/service/model 的 QualityMonitor 测试、router 编译；前端 16 项单元测试、桌面/手机共 4 项 Playwright 流程、类型检查、相关文件 lint/格式检查和生产构建。实际本地后端已通过复核保存与恢复、按计划读取和余额不变的验证，生产构建页面已检查桌面/手机浅色与深色布局。
