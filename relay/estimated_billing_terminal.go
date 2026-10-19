@@ -2,6 +2,7 @@ package relay
 
 import (
 	"github.com/QuantumNous/new-api/dto"
+	geminichannel "github.com/QuantumNous/new-api/relay/channel/gemini"
 	openaichannel "github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -20,6 +21,10 @@ func EmitEstimatedBillingTerminal(c *gin.Context, info *relaycommon.RelayInfo) (
 	}
 	if !info.HasAmbiguousUpstreamSubmission() || !info.PreservePreConsumedQuota || info.StreamTerminalUsageSeen || info.StreamEstimatedTerminalSent {
 		return false, nil
+	}
+	if service.IsNativeGeminiTextSettlementRequest(c, info) {
+		_, err := geminichannel.EmitEstimatedNativeTextUsage(c, info, nil)
+		return info.StreamEstimatedTerminalSent, err
 	}
 	switch info.RelayMode {
 	case relayconstant.RelayModeChatCompletions, relayconstant.RelayModeResponses, relayconstant.RelayModeResponsesCompact:

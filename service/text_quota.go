@@ -459,7 +459,10 @@ func isAuthoritativeTextUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo
 	if usage == nil || usage.UsageSource == "estimated" {
 		return false
 	}
-	if isGPTTextSettlementRequest(ctx, relayInfo) && !ValidGPTTextUsage(usage) {
+	if IsNativeGeminiTextSettlementRequest(ctx, relayInfo) && !ValidUsage(usage) {
+		return false
+	}
+	if !IsNativeGeminiTextSettlementRequest(ctx, relayInfo) && isGPTTextSettlementRequest(ctx, relayInfo) && !ValidGPTTextUsage(usage) {
 		return false
 	}
 	if isClaudeMessagesSettlementRequest(ctx, relayInfo) &&
@@ -558,16 +561,42 @@ func isGPTTextSettlementRequest(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 	if queryIndex := strings.IndexByte(path, '?'); queryIndex >= 0 {
 		path = path[:queryIndex]
 	}
-	// Native Gemini text streams use the provider's model action path instead
-	// of an OpenAI-compatible path. When their terminal usage is unavailable,
-	// use the same cache-read plus one-token placeholder settlement as GPT
-	// streams; retaining the full reservation overcharges long-context calls.
-	if relayInfo != nil && relayInfo.GetFinalRequestRelayFormat() == types.RelayFormatGemini &&
-		(strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")) {
+	if IsNativeGeminiTextSettlementRequest(ctx, relayInfo) {
 		return true
 	}
 	return path == "/v1/responses" || path == "/v1/responses/compact" ||
 		path == "/v1/chat/completions" || path == "/v1/completions"
+}
+
+// IsNativeGeminiTextSettlementRequest identifies native text requests eligible
+// for the conservative estimated-usage policy without changing media billing.
+func IsNativeGeminiTextSettlementRequest(ctx *gin.Context, info *relaycommon.RelayInfo) bool {
+	if info == nil || info.RelayFormat != types.RelayFormatGemini || ctx != nil && ctx.GetBool("image_generation_call") {
+		return false
+	}
+	modelName := strings.ToLower(info.OriginModelName)
+	if info.ChannelMeta != nil {
+		modelName += " " + strings.ToLower(info.UpstreamModelName)
+	}
+	if strings.Contains(modelName, "image") || strings.Contains(modelName, "imagen") || strings.Contains(modelName, "audio") || strings.Contains(modelName, "tts") {
+		return false
+	}
+	if req, ok := info.Request.(*dto.GeminiChatRequest); ok {
+		for _, modality := range req.GenerationConfig.ResponseModalities {
+			if !strings.EqualFold(modality, "TEXT") {
+				return false
+			}
+		}
+		if len(req.GenerationConfig.ImageConfig) > 0 || len(req.GenerationConfig.SpeechConfig) > 0 {
+			return false
+		}
+	}
+	path := info.RequestURLPath
+	if path == "" && ctx != nil && ctx.Request != nil {
+		path = ctx.Request.URL.Path
+	}
+	path, _, _ = strings.Cut(path, "?")
+	return strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")
 }
 
 func isClaudeMessagesSettlementRequest(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) bool {

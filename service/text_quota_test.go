@@ -1752,6 +1752,51 @@ func TestGeminiNativeEstimatedSettlementUsesCachePlaceholder(t *testing.T) {
 	require.NotContains(t, logs[0].Other, `"settled_from_reservation":true`)
 }
 
+func TestGeminiNativeExpressionEstimateDoesNotChargeReservedOutput(t *testing.T) {
+	truncate(t)
+	seedUser(t, 101, 0)
+	seedChannel(t, 201)
+	billing := &recordingTaskBillingSettler{preConsumed: 111058}
+	expr := `tier("standard", p * 4 + c * 20 + cr * 0.2)`
+	info := &relaycommon.RelayInfo{
+		UserId: 101, TokenId: 301, OriginModelName: "gemini-test", StartTime: time.Now(),
+		RequestURLPath: "/v1beta/models/gemini-test:streamGenerateContent", RelayFormat: types.RelayFormatGemini,
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201}, Billing: billing,
+		PriceData: types.PriceData{QuotaToPreConsume: 111058, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 0.15}},
+		TieredBillingSnapshot: &billingexpr.BillingSnapshot{
+			BillingMode: billingexpr.BillingModeTieredExpr, ExprString: expr, ExprHash: billingexpr.ExprHashString(expr),
+			GroupRatio: 0.15, QuotaPerUnit: 500000, EstimatedQuotaAfterGroup: 111058,
+		},
+	}
+	info.SetEstimatePromptTokens(70194)
+	attempt := info.BeginUpstreamRequestAttempt()
+	attempt.MarkRequestWritten()
+	attempt.MarkAmbiguousIfPotentiallySent()
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest(http.MethodPost, info.RequestURLPath, nil)
+	require.NoError(t, SettleAmbiguousTextBilling(ctx, info))
+	require.Equal(t, []int{1054}, billing.settled)
+}
+
+func TestNativeGeminiTextPolicyExcludesMediaAndPreservesProviderUsage(t *testing.T) {
+	info := &relaycommon.RelayInfo{
+		RelayFormat:     types.RelayFormatGemini,
+		RequestURLPath:  "/v1beta/models/gemini-test:streamGenerateContent",
+		OriginModelName: "gemini-test",
+	}
+	require.True(t, isGPTTextSettlementRequest(nil, info))
+	// Gemini totals can differ from prompt + output when provider tool tokens
+	// are involved; preserve the provider report instead of applying GPT rules.
+	require.True(t, isAuthoritativeTextUsage(nil, info, &dto.Usage{
+		PromptTokens: 20, CompletionTokens: 100, TotalTokens: 110,
+	}))
+	info.Request = &dto.GeminiChatRequest{GenerationConfig: dto.GeminiChatGenerationConfig{ResponseModalities: []string{"TEXT", "IMAGE"}}}
+	require.False(t, isGPTTextSettlementRequest(nil, info))
+	info.Request = nil
+	info.OriginModelName = "gemini-image-preview"
+	require.False(t, isGPTTextSettlementRequest(nil, info))
+}
+
 func TestGPTTextEstimatedSettlementRecountsPromptWhenInitialEstimateIsMissing(t *testing.T) {
 	originalEnabled := constant.StreamUsageDrainEnabled
 	constant.StreamUsageDrainEnabled = true
