@@ -1,6 +1,6 @@
 # GPT Responses early stream retry
 
-User approved targeted automatic retries for GPT stream failures on 2026-10-19. Implementation is in `codex/gpt-stream-retry-20261019`, based on production commit `a9de057a7`. This change has not been deployed.
+User approved targeted automatic retries for GPT stream failures on 2026-10-19. Implementation is commit `4d97d422d` in `codex/gpt-stream-retry-20261019`, based on production commit `a9de057a7`. After the user's hot-switch approval and UI verification, this change entered production at Beijing 2026-10-19 19:48:34. See [production cutover evidence](2026-10-19-gpt-stream-retry-hot-cutover.md).
 
 ## Observed failure
 
@@ -19,7 +19,7 @@ The gateway synthesized `response.incomplete` with `incomplete_details.reason=ma
 - Preserve real upstream output-limit/content-filter reasons. Generic EOF and server errors no longer acquire a fabricated output-limit reason.
 - Do not replay published text, reasoning, tool calls, or unknown event types. Do not replay canceled clients, response chains, provider conversations/background jobs, or provider built-in tools. Inspect effective JSON after parameter overrides. Raw passthrough on disk is conservatively excluded when its effective fields cannot be inspected without materializing the request.
 
-Frontend, prices, group/channel configuration, database schema, Gemini native settlement and unrelated services are unchanged. No Docker services were started for this work.
+Frontend, prices, group/channel configuration, database schema, Gemini native settlement and unrelated services are unchanged. Local implementation did not start Docker services; the authorized production cutover started only the two specified YuAPI candidate/final instances.
 
 ## Regression evidence
 
@@ -35,4 +35,4 @@ git diff --check
 
 An earlier full run hit an intermittent pre-existing middleware rate-limit fixture failure (`sync: unlock of unlocked mutex`, while tests replace an active global limiter). The final full run passed without changes to that code. Race-detector execution is unavailable locally because Windows CGO is disabled and no C compiler is installed; the keepalive regression uses explicit synchronization rather than timing assertions.
 
-Before any later deployment, verify the final commit and the recorded check results. Reuse the existing production frontend and the project’s hot-switch procedure; retain an immediately previous rollback image and safely drain active streams. Do not start unrelated containers.
+For a later deployment, verify the final commit and the recorded check results. Reuse the existing production frontend and the project’s hot-switch procedure; retain an immediately previous rollback image and safely drain active streams. Do not start unrelated containers.
