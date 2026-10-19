@@ -558,6 +558,14 @@ func isGPTTextSettlementRequest(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 	if queryIndex := strings.IndexByte(path, '?'); queryIndex >= 0 {
 		path = path[:queryIndex]
 	}
+	// Native Gemini text streams use the provider's model action path instead
+	// of an OpenAI-compatible path. When their terminal usage is unavailable,
+	// use the same cache-read plus one-token placeholder settlement as GPT
+	// streams; retaining the full reservation overcharges long-context calls.
+	if relayInfo != nil && relayInfo.GetFinalRequestRelayFormat() == types.RelayFormatGemini &&
+		(strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")) {
+		return true
+	}
 	return path == "/v1/responses" || path == "/v1/responses/compact" ||
 		path == "/v1/chat/completions" || path == "/v1/completions"
 }

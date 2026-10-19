@@ -1714,6 +1714,44 @@ func TestNonGPTEstimatedSettlementKeepsExistingReservationRule(t *testing.T) {
 	require.NotContains(t, logs[0].Other, `"settled_from_estimate":true`)
 }
 
+func TestGeminiNativeEstimatedSettlementUsesCachePlaceholder(t *testing.T) {
+	originalEnabled := constant.StreamUsageDrainEnabled
+	constant.StreamUsageDrainEnabled = true
+	t.Cleanup(func() { constant.StreamUsageDrainEnabled = originalEnabled })
+	truncate(t)
+	seedUser(t, 101, 0)
+	seedChannel(t, 201)
+	billing := &recordingTaskBillingSettler{preConsumed: 1250}
+	relayInfo := &relaycommon.RelayInfo{
+		UserId: 101, TokenId: 301, UsingGroup: "default", OriginModelName: "gemini-test",
+		RequestURLPath: "/v1beta/models/gemini-test:streamGenerateContent",
+		RelayFormat:    types.RelayFormatGemini,
+		StartTime:      time.Now(), IsStream: true,
+		Billing:     billing,
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201},
+		PriceData: types.PriceData{
+			ModelRatio: 1, CompletionRatio: 2, CacheRatio: 0.1, QuotaToPreConsume: 1250,
+			GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1},
+		},
+	}
+	relayInfo.EnableStreamRecovery()
+	relayInfo.MarkStreamAccepted()
+	t.Cleanup(relayInfo.FinishStreamRecovery)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest(http.MethodPost, relayInfo.RequestURLPath, nil)
+
+	require.NoError(t, SettleAcceptedTextBilling(ctx, relayInfo, &dto.Usage{
+		PromptTokens: 400, UsageSource: "estimated",
+	}))
+	require.Equal(t, []int{42}, billing.settled)
+	var logs []model.Log
+	require.NoError(t, model.LOG_DB.Where("user_id = ?", relayInfo.UserId).Find(&logs).Error)
+	require.Len(t, logs, 1)
+	require.Equal(t, 42, logs[0].Quota)
+	require.Contains(t, logs[0].Other, `"estimated_cache_assumed":true`)
+	require.NotContains(t, logs[0].Other, `"settled_from_reservation":true`)
+}
+
 func TestGPTTextEstimatedSettlementRecountsPromptWhenInitialEstimateIsMissing(t *testing.T) {
 	originalEnabled := constant.StreamUsageDrainEnabled
 	constant.StreamUsageDrainEnabled = true
