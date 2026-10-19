@@ -18,6 +18,7 @@ import (
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
@@ -79,6 +80,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	}
 	adaptor.Init(info)
 	var requestBody io.Reader
+	info.ResponsesStreamRetryDisabled = true
 	promptCacheKey, injectPromptCacheKeyEnabled := service.GetChannelAffinityPromptCacheKey(c)
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
 		storage, err := common.GetBodyStorage(c)
@@ -87,6 +89,15 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		}
 		rewritePassthroughBody := injectPromptCacheKeyEnabled || info.ShouldIgnoreClientMaxOutputTokens()
 		if !rewritePassthroughBody {
+			// Memory-backed passthrough bodies can be inspected without copying a
+			// potentially large disk-backed request into the heap.
+			if !storage.IsDisk() {
+				jsonData, err := storage.Bytes()
+				if err != nil {
+					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
+				}
+				info.ResponsesStreamRetryDisabled = !replayableResponsesBody(jsonData)
+			}
 			requestBody = common.NewReplayableBodyReader(storage)
 		} else {
 			jsonData, err := storage.Bytes()
@@ -103,6 +114,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 					return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 				}
 			}
+			info.ResponsesStreamRetryDisabled = !replayableResponsesBody(jsonData)
 			body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 			if err != nil {
 				return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -142,6 +154,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		}
 
 		logger.LogDebug(c, "requestBody: %s", jsonData)
+		info.ResponsesStreamRetryDisabled = !replayableResponsesBody(jsonData)
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -178,6 +191,11 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
 	if newAPIError != nil {
+		if newAPIError.GetErrorCode() == types.ErrorCodeUpstreamStreamRetry {
+			info.DiscardUnpublishedResponsesAttempt()
+			c.Set(common.UpstreamRequestIdKey, "")
+			return newAPIError
+		}
 		newAPIError.SetPublicUpstreamError()
 		// reset status code 重置状态码
 		service.ResetStatusCode(newAPIError, statusCodeMappingStr)
@@ -208,4 +226,25 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		service.PostTextConsumeQuota(c, info, usageDto, nil)
 	}
 	return nil
+}
+
+func replayableResponsesBody(data []byte) bool {
+	if !gjson.ValidBytes(data) || gjson.GetBytes(data, "previous_response_id").String() != "" ||
+		gjson.GetBytes(data, "background").Exists() {
+		return false
+	}
+	conversation := gjson.GetBytes(data, "conversation")
+	if conversation.Exists() && conversation.Type != gjson.Null {
+		return false
+	}
+	tools := gjson.GetBytes(data, "tools")
+	if tools.Exists() && tools.Type != gjson.Null && !tools.IsArray() {
+		return false
+	}
+	for _, tool := range tools.Array() {
+		if tool.Get("type").String() != "function" {
+			return false
+		}
+	}
+	return true
 }

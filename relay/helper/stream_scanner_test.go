@@ -1086,6 +1086,46 @@ func TestStreamScannerHandlerDrainTimeoutClosesUpstream(t *testing.T) {
 	probe.FinishStreamRecovery()
 }
 
+func TestStreamScannerHandlerDoesNotPublishKeepaliveAfterHandlerStop(t *testing.T) {
+	body := &stagedCountingBody{
+		first: []byte("data: terminal\n"), release: make(chan struct{}), closed: make(chan struct{}),
+	}
+	t.Cleanup(func() { _ = body.Close() })
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{}, DeferStreamResponseHeaders: true}
+	info.BeforeStreamPing = func() error {
+		return StringData(c, "failed-attempt-id")
+	}
+	pingTicks := make(chan time.Time)
+	pingTickDone := make(chan struct{})
+	handlerDone := make(chan struct{})
+	go func() {
+		defer close(handlerDone)
+		streamScannerHandler(c, &http.Response{Body: body}, info, func(_ string, sr *StreamResult) {
+			sr.Stop(nil)
+		}, streamScannerOptions{
+			pingTicks:    pingTicks,
+			pingTickDone: func() { close(pingTickDone) },
+			dataHandled: func() {
+				// Keep the callback worker alive while a ready ping competes with
+				// stopping the scanner. A terminal must prevent any further writes.
+				select {
+				case pingTicks <- time.Time{}:
+					select {
+					case <-pingTickDone:
+					case <-body.closed:
+					}
+				case <-body.closed:
+				}
+			},
+		})
+	}()
+	waitStreamScannerSignal(t, handlerDone, "terminal stream did not stop")
+	assert.Empty(t, recorder.Body.String(), "a stopped unpublished attempt must remain retryable")
+}
+
 func TestStreamScannerHandlerModelWriteHasPriorityOverPing(t *testing.T) {
 	reader, writer := io.Pipe()
 	t.Cleanup(func() {

@@ -66,7 +66,7 @@ func EmitEstimatedGPTStreamTerminal(c *gin.Context, info *relaycommon.RelayInfo,
 	publicUsage := *service.NormalizeEstimatedGPTTextUsage(usage)
 
 	if info.RelayMode == relayconstant.RelayModeResponses || info.RelayMode == relayconstant.RelayModeResponsesCompact {
-		if err := emitEstimatedResponsesTerminal(c, publicID, publicModel, createdAt, publicUsage, sequenceNumber); err != nil {
+		if err := emitEstimatedResponsesTerminal(c, publicID, publicModel, createdAt, publicUsage, sequenceNumber, info.StreamIncompleteReason); err != nil {
 			return err
 		}
 		info.StreamEstimatedTerminalSent = true
@@ -94,7 +94,7 @@ func EmitEstimatedGPTStreamTerminal(c *gin.Context, info *relaycommon.RelayInfo,
 	return nil
 }
 
-func emitEstimatedResponsesTerminal(c *gin.Context, responseID, model string, createdAt int64, usage dto.Usage, sequenceNumber int64) error {
+func emitEstimatedResponsesTerminal(c *gin.Context, responseID, model string, createdAt int64, usage dto.Usage, sequenceNumber int64, incompleteReason string) error {
 	type inputTokenDetails struct {
 		CachedTokens int `json:"cached_tokens"`
 	}
@@ -105,16 +105,14 @@ func emitEstimatedResponsesTerminal(c *gin.Context, responseID, model string, cr
 		InputTokensDetails *inputTokenDetails `json:"input_tokens_details,omitempty"`
 	}
 	type responsePayload struct {
-		ID                string         `json:"id"`
-		Object            string         `json:"object"`
-		CreatedAt         int            `json:"created_at,omitempty"`
-		Status            string         `json:"status"`
-		Model             string         `json:"model"`
-		Output            []any          `json:"output"`
-		Usage             *responseUsage `json:"usage"`
-		IncompleteDetails struct {
-			Reason string `json:"reason"`
-		} `json:"incomplete_details"`
+		ID                string                 `json:"id"`
+		Object            string                 `json:"object"`
+		CreatedAt         int                    `json:"created_at,omitempty"`
+		Status            string                 `json:"status"`
+		Model             string                 `json:"model"`
+		Output            []any                  `json:"output"`
+		Usage             *responseUsage         `json:"usage"`
+		IncompleteDetails *dto.IncompleteDetails `json:"incomplete_details,omitempty"`
 	}
 	type eventPayload struct {
 		Type           string          `json:"type"`
@@ -144,10 +142,10 @@ func emitEstimatedResponsesTerminal(c *gin.Context, responseID, model string, cr
 				TotalTokens:        usage.TotalTokens,
 				InputTokensDetails: details,
 			},
-			IncompleteDetails: struct {
-				Reason string `json:"reason"`
-			}{Reason: "max_output_tokens"},
 		},
+	}
+	if incompleteReason == "max_output_tokens" || incompleteReason == "content_filter" {
+		event.Response.IncompleteDetails = &dto.IncompleteDetails{Reason: incompleteReason}
 	}
 	if sequenceNumber > 0 {
 		event.SequenceNumber = &sequenceNumber

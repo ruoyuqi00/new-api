@@ -297,7 +297,11 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	defer cleanup()
 
 	scanner.Split(bufio.ScanLines)
-	PrepareEventStreamHeaders(c, resp)
+	if info.DeferStreamResponseHeaders {
+		SetEventStreamHeaders(c)
+	} else {
+		PrepareEventStreamHeaders(c, resp)
+	}
 
 	ctx = context.WithValue(ctx, "stop_chan", stopChan)
 
@@ -323,12 +327,30 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 					if requestContextDone(c) || info.IsStreamDetached() {
 						return
 					}
+					stopped := false
 					wrote, err := tryWriteStreamPing(&writeMutex, &pendingData, func() error {
+						select {
+						case <-stopChan:
+							stopped = true
+							return nil
+						case <-ctx.Done():
+							stopped = true
+							return nil
+						default:
+						}
 						ExtendWriteDeadline(c)
+						if info.BeforeStreamPing != nil {
+							if err := info.BeforeStreamPing(); err != nil {
+								return err
+							}
+						}
 						return writePing(c)
 					})
 					if options.pingTickDone != nil {
 						options.pingTickDone()
+					}
+					if stopped {
+						return
 					}
 					if !wrote {
 						continue
@@ -377,6 +399,11 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 				defer writeMutex.Unlock()
 				ExtendWriteDeadline(c)
 				dataHandler(data, sr)
+				if sr.IsStopped() {
+					// Publish the stop while holding the same lock as keepalive
+					// writes so a ready ping cannot commit a failed attempt.
+					stop()
+				}
 			}()
 			if options.dataHandled != nil {
 				options.dataHandled()

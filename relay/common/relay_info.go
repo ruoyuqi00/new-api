@@ -297,6 +297,12 @@ type RelayInfo struct {
 	StreamTerminalSuccess             bool
 	StreamTerminalUsageSeen           bool
 	StreamEstimatedTerminalSent       bool
+	StreamIncompleteReason            string
+	ResponsesStreamRetryDisabled      bool
+	ResponsesStreamRetryCount         int
+	ResponsesStreamRetryActive        bool
+	DeferStreamResponseHeaders        bool
+	BeforeStreamPing                  func() error `json:"-"`
 	upstreamAttempt                   atomic.Pointer[UpstreamRequestAttempt]
 
 	ThinkingContentInfo
@@ -318,6 +324,10 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.StreamTerminalSuccess = false
 	info.StreamTerminalUsageSeen = false
 	info.StreamEstimatedTerminalSent = false
+	info.StreamIncompleteReason = ""
+	info.ResponsesStreamRetryDisabled = false
+	info.DeferStreamResponseHeaders = false
+	info.BeforeStreamPing = nil
 	info.upstreamAttempt.Store(nil)
 	channelType := common.GetContextKeyInt(c, constant.ContextKeyChannelType)
 	paramOverride := common.GetContextKeyStringMap(c, constant.ContextKeyChannelParamOverride)
@@ -378,6 +388,28 @@ func (info *RelayInfo) BeginUpstreamRequestAttempt() *UpstreamRequestAttempt {
 	attempt := &UpstreamRequestAttempt{}
 	info.upstreamAttempt.Store(attempt)
 	return attempt
+}
+
+// DiscardUnpublishedResponsesAttempt releases a failed, fully stopped attempt
+// whose output was withheld. Its reservation remains available for the retry.
+func (info *RelayInfo) DiscardUnpublishedResponsesAttempt() {
+	info.FinishStreamRecovery()
+	info.StreamRecovery = nil
+	info.StreamStatus = nil
+	info.ReceivedResponseCount = 0
+	info.ChannelAffinityResponseID = ""
+	info.ChannelAffinityResponseIDObserved = false
+	info.StreamTerminalMarkersRequired = false
+	info.StreamTerminalSuccess = false
+	info.StreamTerminalUsageSeen = false
+	info.StreamEstimatedTerminalSent = false
+	info.PreservePreConsumedQuota = false
+	info.DeferStreamResponseHeaders = false
+	info.FirstResponseTime = time.Time{}
+	info.isFirstResponse = true
+	info.ResponsesStreamRetryActive = true
+	info.BeforeStreamPing = nil
+	info.StreamIncompleteReason = ""
 }
 
 func (info *RelayInfo) currentUpstreamRequestAttempt() *UpstreamRequestAttempt {

@@ -132,6 +132,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	defer service.CloseResponseBodyGracefully(resp)
 	info.StreamTerminalMarkersRequired = true
 	info.PreservePreConsumedQuota = false
+	info.StreamIncompleteReason = ""
 
 	var usage = &dto.Usage{}
 	var responseTextBuilder strings.Builder
@@ -143,10 +144,26 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	pendingEstimatedTerminal := false
 	imageGenerationSeen := false
 	isGPTModel := isGPTResponsesModel(info)
+	gate := responsesStreamGate{enabled: canRetryUnpublishedResponses(info) && !c.Writer.Written(), resp: resp}
+	retryFailure := false
+	info.DeferStreamResponseHeaders = gate.enabled
+	if gate.enabled {
+		info.BeforeStreamPing = func() error {
+			if !gate.opened && !retryFailure {
+				return gate.publishStartup(c)
+			}
+			return nil
+		}
+		defer func() { info.BeforeStreamPing = nil }()
+	}
+	pendingSuccessfulTerminal := ""
+	var successfulTerminalEvent dto.ResponsesStreamResponse
 
 	if resp.StatusCode == http.StatusOK && shouldSendCodexRateLimitsPrelude(c, info) {
-		helper.PrepareEventStreamHeaders(c, resp)
-		if err := helper.ResponseChunkData(
+		if !gate.enabled {
+			helper.PrepareEventStreamHeaders(c, resp)
+		}
+		if err := gate.send(
 			c,
 			dto.ResponsesStreamResponse{Type: codexResponseMetadataEventType},
 			fixedCodexRateLimitsData,
@@ -216,6 +233,13 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			}
 		}
 		originalEventType := streamResponse.Type
+		if gate.enabled && !gate.opened && (streamResponse.Response == nil || len(streamResponse.Response.Output) == 0) &&
+			retryableResponsesTerminal(originalEventType, data) {
+			retryFailure = true
+			terminalReceived = true
+			sr.Stop(nil)
+			return
+		}
 		switch originalEventType {
 		case "response.completed", "response.done", "response.incomplete", "response.failed", "response.error", "error":
 			if streamResponse.Response != nil && streamResponse.Response.Usage != nil {
@@ -265,13 +289,22 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		case "response.completed", "response.done":
 			terminalReceived = true
 			info.StreamTerminalSuccess = true
+			info.StreamIncompleteReason = ""
+			pendingSuccessfulTerminal = ""
+			pendingEstimatedTerminal = false
 			if !info.StreamTerminalUsageSeen && !imageGenerationSeen {
 				pendingEstimatedTerminal = true
 				suppressTerminalEvent = true
+				if isGPTModel {
+					pendingSuccessfulTerminal = data
+					successfulTerminalEvent = streamResponse
+				}
 			}
 		case "response.incomplete", "response.failed", "response.error", "error":
 			terminalReceived = true
 			info.StreamTerminalSuccess = false
+			pendingSuccessfulTerminal = ""
+			pendingEstimatedTerminal = false
 			terminalFailure = true
 			var publicIncompleteDetails *dto.IncompleteDetails
 			type publicInputTokenDetails struct {
@@ -303,6 +336,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 					reason := strings.TrimSpace(streamResponse.Response.IncompleteDetails.Reason)
 					if reason == "max_output_tokens" || reason == "content_filter" {
 						publicIncompleteDetails = &dto.IncompleteDetails{Reason: reason}
+						info.StreamIncompleteReason = reason
 					}
 				}
 			}
@@ -387,7 +421,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			}
 		}
 		if !suppressTerminalEvent && !info.IsStreamDetached() {
-			if err := sendResponsesStreamData(c, streamResponse, data); err != nil {
+			if err := gate.send(c, streamResponse, data); err != nil {
 				sr.Stop(err)
 				return
 			}
@@ -424,6 +458,18 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			}
 		}
 	})
+	retryEmptyStream := !terminalReceived && info.StreamStatus != nil &&
+		((info.StreamStatus.EndReason == relaycommon.StreamEndReasonEOF || info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone) && !info.StreamStatus.HasErrors() ||
+			info.StreamStatus.EndReason == relaycommon.StreamEndReasonTimeout || info.StreamStatus.EndReason == relaycommon.StreamEndReasonScannerErr)
+	if gate.enabled && !gate.opened && (retryFailure || retryEmptyStream) &&
+		c.Request.Context().Err() == nil && !info.IsStreamDetached() {
+		return nil, types.NewErrorWithStatusCode(
+			fmt.Errorf("GPT response stream failed before output was published"),
+			types.ErrorCodeUpstreamStreamRetry, http.StatusBadGateway,
+			types.ErrOptionWithPublicError(types.OpenAIError{Type: "upstream_error", Code: types.ErrorCodeUpstreamStreamRetry,
+				Message: "The upstream service could not complete the response. Please retry later."}),
+		)
+	}
 	if !info.StreamTerminalSuccess || !info.StreamTerminalUsageSeen {
 		info.PreservePreConsumedQuota = true
 	}
@@ -481,6 +527,9 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	if usage.CompletionTokens == 0 {
 		// 计算输出文本的 token 数量
 		tempStr := responseTextBuilder.String()
+		if tempStr == "" && pendingSuccessfulTerminal != "" && successfulTerminalEvent.Response != nil {
+			tempStr = service.ExtractOutputTextFromResponses(successfulTerminalEvent.Response)
+		}
 		if len(tempStr) > 0 {
 			// 非正常结束，使用输出文本的 token 数量
 			completionTokens := service.CountTextToken(tempStr, info.UpstreamModelName)
@@ -496,7 +545,32 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	}
 
 	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+	if pendingSuccessfulTerminal != "" && c.Request.Context().Err() == nil && !info.IsStreamDetached() {
+		publicUsage := service.NormalizeEstimatedGPTTextUsage(usage)
+		data, err := sjson.Set(pendingSuccessfulTerminal, "response.usage", map[string]any{
+			"input_tokens": publicUsage.PromptTokens, "output_tokens": publicUsage.CompletionTokens,
+			"total_tokens":         publicUsage.TotalTokens,
+			"input_tokens_details": map[string]int{"cached_tokens": publicUsage.PromptTokensDetails.CachedTokens},
+		})
+		if err == nil {
+			data, err = sjson.Set(data, "response.usage_source", "estimated")
+		}
+		if err == nil {
+			err = gate.send(c, successfulTerminalEvent, data)
+		}
+		if err != nil {
+			logger.LogError(c, "failed to send completed responses terminal with estimated usage: "+err.Error())
+		} else {
+			info.StreamEstimatedTerminalSent = true
+		}
+		pendingEstimatedTerminal = false
+	}
 	if pendingEstimatedTerminal && !imageGenerationSeen && c.Request.Context().Err() == nil && !info.StreamEstimatedTerminalSent {
+		if gate.enabled && !gate.opened {
+			if err := gate.publishStartup(c); err != nil {
+				return usage, types.NewError(err, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+			}
+		}
 		sequenceNumber := int64(0)
 		if nextSequenceNumber != nil {
 			sequenceNumber = *nextSequenceNumber

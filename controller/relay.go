@@ -105,6 +105,17 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 					"error": newAPIError.ToPublicClaudeError(requestId),
 				})
 			default:
+				if relayInfo != nil && relayInfo.IsStream && relayInfo.ResponsesStreamRetryActive && c.Writer.Written() {
+					publicError := newAPIError.ToPublicOpenAIError(requestId)
+					_ = helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: "error"}, common.GetJsonString(gin.H{
+						"type": "error", "code": publicError.Code, "message": publicError.Message,
+					}))
+					break
+				}
+				if relayInfo != nil && relayInfo.ResponsesStreamRetryActive {
+					c.Writer.Header().Del("Content-Type")
+					c.Writer.Header().Del("Transfer-Encoding")
+				}
 				c.JSON(newAPIError.StatusCode, gin.H{
 					"error": newAPIError.ToPublicOpenAIError(requestId),
 				})
@@ -307,7 +318,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if !shouldRetryRelayOutcome(c, relayInfo, newAPIError, common.RetryTimes-retryParam.GetRetry()) {
 			break
 		}
-		prepareRelayRetry(c, retryParam, channel.Id, !types.IsChannelError(newAPIError))
+		if relayInfo.ResponsesStreamRetryActive {
+			relayInfo.ResponsesStreamRetryCount++
+		}
+		prepareRelayRetry(c, retryParam, channel.Id, !types.IsChannelError(newAPIError) && newAPIError.GetErrorCode() != types.ErrorCodeUpstreamStreamRetry)
 	}
 
 	useChannel := c.GetStringSlice("use_channel")
@@ -447,7 +461,7 @@ func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) b
 	if errors.Is(openaiErr, context.Canceled) {
 		return false
 	}
-	if service.ShouldSkipRetryAfterChannelAffinityFailure(c) {
+	if service.ShouldSkipRetryAfterChannelAffinityFailure(c) && openaiErr.GetErrorCode() != types.ErrorCodeUpstreamStreamRetry {
 		return false
 	}
 	if types.IsChannelError(openaiErr) {
@@ -461,6 +475,9 @@ func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) b
 	}
 	if _, ok := c.Get("specific_channel_id"); ok {
 		return false
+	}
+	if openaiErr.GetErrorCode() == types.ErrorCodeUpstreamStreamRetry {
+		return true
 	}
 	code := openaiErr.StatusCode
 	if code >= 200 && code < 300 {
@@ -476,6 +493,9 @@ func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) b
 }
 
 func shouldRetryRelayOutcome(c *gin.Context, relayInfo *relaycommon.RelayInfo, openaiErr *types.NewAPIError, retryTimes int) bool {
+	if relayInfo != nil && relayInfo.ResponsesStreamRetryActive && relayInfo.ResponsesStreamRetryCount >= 2 {
+		return false
+	}
 	if relayInfo != nil && relayInfo.HasAmbiguousUpstreamSubmission() {
 		return false
 	}
