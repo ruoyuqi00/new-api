@@ -47,3 +47,16 @@ The final uploaded archive includes the corrected JSON-preserving hot-switch/rol
 The candidate drained and stopped. At the 10:45 initial verification the old production instance had five remaining accepted connections. `finish-drain.sh` runs independently and stops replaced instances only after three zero-connection observations plus a final locked check; it does not forcefully terminate streams at a fixed deadline. Check `drain-background.log` and `drain-finished` in the backup directory for completion. Old containers/images remain available for rollback.
 
 Rollback cancels retirement under the shared stop lock, ensures the old application is healthy, restores the original live JSON and Caddyfile, verifies public versions and drains the new instances. It does not restore database snapshots or reverse user activity; the additive usage table can remain for compatibility.
+
+## Completed drain and user-authorized instance record cleanup
+
+Drain finished at Beijing 2026-10-20 10:48:45. Both replaced containers exited normally and remain available for rollback.
+
+The user subsequently requested removal of expired instance records. A read-only inventory found 33 `system_instances` rows: 31 retired nodes and two nodes still reporting every 30 seconds. After a table-only backup, the 31 retired rows were deleted in one transaction, restricted to their exact node names and last-seen snapshots, with a minimum heartbeat age of five minutes. Every target was verified to have an exited container or no remaining container immediately before deletion. No containers or images were removed, stopped or started during this cleanup.
+
+The authenticated System Info API verified that only the two online nodes remain:
+
+- `yuapi-production-prompt-routing-03e82ba96` — current production.
+- `yuapi-production-attempt-timing-7b6329fe3` — an older instance that is still running and reporting; it was not classified as expired or stopped.
+
+Backup: `/opt/newapi/backups/20261020-prompt-routing-03e82ba96/instance-record-cleanup-20261020/system_instances.before.sql.gz`, SHA-256 `129e234f0ee85751e8fb89e54e8ab6d2f13f3df0c62be5910375012fe8f5e136`. The same directory contains the reviewed row snapshots, exact deletion SQL, result and container inventory. Compression integrity and unchanged container IDs/states were verified. Customer balances, consumption logs and other projects were untouched. At Beijing 10:59, all three public status endpoints still returned the new version and the current production container remained healthy with zero restarts.
