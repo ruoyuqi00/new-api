@@ -4,7 +4,10 @@
 
 On 2026-10-20 the user requested three retries on the original GPT channel,
 followed by one attempt on another channel, before returning an error.
-This implementation is based on `56e9a61c1` and is not deployed yet.
+This implementation is commit `c4f80d291`, based on `56e9a61c1`. With the user's
+approval, production traffic switched at Beijing 2026-10-20 19:19; retirement and
+final verification completed at 19:41:22. See the
+[production cutover record](2026-10-20-gpt-gateway-retry-hot-cutover.md).
 
 - For eligible GPT text requests, the initial 502/503 activates this policy:
   original attempt + up to three original-channel retries + one fallback.
