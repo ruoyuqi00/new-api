@@ -846,6 +846,9 @@ func GetPreferredChannelByAffinity(c *gin.Context, modelName string, usingGroup 
 }
 
 func ShouldSkipRetryAfterChannelAffinityFailure(c *gin.Context) bool {
+	if HasPromptRoutedChannel(c) {
+		return false
+	}
 	if c == nil {
 		return false
 	}
@@ -989,7 +992,7 @@ func RecordProvisionalResponseChainAffinity(c *gin.Context, channelID int, respo
 	if err := cache.SetWithTTL(cacheKey, channelID, time.Duration(ttlSeconds)*time.Second); err != nil {
 		common.SysError(fmt.Sprintf("provisional channel affinity response chain set failed: key=%s, err=%v", cacheKey, err))
 	}
-	if primaryKey, primaryTTLSeconds, ok := getChannelAffinityContext(c); ok && primaryKey != cacheKey {
+	if primaryKey, primaryTTLSeconds, ok := getChannelAffinityContext(c); ok && primaryKey != cacheKey && !HasPromptRoutedChannel(c) {
 		if primaryTTLSeconds <= 0 || primaryTTLSeconds > provisionalResponseChainTTLSeconds {
 			primaryTTLSeconds = provisionalResponseChainTTLSeconds
 		}
@@ -1013,7 +1016,7 @@ func RecordChannelAffinity(c *gin.Context, channelID int) {
 		}
 	}
 	cache := getChannelAffinityCache()
-	if cacheKey, ttlSeconds, ok := getChannelAffinityContext(c); ok {
+	if cacheKey, ttlSeconds, ok := getChannelAffinityContext(c); ok && !HasPromptRoutedChannel(c) {
 		if ttlSeconds <= 0 {
 			ttlSeconds = setting.DefaultTTLSeconds
 		}

@@ -139,6 +139,11 @@ export function MultiSelect(props: MultiSelectProps) {
     return map
   }, [props.options])
 
+  const itemToStringLabel = React.useCallback(
+    (value: string) => labelMap.get(value) ?? value,
+    [labelMap]
+  )
+
   const trimmedInput = inputValue.trim()
   const inputMatchesExisting =
     trimmedInput.length > 0 &&
@@ -249,6 +254,7 @@ export function MultiSelect(props: MultiSelectProps) {
     <Combobox
       multiple
       items={items}
+      itemToStringLabel={itemToStringLabel}
       value={props.selected}
       onValueChange={handleValueChange}
       inputValue={inputValue}

@@ -630,6 +630,9 @@ func updateOptionMap(key string, value string) (err error) {
 
 func validateOptionValue(key, value string) error {
 	switch key {
+	case "prompt_routing_setting.rules":
+		_, err := operation_setting.ParsePromptRoutingRules(value)
+		return err
 	case "yucore_media.model_capabilities":
 		return validateYucoreMediaModelCapabilitiesForConfig(value)
 	case "SensitiveInputRetentionDays":

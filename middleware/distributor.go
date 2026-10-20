@@ -111,7 +111,10 @@ func Distribute() func(c *gin.Context) {
 					}
 				}
 
-				if preferredChannelID, found := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup); found {
+				preferredChannelID, affinityFound := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup)
+				channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup)
+				channelContextReady = channel != nil
+				if channel == nil && affinityFound {
 					affinityUsable := false
 					affinityTemporarilyUnavailable := false
 					affinityRequestIncompatible := false
@@ -268,6 +271,7 @@ func Distribute() func(c *gin.Context) {
 			channelContextReady = true
 		}
 		if channelContextReady {
+			service.MarkPromptRoutingChannelSelected(c, channel.Id)
 			defer service.ReleaseCurrentChannelPoolLease(c)
 		}
 		c.Next()

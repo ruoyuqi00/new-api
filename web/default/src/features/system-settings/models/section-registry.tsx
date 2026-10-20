@@ -24,6 +24,7 @@ import { ClaudeSettingsCard } from './claude-settings-card'
 import { GeminiSettingsCard } from './gemini-settings-card'
 import { GlobalSettingsCard } from './global-settings-card'
 import { GrokSettingsCard } from './grok-settings-card'
+import { PromptRoutingSection } from './prompt-routing'
 import { RoutingReliabilitySection } from './routing-reliability-section'
 import { YucoreMediaSettingsCard } from './yucore-media-settings-card'
 
@@ -210,6 +211,15 @@ const MODELS_SECTIONS = [
           'channel_affinity_setting.rules':
             settings['channel_affinity_setting.rules'],
         }}
+      />
+    ),
+  },
+  {
+    id: 'prompt-routing',
+    titleKey: 'Prompt Routing',
+    build: (settings: ModelSettings) => (
+      <PromptRoutingSection
+        rulesJson={settings['prompt_routing_setting.rules']}
       />
     ),
   },

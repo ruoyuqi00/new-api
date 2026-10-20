@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,12 +23,13 @@ import (
 
 func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T) {
 	for caseIndex, test := range []struct {
-		name                      string
-		succeeds, middleHTTPError bool
+		name                                  string
+		succeeds, middleHTTPError, promptRule bool
 	}{
 		{name: "eventual_success", succeeds: true},
 		{name: "all_stream_failures"},
 		{name: "mixed_http_and_stream_failures", middleHTTPError: true},
+		{name: "prompt_rule_retries_second_target_before_priority", succeeds: true, promptRule: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db := setupModelListControllerTestDB(t)
@@ -87,21 +89,42 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, initial.GetBaseURL())
 			common.SetContextKey(c, constant.ContextKeyChannelKey, "local-fixture")
 			c.Set("auto_ban", false)
+			if test.promptRule {
+				service.SetPromptRoutingMatch(c, &service.PromptRouteMatch{Rule: operation_setting.PromptRoutingRule{Name: "draft-routing", ChannelIDs: []int{initial.Id, initial.Id + 2}}, Groups: []string{"default"}, SelectedChannelID: initial.Id})
+			}
 			Relay(c, types.RelayFormatOpenAIResponses)
 			var logs []model.Log
 			require.NoError(t, db.Where("user_id = ? AND type = ?", userID, model.LogTypeConsume).Find(&logs).Error)
 			assert.EqualValues(t, 1, calls[0].Load())
-			assert.EqualValues(t, 1, calls[1].Load())
+			if test.promptRule {
+				assert.Zero(t, calls[1].Load(), "rule fallback precedes ordinary priority")
+			} else {
+				assert.EqualValues(t, 1, calls[1].Load())
+			}
 			assert.Zero(t, calls[3].Load(), "at most two extra stream attempts are allowed")
 			assert.Zero(t, calls[4].Load())
 			assert.NotContains(t, recorder.Body.String(), "resp_attempt_0")
 			if test.succeeds {
-				assert.Zero(t, calls[2].Load())
+				if test.promptRule {
+					assert.EqualValues(t, 1, calls[2].Load())
+				} else {
+					assert.Zero(t, calls[2].Load())
+				}
 				assert.Equal(t, http.StatusOK, recorder.Code)
 				assert.Contains(t, recorder.Body.String(), "event: response.completed")
 				assert.NotContains(t, recorder.Body.String(), "event: response.incomplete")
 				require.Len(t, logs, 1)
 				assert.Equal(t, 18, logs[0].Quota)
+				if test.promptRule {
+					var other map[string]interface{}
+					require.NoError(t, common.UnmarshalJsonStr(logs[0].Other, &other))
+					admin, ok := other["admin_info"].(map[string]interface{})
+					require.True(t, ok)
+					metadata, ok := admin["prompt_routing"].(map[string]interface{})
+					require.True(t, ok)
+					assert.EqualValues(t, initial.Id+2, metadata["channel_id"])
+					assert.Equal(t, false, metadata["fallback"])
+				}
 				var user model.User
 				require.NoError(t, db.First(&user, userID).Error)
 				assert.Equal(t, startingQuota-18, user.Quota)

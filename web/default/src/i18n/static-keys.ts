@@ -43,6 +43,9 @@ export const STATIC_I18N_KEYS = [
   'Integrations',
   'Models',
   'Routing Reliability',
+  'Prompt Routing',
+  'Save all rules',
+  'Discard draft',
   'Maintenance',
 
   // System info

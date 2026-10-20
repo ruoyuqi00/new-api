@@ -76,6 +76,12 @@ func (p *RetryParam) SkipChannelID(channelID int) {
 		p.skippedChannelIDs = make(map[int]struct{})
 	}
 	p.skippedChannelIDs[channelID] = struct{}{}
+	if match := GetPromptRoutingMatch(p.Ctx); match != nil {
+		if match.SkippedChannelIDs == nil {
+			match.SkippedChannelIDs = make(map[int]struct{})
+		}
+		match.SkippedChannelIDs[channelID] = struct{}{}
+	}
 }
 
 func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
@@ -83,8 +89,18 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 	if p.ImageRequirements != nil && p.ImageRequirements.CanonicalModel != "" {
 		modelName = p.ImageRequirements.CanonicalModel
 	}
+	skipped := p.skippedChannelIDs
+	if match := GetPromptRoutingMatch(p.Ctx); match != nil && len(match.SkippedChannelIDs) > 0 {
+		skipped = make(map[int]struct{}, len(p.skippedChannelIDs)+len(match.SkippedChannelIDs))
+		for id := range p.skippedChannelIDs {
+			skipped[id] = struct{}{}
+		}
+		for id := range match.SkippedChannelIDs {
+			skipped[id] = struct{}{}
+		}
+	}
 	return model.ChannelSelectionOptions{
-		SkipChannelIDs:    p.skippedChannelIDs,
+		SkipChannelIDs:    skipped,
 		ImageRequirements: p.ImageRequirements,
 		ImageModelName:    modelName,
 	}
@@ -126,6 +142,9 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 //	Retry=3: GroupB, priority1 (startRetryIndex=2, priorityRetry=1)
 //	         分组B, 优先级1
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
+	if channel, group := NextPromptRoutingChannel(param); channel != nil {
+		return channel, group, nil
+	}
 	var channel *model.Channel
 	var err error
 	selectGroup := param.TokenGroup

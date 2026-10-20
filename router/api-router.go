@@ -208,6 +208,8 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.PUT("/affiliate_rebate", controller.UpdateAffiliateRebateOptions)
 			optionRoute.POST("/payment_compliance", controller.ConfirmPaymentCompliance)
 			optionRoute.GET("/channel_affinity_cache", controller.GetChannelAffinityCacheStats)
+			optionRoute.GET("/prompt_routing/options", controller.GetPromptRoutingOptions)
+			optionRoute.POST("/prompt_routing/test", middleware.CriticalRateLimit(), controller.TestPromptRouting)
 			optionRoute.DELETE("/channel_affinity_cache", controller.ClearChannelAffinityCache)
 			optionRoute.POST("/rest_model_ratio", controller.ResetModelRatio)
 			optionRoute.POST("/migrate_console_setting", controller.MigrateConsoleSetting) // 用于迁移检测的旧键，下个版本会删除
