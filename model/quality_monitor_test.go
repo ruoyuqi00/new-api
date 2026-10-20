@@ -131,8 +131,8 @@ func TestQualityMonitorConcurrentDeleteDoesNotRecreatePlan(t *testing.T) {
 	assert.Zero(t, count)
 }
 
-// Expired retention must never delete a current answer, another table, or more
-// than one bounded batch, and deleted plans must retain their history.
+// Group visibility and plan deletion must not expose private history or erase
+// answers that are still within the retained result count.
 func TestQualityMonitorResultsPermissionsRetentionAndPlanDeletion(t *testing.T) {
 	require.NoError(t, DB.AutoMigrate(&QualityMonitorPlan{}, &QualityMonitorResult{}))
 	t.Cleanup(func() {
@@ -151,17 +151,70 @@ func TestQualityMonitorResultsPermissionsRetentionAndPlanDeletion(t *testing.T) 
 	assert.EqualValues(t, 1, total)
 	require.Len(t, items, 1)
 	assert.Equal(t, "42", items[0].Answer)
-	for i := 0; i < 501; i++ {
-		require.NoError(t, DB.Create(&QualityMonitorResult{PlanID: published.ID, Answer: fmt.Sprint(i), CreatedAt: now - 31*86400}).Error)
-	}
-	deleted, err := CleanupQualityMonitorResults(now)
-	require.NoError(t, err)
-	assert.EqualValues(t, 500, deleted)
 	require.NoError(t, DeleteQualityMonitorPlan(published.ID))
 	_, total, err = ListQualityMonitorResults(QualityMonitorResultFilter{Admin: true, Page: 1, PageSize: 20})
 	require.NoError(t, err)
 	assert.EqualValues(t, 3, total)
 	var remaining int64
 	require.NoError(t, DB.Model(&QualityMonitorResult{}).Count(&remaining).Error)
-	assert.EqualValues(t, 4, remaining) // expired tail remains until the next batch
+	assert.EqualValues(t, 3, remaining)
+}
+
+func TestQualityMonitorRetentionKeepsLatestTwentyInEachScope(t *testing.T) {
+	require.NoError(t, DB.AutoMigrate(&QualityMonitorPlan{}, &QualityMonitorResult{}))
+	t.Cleanup(func() { DB.Where("1 = 1").Delete(&QualityMonitorResult{}) })
+	scopes := []QualityMonitorResult{
+		{PlanID: 1, Group: "alpha", Model: "gpt-6-astra", QuestionID: "q1"},
+		{PlanID: 2, Group: "alpha", Model: "gpt-6-astra", QuestionID: "q1"},
+		{PlanID: 1, Group: "beta", Model: "gpt-6-astra", QuestionID: "q1"},
+		{PlanID: 1, Group: "alpha", Model: "gpt-6.1-sol", QuestionID: "q1"},
+		{PlanID: 1, Group: "alpha", Model: "gpt-6-astra", QuestionID: "q2"},
+	}
+	wantIDs := make([]int, 0, 100)
+	for _, scope := range scopes {
+		for i := 0; i < 22; i++ {
+			row := scope
+			row.CreatedAt = common.GetTimestamp() - 40*86400
+			row.ChannelID = i % 2
+			row.Status = []string{"passed", "failed", "error", "skipped"}[i%4]
+			require.NoError(t, DB.Create(&row).Error)
+			if i >= 2 {
+				wantIDs = append(wantIDs, row.ID)
+			}
+		}
+	}
+	deleted, err := CleanupQualityMonitorResults()
+	require.NoError(t, err)
+	assert.EqualValues(t, 10, deleted)
+	items, total, err := ListQualityMonitorResults(QualityMonitorResultFilter{Admin: true, PageSize: 100})
+	require.NoError(t, err)
+	assert.EqualValues(t, 100, total, "retained answers remain readable after 30 days")
+	gotIDs := make([]int, 0, len(items))
+	for _, item := range items {
+		gotIDs = append(gotIDs, item.ID)
+	}
+	assert.ElementsMatch(t, wantIDs, gotIDs)
+}
+
+func TestQualityMonitorRetentionDeletesBoundedBatches(t *testing.T) {
+	require.NoError(t, DB.AutoMigrate(&QualityMonitorResult{}))
+	t.Cleanup(func() { DB.Where("1 = 1").Delete(&QualityMonitorResult{}) })
+	rows := make([]QualityMonitorResult, 521)
+	for i := range rows {
+		rows[i] = QualityMonitorResult{PlanID: 1, Group: "alpha", Model: "gpt-6-astra", QuestionID: "q1", CreatedAt: common.GetTimestamp()}
+	}
+	require.NoError(t, DB.CreateInBatches(&rows, 50).Error)
+	deleted, err := CleanupQualityMonitorResults()
+	require.NoError(t, err)
+	assert.EqualValues(t, 500, deleted)
+	deleted, err = CleanupQualityMonitorResults()
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, deleted)
+	var ids []int
+	require.NoError(t, DB.Model(&QualityMonitorResult{}).Order("id asc").Pluck("id", &ids).Error)
+	wantIDs := make([]int, 0, 20)
+	for _, row := range rows[501:] {
+		wantIDs = append(wantIDs, row.ID)
+	}
+	assert.Equal(t, wantIDs, ids)
 }

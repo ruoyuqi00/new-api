@@ -4257,6 +4257,7 @@
     "Restore defaults": "Сбросить к значениям по умолчанию",
     "Restrict user model request frequency (may impact high concurrency performance)": "Ограничить частоту запросов пользовательских моделей (может повлиять на производительность при высокой конкуренции)",
     "Result": "Результат",
+    "Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.": "Результаты отражают ответы на отдельные вопросы, а не подлинность или общие возможности модели. В каждом плане сохраняются последние 20 результатов для каждой группы, модели и вопроса; более старые удаляются автоматически.",
     "Results reflect each question, not overall model identity or capability. History is kept for 30 days.": "Результаты относятся к отдельным вопросам и не подтверждают идентичность или общие возможности модели. История хранится 30 дней.",
     "Resume failed cleanup": "Возобновить неудачную очистку",
     "Retain last N days": "Хранить последние N дней",

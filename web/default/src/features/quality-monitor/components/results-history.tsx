@@ -66,7 +66,7 @@ export function ResultsHistory(props: ResultsHistoryProps) {
         <CardTitle>{t('Answer history')}</CardTitle>
         <CardDescription>
           {t(
-            'Results reflect each question, not overall model identity or capability. History is kept for 30 days.'
+            'Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.'
           )}
         </CardDescription>
       </CardHeader>

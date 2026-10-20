@@ -200,7 +200,7 @@ type QualityMonitorResultFilter struct {
 
 func ListQualityMonitorResults(f QualityMonitorResultFilter) ([]QualityMonitorResult, int64, error) {
 	items := make([]QualityMonitorResult, 0)
-	query := DB.Model(&QualityMonitorResult{}).Where("created_at >= ?", common.GetTimestamp()-30*86400)
+	query := DB.Model(&QualityMonitorResult{})
 	if !f.Admin {
 		if len(f.AllowedGroups) == 0 {
 			return items, 0, nil
@@ -233,14 +233,74 @@ func ListQualityMonitorResults(f QualityMonitorResultFilter) ([]QualityMonitorRe
 	return items, total, err
 }
 
-func CleanupQualityMonitorResults(now int64) (int64, error) {
+// A result count belongs to a plan/group/model/question, regardless of which
+// channel answered or whether the probe succeeded. IDs define history order.
+const qualityMonitorRetainedResults = 20
+
+type qualityMonitorResultScope struct {
+	PlanID     int
+	Group      string
+	Model      string
+	QuestionID string
+}
+
+func qualityMonitorOverflowScopes(limit int) ([]qualityMonitorResultScope, error) {
+	var scopes []qualityMonitorResultScope
+	columns := "plan_id, " + commonGroupCol + ", model, question_id"
+	err := DB.Model(&QualityMonitorResult{}).Select(columns).Group(columns).
+		Having("COUNT(*) > ?", qualityMonitorRetainedResults).Order(columns).Limit(limit).Scan(&scopes).Error
+	return scopes, err
+}
+
+func HasExcessQualityMonitorResults() (bool, error) {
+	scopes, err := qualityMonitorOverflowScopes(1)
+	return len(scopes) > 0, err
+}
+
+func pruneQualityMonitorScope(db *gorm.DB, scope qualityMonitorResultScope, limit int) (int64, error) {
+	where := map[string]any{"plan_id": scope.PlanID, "group": scope.Group, "model": scope.Model, "question_id": scope.QuestionID}
+	var boundary []int
+	if err := db.Model(&QualityMonitorResult{}).Where(where).Order("id desc").Offset(qualityMonitorRetainedResults-1).Limit(1).Pluck("id", &boundary).Error; err != nil {
+		return 0, err
+	}
+	if len(boundary) == 0 {
+		return 0, nil
+	}
 	var ids []int
-	if err := DB.Model(&QualityMonitorResult{}).Where("created_at < ?", now-30*86400).Order("id asc").Limit(500).Pluck("id", &ids).Error; err != nil {
+	if err := db.Model(&QualityMonitorResult{}).Where(where).Where("id < ?", boundary[0]).Order("id asc").Limit(limit).Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	result := DB.Where("id IN ?", ids).Delete(&QualityMonitorResult{})
+	result := db.Where("id IN ?", ids).Delete(&QualityMonitorResult{})
 	return result.RowsAffected, result.Error
+}
+
+func CreateQualityMonitorResult(result *QualityMonitorResult) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(result).Error; err != nil {
+			return err
+		}
+		_, err := pruneQualityMonitorScope(tx, qualityMonitorResultScope{PlanID: result.PlanID, Group: result.Group, Model: result.Model, QuestionID: result.QuestionID}, 500)
+		return err
+	})
+}
+
+// Bound legacy cleanup to 500 rows per task. The scheduler keeps requesting
+// cleanup-only tasks while any scope still exceeds its retained count.
+func CleanupQualityMonitorResults() (int64, error) {
+	scopes, err := qualityMonitorOverflowScopes(25)
+	if err != nil {
+		return 0, err
+	}
+	var deleted int64
+	for _, scope := range scopes {
+		count, err := pruneQualityMonitorScope(DB, scope, 500-int(deleted))
+		deleted += count
+		if err != nil || deleted >= 500 {
+			return deleted, err
+		}
+	}
+	return deleted, nil
 }

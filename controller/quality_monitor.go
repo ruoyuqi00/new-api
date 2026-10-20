@@ -298,8 +298,8 @@ func (qualityMonitorHandler) Enabled() bool {
 	if service.HasDueQualityMonitorPlans(now) {
 		return true
 	}
-	var count int64
-	return model.DB.Model(&model.QualityMonitorResult{}).Where("created_at < ?", now-30*86400).Limit(1).Count(&count).Error == nil && count > 0
+	excess, err := model.HasExcessQualityMonitorResults()
+	return err == nil && excess
 }
 func (qualityMonitorHandler) Interval() time.Duration { return 0 }
 func (qualityMonitorHandler) NewPayload() any         { return nil }

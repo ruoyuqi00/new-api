@@ -90,6 +90,28 @@ func TestQualityMonitorPersistsCompleteSVGAbove64KiB(t *testing.T) {
 	assert.Equal(t, "ungraded", items[0].Status)
 }
 
+func TestQualityMonitorPrunesAfterEachAnswerBeforeNextProbe(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	plan.Questions = append(plan.Questions, model.QualityMonitorQuestion{ID: "q2", Prompt: "Next question", MatchType: "manual"})
+	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
+	for i := 0; i < 20; i++ {
+		require.NoError(t, model.DB.Create(&model.QualityMonitorResult{PlanID: plan.ID, Group: "alpha", Model: "gpt-6-astra", QuestionID: "q1", Answer: "old", CreatedAt: common.GetTimestamp()}).Error)
+	}
+	task, err := StartQualityMonitorRun(plan.ID)
+	require.NoError(t, err)
+	claimed, ok, err := model.ClaimSystemTask(task.ID, model.SystemTaskTypeQualityMonitor, "retention-runner", common.GetTimestamp()+60)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, RunQualityMonitorTask(context.Background(), claimed, "retention-runner", func(_ context.Context, _ *model.Channel, _ model.QualityMonitorPlan, question model.QualityMonitorQuestion) (QualityMonitorProbeResult, error) {
+		if question.ID == "q2" {
+			var count int64
+			require.NoError(t, model.DB.Model(&model.QualityMonitorResult{}).Where("plan_id = ? AND question_id = ?", plan.ID, "q1").Count(&count).Error)
+			assert.EqualValues(t, 20, count, "cleanup must not wait for the full plan to finish")
+		}
+		return QualityMonitorProbeResult{Answer: "42"}, nil
+	}))
+}
+
 func TestQualityMonitorTruncatedAnswerCannotAutoPass(t *testing.T) {
 	plan := qualityMonitorFixture(t)
 	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))

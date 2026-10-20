@@ -4257,6 +4257,7 @@
     "Restore defaults": "Restore defaults",
     "Restrict user model request frequency (may impact high concurrency performance)": "Restrict user model request frequency (may impact high concurrency performance)",
     "Result": "Result",
+    "Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.": "Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.",
     "Results reflect each question, not overall model identity or capability. History is kept for 30 days.": "Results reflect each question, not overall model identity or capability. History is kept for 30 days.",
     "Resume failed cleanup": "Resume failed cleanup",
     "Retain last N days": "Retain last N days",

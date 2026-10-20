@@ -4257,6 +4257,7 @@
     "Restore defaults": "Restaurer les paramètres par défaut",
     "Restrict user model request frequency (may impact high concurrency performance)": "Restreindre la fréquence des requêtes du modèle utilisateur (peut impacter les performances en cas de forte concurrence)",
     "Result": "Résultat",
+    "Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.": "Les résultats reflètent chaque question, pas l’identité ni les capacités globales du modèle. Chaque plan conserve les 20 derniers résultats par groupe, modèle et question ; les plus anciens sont supprimés automatiquement.",
     "Results reflect each question, not overall model identity or capability. History is kept for 30 days.": "Les résultats concernent chaque question, sans prouver l’identité ou la capacité globale du modèle. Historique conservé 30 jours.",
     "Resume failed cleanup": "Reprendre le nettoyage échoué",
     "Retain last N days": "Conserver les N derniers jours",

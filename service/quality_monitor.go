@@ -372,7 +372,7 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 	} else {
 		err := model.DB.Where("enabled = ? AND next_run_at <= ?", true, common.GetTimestamp()).Order("next_run_at asc, id asc").First(&plan).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			_, err = model.CleanupQualityMonitorResults(common.GetTimestamp())
+			_, err = model.CleanupQualityMonitorResults()
 			return err
 		}
 		if err != nil {
@@ -507,13 +507,13 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 						lease.Release()
 					}
 				}
-				if err := model.DB.Create(&result).Error; err != nil {
+				if err := model.CreateQualityMonitorResult(&result); err != nil {
 					return err
 				}
 			}
 		}
 	}
-	_, err := model.CleanupQualityMonitorResults(common.GetTimestamp())
+	_, err := model.CleanupQualityMonitorResults()
 	return err
 }
 

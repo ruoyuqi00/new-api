@@ -209,7 +209,11 @@ func TestQualityMonitorAdminOnlyWritesAndNewPlanIsPaused(t *testing.T) {
 
 func TestQualityMonitorRetentionRunsWithoutEnabledPlans(t *testing.T) {
 	db := qualityMonitorControllerFixture(t)
-	require.NoError(t, db.Create(&model.QualityMonitorResult{Answer: "expired", CreatedAt: common.GetTimestamp() - 31*86400}).Error)
+	rows := make([]model.QualityMonitorResult, 21)
+	for i := range rows {
+		rows[i] = model.QualityMonitorResult{PlanID: 1, Group: "alpha", Model: "gpt-6-astra", QuestionID: "q1", Answer: "retained", CreatedAt: common.GetTimestamp()}
+	}
+	require.NoError(t, db.Create(&rows).Error)
 	handler := qualityMonitorHandler{}
 	require.True(t, handler.Enabled())
 	task, err := model.CreateSystemTask(model.SystemTaskTypeQualityMonitor, nil, nil)
@@ -220,7 +224,7 @@ func TestQualityMonitorRetentionRunsWithoutEnabledPlans(t *testing.T) {
 	handler.Run(context.Background(), claimed, "cleanup")
 	var count int64
 	require.NoError(t, db.Model(&model.QualityMonitorResult{}).Count(&count).Error)
-	assert.Zero(t, count)
+	assert.EqualValues(t, 20, count)
 	assert.False(t, handler.Enabled())
 }
 

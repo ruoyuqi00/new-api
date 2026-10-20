@@ -4257,6 +4257,7 @@
     "Restore defaults": "既定に戻す",
     "Restrict user model request frequency (may impact high concurrency performance)": "ユーザーモデルのリクエスト頻度を制限する（高並行性パフォーマンスに影響を与える可能性があります）",
     "Result": "結果",
+    "Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.": "結果は各質問への回答を示すもので、モデル全体の識別や能力を保証するものではありません。各プランでは、グループ・モデル・質問ごとに直近20件を保持し、古い結果は自動削除します。",
     "Results reflect each question, not overall model identity or capability. History is kept for 30 days.": "結果は各質問の評価であり、モデルの識別や総合能力を証明するものではありません。履歴は30日間保存されます。",
     "Resume failed cleanup": "失敗したクリーンアップを再開",
     "Retain last N days": "最新N日間を保持",

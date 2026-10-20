@@ -4257,6 +4257,7 @@
     "Restore defaults": "恢复默认",
     "Restrict user model request frequency (may impact high concurrency performance)": "限制用户模型请求频率（可能会影响高并发性能）",
     "Result": "结果",
+    "Results reflect each question, not overall model identity or capability. Each plan keeps the latest 20 results per group, model, and question; older results are deleted automatically.": "结果仅反映各道题目的表现，不代表模型的整体身份或能力。每个计划按分组、模型和题目分别保留最近20次结果，超出的自动删除。",
     "Results reflect each question, not overall model identity or capability. History is kept for 30 days.": "结果仅反映单次题目表现，不能证明模型身份或整体能力。历史保留 30 天。",
     "Resume failed cleanup": "恢复失败的清理",
     "Retain last N days": "保留最近N天",
