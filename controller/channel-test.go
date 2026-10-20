@@ -300,6 +300,10 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			newAPIError: types.NewError(err, types.ErrorCodeGenRelayInfoFailed),
 		}
 	}
+	if custom != nil {
+		// Monitor responses are collected internally, with no live browser writer.
+		info.DisablePing = true
+	}
 
 	info.IsChannelTest = true
 	info.InitChannelMeta(c)
@@ -533,6 +537,24 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	if resp != nil {
 		httpResp = resp.(*http.Response)
 		if custom != nil {
+			if httpResp.StatusCode != http.StatusOK {
+				_ = httpResp.Body.Close()
+				err := fmt.Errorf("upstream HTTP %d", httpResp.StatusCode)
+				return testResult{localErr: err, newAPIError: types.NewErrorWithStatusCode(err, types.ErrorCodeBadResponseStatusCode, httpResp.StatusCode)}
+			}
+			if isStream && strings.HasPrefix(strings.ToLower(httpResp.Header.Get("Content-Type")), "text/event-stream") {
+				_, claude := custom.Request.(*dto.ClaudeRequest)
+				body, truncated, streamErr := readQualityMonitorStream(ctx, httpResp.Body, claude)
+				if streamErr != nil {
+					return testResult{localErr: streamErr, newAPIError: types.NewError(streamErr, types.ErrorCodeBadResponseBody)}
+				}
+				monitorResponseTruncated = truncated
+				httpResp.Body = io.NopCloser(bytes.NewReader(body))
+			}
+			// Aggregate native streams into one response and reuse the provider's
+			// existing usage normalization. JSON-only upstreams remain compatible.
+			info.IsStream = false
+			isStream = false
 			// Long answers can expand in JSON escapes and share the response with
 			// reasoning blocks. Bound that envelope separately from stored text.
 			const maximumResponseBytes = 8 << 20
@@ -555,7 +577,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 				valid = valid && gjson.GetBytes(body, "object").String() == "response" && gjson.GetBytes(body, "status").String() == "completed" && gjson.GetBytes(body, "output").IsArray()
 			case *dto.ClaudeRequest:
 				stop := gjson.GetBytes(body, "stop_reason").String()
-				monitorResponseTruncated = stop == "max_tokens"
+				monitorResponseTruncated = monitorResponseTruncated || stop == "max_tokens"
 				valid = valid && gjson.GetBytes(body, "type").String() == "message" && gjson.GetBytes(body, "role").String() == "assistant" && gjson.GetBytes(body, "content").IsArray() && (stop == "end_turn" || stop == "stop_sequence" || stop == "refusal" || monitorResponseTruncated)
 			}
 			if !valid {

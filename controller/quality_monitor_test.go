@@ -276,7 +276,7 @@ func TestQualityMonitorRealAdapterRoutingAnswerAndAccounting(t *testing.T) {
 	sent := <-requests
 	assert.Equal(t, "What is six times seven?", sent["input"])
 	assert.EqualValues(t, 512, sent["max_output_tokens"])
-	assert.Equal(t, false, sent["stream"])
+	assert.Equal(t, true, sent["stream"])
 	assert.Equal(t, false, sent["store"])
 	assert.Equal(t, map[string]any{"effort": "high"}, sent["reasoning"])
 	assert.NotContains(t, sent, "previous_response_id")
@@ -415,7 +415,7 @@ func TestQualityMonitorClaudeNativeProbeAndAccounting(t *testing.T) {
 		assert.Equal(t, expectedModel, sent["model"])
 		assert.Equal(t, []any{map[string]any{"role": "user", "content": "What is six times seven?"}}, sent["messages"])
 		assert.EqualValues(t, 64800, sent["max_tokens"])
-		assert.Equal(t, false, sent["stream"])
+		assert.Equal(t, true, sent["stream"])
 		assert.Equal(t, map[string]any{"type": "adaptive"}, sent["thinking"])
 		assert.Equal(t, map[string]any{"effort": "high"}, sent["output_config"])
 		assert.Contains(t, sent["system"], "final_answer:")

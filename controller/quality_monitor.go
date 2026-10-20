@@ -252,7 +252,7 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 		return service.QualityMonitorProbeResult{}, err
 	}
 	budget := uint(plan.MaxOutputTokens)
-	stream := false
+	stream := true
 	numericInstructions := ""
 	if question.MatchType == "numeric" {
 		numericInstructions = "Solve the question independently. You may explain your reasoning. End your reply with one separate line in the format final_answer: NUMBER, using a single integer or decimal without units. If no single numeric answer can be determined, do not invent one and omit that line."
@@ -280,7 +280,7 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 		}
 		request = responsesRequest
 	}
-	result := testChannel(ctx, channel, 0, plan.Models[0], string(endpoint), false, "", channelTestOptions{Request: request, Group: plan.Groups[0]})
+	result := testChannel(ctx, channel, 0, plan.Models[0], string(endpoint), true, "", channelTestOptions{Request: request, Group: plan.Groups[0]})
 	if result.localErr != nil {
 		if result.newAPIError != nil {
 			return service.QualityMonitorProbeResult{}, result.newAPIError
