@@ -41,11 +41,12 @@ import { getPromptRoutingOptions } from './api'
 import { PromptRoutingDraftTester } from './draft-tester'
 import { getPromptRoutingScopeOptions } from './lib/options'
 import type { PromptRoutingRule } from './lib/schema'
+import { PromptRoutingMasterSwitch } from './routing-master-switch'
 import { PromptRoutingRuleCard } from './rule-card'
 import { PromptRoutingRuleEditor } from './rule-editor-dialog'
 import { usePromptRoutingDraft } from './use-prompt-routing-draft'
 
-type Props = { rulesJson: string }
+type Props = { rulesJson: string; enabled: boolean }
 
 export function PromptRoutingSection(props: Props) {
   const { t } = useTranslation()
@@ -123,6 +124,7 @@ export function PromptRoutingSection(props: Props) {
   }
   return (
     <SettingsSection title={t('Prompt Routing')}>
+      <PromptRoutingMasterSwitch enabled={props.enabled} />
       <SettingsPageTitleStatusPortal>
         {(draft.dirty || editing) && !draft.loadError && (
           <Badge variant='secondary'>{t('Unsaved changes')}</Badge>
@@ -166,6 +168,11 @@ export function PromptRoutingSection(props: Props) {
           <p>
             {t(
               'Request models and prices stay unchanged. Unmatched or unavailable targets use normal routing; matches do not update channel affinity.'
+            )}
+          </p>
+          <p>
+            {t(
+              'Request caps limit preferred routing only. Normal routing may still choose the same channel.'
             )}
           </p>
         </AlertDescription>
@@ -237,7 +244,7 @@ export function PromptRoutingSection(props: Props) {
             <div className='grid gap-3'>
               {orderedRules.map(({ rule, index }, position) => (
                 <PromptRoutingRuleCard
-                  key={rule.name}
+                  key={rule.id || rule.name}
                   rule={rule}
                   channels={channelOptions}
                   canMoveUp={

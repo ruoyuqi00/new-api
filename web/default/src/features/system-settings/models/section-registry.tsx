@@ -220,6 +220,7 @@ const MODELS_SECTIONS = [
     build: (settings: ModelSettings) => (
       <PromptRoutingSection
         rulesJson={settings['prompt_routing_setting.rules']}
+        enabled={settings['prompt_routing_setting.enabled']}
       />
     ),
   },

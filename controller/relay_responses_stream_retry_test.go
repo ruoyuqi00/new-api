@@ -33,7 +33,7 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db := setupModelListControllerTestDB(t)
-			require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}))
+			require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}, &model.PromptRoutingUsage{}))
 			restoreRelayInputModerationGlobals(t)
 			common.LogConsumeEnabled, common.BatchUpdateEnabled, common.MemoryCacheEnabled = true, false, false
 			common.RetryTimes, constant.CountToken, setting.CheckSensitiveEnabled = 3, false, false
@@ -90,7 +90,11 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 			common.SetContextKey(c, constant.ContextKeyChannelKey, "local-fixture")
 			c.Set("auto_ban", false)
 			if test.promptRule {
-				service.SetPromptRoutingMatch(c, &service.PromptRouteMatch{Rule: operation_setting.PromptRoutingRule{Name: "draft-routing", ChannelIDs: []int{initial.Id, initial.Id + 2}}, Groups: []string{"default"}, SelectedChannelID: initial.Id})
+				service.SetPromptRoutingMatch(c, &service.PromptRouteMatch{Rule: operation_setting.PromptRoutingRule{ID: "retry-cap", LimitEnabled: true, MaxRequests: 1, Name: "draft-routing", ChannelIDs: []int{initial.Id, initial.Id + 2}}, Groups: []string{"default"}})
+				selected, _ := service.NextPromptRoutingChannel(&service.RetryParam{Ctx: c, TokenGroup: "default", ModelName: "gpt-4.1-mini", RequestPath: "/v1/responses"})
+				require.NotNil(t, selected)
+				require.Equal(t, initial.Id, selected.Id)
+				service.MarkPromptRoutingChannelSelected(c, initial.Id)
 			}
 			Relay(c, types.RelayFormatOpenAIResponses)
 			var logs []model.Log
@@ -124,6 +128,9 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 					require.True(t, ok)
 					assert.EqualValues(t, initial.Id+2, metadata["channel_id"])
 					assert.Equal(t, false, metadata["fallback"])
+					var usage model.PromptRoutingUsage
+					require.NoError(t, db.First(&usage).Error)
+					assert.EqualValues(t, 1, usage.Used, "the external request's retries share one preference allowance")
 				}
 				var user model.User
 				require.NoError(t, db.First(&user, userID).Error)

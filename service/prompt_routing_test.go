@@ -92,7 +92,7 @@ func TestPromptRoutingKeepsNormalAffinityAndRecordsResponseChain(t *testing.T) {
 	id, found := GetPreferredChannelByAffinity(matched, "gpt-5", "gptpro")
 	require.True(t, found)
 	assert.Equal(t, 98510, id)
-	SetPromptRoutingMatch(matched, &PromptRouteMatch{Rule: operation_setting.PromptRoutingRule{ChannelIDs: []int{98511}}})
+	SetPromptRoutingMatch(matched, &PromptRouteMatch{Rule: operation_setting.PromptRoutingRule{ChannelIDs: []int{98511}}, CandidateChannelID: 98511})
 	MarkPromptRoutingChannelSelected(matched, 98510)
 	assert.False(t, HasPromptRoutedChannel(matched), "an ordinary fallback must retain its normal affinity behavior")
 	MarkPromptRoutingChannelSelected(matched, 98511)

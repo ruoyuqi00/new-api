@@ -5,8 +5,11 @@ import { refreshPromptRoutingDraft } from './draft-state'
 import type { PromptRoutingRule } from './schema'
 
 const writing: PromptRoutingRule = {
+  id: '',
   name: 'Writing',
   enabled: true,
+  limit_enabled: false,
+  max_requests: 0,
   priority: 0,
   groups: ['default'],
   models: ['gpt-4.1'],

@@ -91,7 +91,7 @@ export function PromptRoutingDraftTester(props: Props) {
         <CardTitle>{t('Test draft rules')}</CardTitle>
         <CardDescription>
           {t(
-            'Tests draft matching only. No upstream request or charge; channel health is not checked.'
+            'Tests text matching only, ignoring the master switch, usage counts and channel health. No upstream request, charge or request-cap usage.'
           )}
         </CardDescription>
       </CardHeader>

@@ -225,6 +225,7 @@ export function ModelMutateDrawer({
       'channel_affinity_setting.default_ttl_seconds': 3600,
       'channel_affinity_setting.rules': '[]',
       'prompt_routing_setting.rules': '[]',
+      'prompt_routing_setting.enabled': false,
       'model_deployment.ionet.api_key': '',
       'model_deployment.ionet.enabled': false,
       'yucore_media.adapter': 'mock',

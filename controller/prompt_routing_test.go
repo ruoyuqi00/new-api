@@ -27,6 +27,7 @@ func TestPromptRoutingDistributorPrefersOnlyUsableRuleTargets(t *testing.T) {
 		name, body, targetGroup                     string
 		disabled, restricted, setupRejected, pinned bool
 		busy, cooldown                              bool
+		masterOff                                   bool
 		wantTarget                                  bool
 	}{
 		{name: "matching latest", body: `{"model":"gpt-test","input":"draw SVG"}`, targetGroup: "paid", wantTarget: true},
@@ -38,15 +39,17 @@ func TestPromptRoutingDistributorPrefersOnlyUsableRuleTargets(t *testing.T) {
 		{name: "explicit channel bypasses rule", body: `{"model":"gpt-test","input":"draw SVG"}`, targetGroup: "paid", pinned: true},
 		{name: "busy target recovers on retry", body: `{"model":"gpt-test","input":"draw SVG"}`, targetGroup: "paid", busy: true},
 		{name: "cooling target falls back", body: `{"model":"gpt-test","input":"draw SVG"}`, targetGroup: "paid", cooldown: true},
+		{name: "master switch disables live rules", body: `{"model":"gpt-test","input":"draw SVG"}`, targetGroup: "paid", masterOff: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db := setupModelListControllerTestDB(t)
 			require.NoError(t, i18n.Init())
-			require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Option{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}))
+			require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Option{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}, &model.PromptRoutingUsage{}))
 			oldMemory := common.MemoryCacheEnabled
 			oldRedis := common.RedisEnabled
 			oldOptions := common.OptionMap
 			oldRules := operation_setting.GetPromptRoutingRulesJSON()
+			oldEnabled := operation_setting.IsPromptRoutingEnabled()
 			common.MemoryCacheEnabled = false
 			common.RedisEnabled = false
 			common.OptionMap = make(map[string]string)
@@ -55,7 +58,7 @@ func TestPromptRoutingDistributorPrefersOnlyUsableRuleTargets(t *testing.T) {
 				common.RedisEnabled = oldRedis
 				common.OptionMap = oldOptions
 				common.OptionMapRWMutex.Lock()
-				config.UpdateConfigFromMap(config.GlobalConfig.Get("prompt_routing_setting"), map[string]string{"rules": oldRules})
+				config.UpdateConfigFromMap(config.GlobalConfig.Get("prompt_routing_setting"), map[string]string{"rules": oldRules, "enabled": fmt.Sprint(oldEnabled)})
 				common.OptionMapRWMutex.Unlock()
 			})
 			baseID, targetID := 98000+index*100, 98001+index*100
@@ -103,9 +106,16 @@ func TestPromptRoutingDistributorPrefersOnlyUsableRuleTargets(t *testing.T) {
 			idsJSON, err := common.Marshal(channelIDs)
 			require.NoError(t, err)
 			raw := fmt.Sprintf(`[{"name":"drawing","enabled":true,"priority":1,"groups":["paid"],"models":["gpt-test"],"match_type":"contains","pattern":"svg","channel_ids":%s}]`, idsJSON)
+			if test.setupRejected {
+				raw = strings.Replace(raw, `"name":"drawing"`, `"id":"setup-refund","limit_enabled":true,"max_requests":1,"name":"drawing"`, 1)
+			}
 			require.NoError(t, model.UpdateOption("prompt_routing_setting.rules", raw))
+			require.NoError(t, model.UpdateOption("prompt_routing_setting.enabled", fmt.Sprint(!test.masterOff)))
 			engine := gin.New()
+			var requestContext *gin.Context
 			engine.POST("/v1/responses", func(c *gin.Context) {
+				requestContext = c
+				common.SetContextKey(c, constant.ContextKeyUserId, 99100)
 				common.SetContextKey(c, constant.ContextKeyUsingGroup, "paid")
 				common.SetContextKey(c, constant.ContextKeyUserGroup, "paid")
 				if test.pinned {
@@ -156,8 +166,105 @@ func TestPromptRoutingDistributorPrefersOnlyUsableRuleTargets(t *testing.T) {
 			} else {
 				assert.Equal(t, http.StatusOK, recorder.Code)
 			}
+			if test.setupRejected {
+				var usage model.PromptRoutingUsage
+				require.NoError(t, db.First(&usage).Error)
+				assert.Zero(t, usage.Used, "all rejected targets must return the reserved preference allowance")
+				allowed, err := model.AcquirePromptRoutingUsage(usage.OwnerUserID, usage.RuleID, usage.SubjectHash, 1)
+				require.NoError(t, err)
+				require.True(t, allowed)
+				service.ReleaseUnusedPromptRoutingUsage(requestContext)
+				require.NoError(t, db.First(&usage, usage.ID).Error)
+				assert.EqualValues(t, 1, usage.Used, "a repeated release must not consume another request's reservation")
+			}
 		})
 	}
+}
+
+func TestPromptRoutingCustomerLimitAndKillSwitch(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, i18n.Init())
+	require.NoError(t, db.AutoMigrate(&model.Option{}, &model.PromptRoutingUsage{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}))
+	oldMemory, oldOptions := common.MemoryCacheEnabled, common.OptionMap
+	oldRules, oldEnabled := operation_setting.GetPromptRoutingRulesJSON(), operation_setting.IsPromptRoutingEnabled()
+	common.MemoryCacheEnabled, common.OptionMap = false, make(map[string]string)
+	t.Cleanup(func() {
+		common.MemoryCacheEnabled, common.OptionMap = oldMemory, oldOptions
+		common.OptionMapRWMutex.Lock()
+		config.UpdateConfigFromMap(config.GlobalConfig.Get("prompt_routing_setting"), map[string]string{"rules": oldRules, "enabled": fmt.Sprint(oldEnabled)})
+		common.OptionMapRWMutex.Unlock()
+	})
+	for index, priority := range []int64{100, 1} {
+		channel := model.Channel{Id: 99101 + index, Name: "local", Type: constant.ChannelTypeOpenAI, Key: "fixture", Group: "paid", Models: "gpt-test", Status: common.ChannelStatusEnabled, Priority: &priority}
+		require.NoError(t, db.Create(&channel).Error)
+		require.NoError(t, db.Create(&model.Ability{Group: "paid", Model: "gpt-test", ChannelId: channel.Id, Enabled: true, Priority: &priority, Weight: 100}).Error)
+	}
+	raw := `[{"id":"customer-cap","name":"drawing","enabled":true,"limit_enabled":true,"max_requests":1,"groups":["paid"],"models":["gpt-test"],"match_type":"contains","pattern":"svg","channel_ids":[99102]}]`
+	require.NoError(t, model.UpdateOption("prompt_routing_setting.rules", raw))
+	engine := gin.New()
+	engine.POST("/v1/responses", func(c *gin.Context) {
+		common.SetContextKey(c, constant.ContextKeyUserId, 7991)
+		common.SetContextKey(c, constant.ContextKeyUsingGroup, "paid")
+		common.SetContextKey(c, constant.ContextKeyUserGroup, "paid")
+		if c.GetHeader("X-Test-Key") == "second" {
+			common.SetContextKey(c, constant.ContextKeyTokenId, 2)
+		} else {
+			common.SetContextKey(c, constant.ContextKeyTokenId, 1)
+		}
+	}, middleware.Distribute(), func(c *gin.Context) {
+		c.String(http.StatusOK, "%d/%t", common.GetContextKeyInt(c, constant.ContextKeyChannelId), service.HasPromptRoutedChannel(c))
+	})
+	for _, test := range []struct{ body, key, enabled, want string }{
+		{`{"model":"gpt-test","input":"svg","user":"a"}`, "first", "false", "99101/false"},
+		{`{"model":"gpt-test","input":"svg","user":"a"}`, "first", "true", "99102/true"},
+		{`{"model":"gpt-test","input":"svg","user":"a"}`, "second", "true", "99101/false"},
+		{`{"model":"gpt-test","input":"svg","user":"b"}`, "first", "true", "99102/true"},
+		{`{"model":"gpt-test","input":"svg"}`, "first", "true", "99102/true"},
+		{`{"model":"gpt-test","input":"svg"}`, "second", "true", "99101/false"},
+		{`{"model":"gpt-test","input":"svg","user":"c"}`, "first", "false", "99101/false"},
+		{`{"model":"gpt-test","input":"svg","user":"a"}`, "first", "true", "99101/false"},
+		{`{"model":"gpt-test","input":"svg","user":"c"}`, "first", "true", "99102/true"},
+	} {
+		require.NoError(t, model.UpdateOption("prompt_routing_setting.enabled", test.enabled))
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(test.body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Session_id", test.want+test.key)
+		request.Header.Set("X-Test-Key", test.key)
+		engine.ServeHTTP(recorder, request)
+		assert.Equal(t, http.StatusOK, recorder.Code)
+		assert.Equal(t, test.want, recorder.Body.String(), test.body)
+	}
+	var usages []model.PromptRoutingUsage
+	require.NoError(t, db.Find(&usages).Error)
+	assert.Len(t, usages, 4)
+	for _, usage := range usages {
+		assert.EqualValues(t, 1, usage.Used)
+	}
+	// Raising normal priority can select the same target after its rule budget is
+	// exhausted. It must retain ordinary affinity semantics, not a rule hit.
+	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 99102).Update("priority", 200).Error)
+	require.NoError(t, db.Model(&model.Ability{}).Where("channel_id = ?", 99102).Update("priority", 200).Error)
+	for _, test := range []struct{ rules, want string }{
+		{strings.Replace(raw, `"name":"drawing"`, `"name":"renamed"`, 1), "99102/false"},
+		{strings.Replace(raw, `"enabled":true`, `"enabled":false`, 1), "99102/false"},
+		{strings.Replace(raw, `"limit_enabled":true`, `"limit_enabled":false`, 1), "99102/true"},
+		{raw, "99102/false"},
+	} {
+		require.NoError(t, model.UpdateOption("prompt_routing_setting.rules", test.rules))
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-test","input":"svg","user":"a"}`))
+		request.Header.Set("Content-Type", "application/json")
+		engine.ServeHTTP(recorder, request)
+		assert.Equal(t, test.want, recorder.Body.String())
+	}
+	require.NoError(t, db.Migrator().DropTable(&model.PromptRoutingUsage{}))
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-test","input":"svg","user":"new-customer"}`))
+	request.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(recorder, request)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, "99102/false", recorder.Body.String(), "a quota storage failure must preserve normal routing")
 }
 
 func TestPromptRoutingAdminOptionsAndDraftMatcher(t *testing.T) {

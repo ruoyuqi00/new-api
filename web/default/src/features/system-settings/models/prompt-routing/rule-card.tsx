@@ -66,6 +66,13 @@ export function PromptRoutingRuleCard(props: Props) {
           {props.rule.case_sensitive && (
             <Badge variant='outline'>{t('Case sensitive')}</Badge>
           )}
+          <Badge variant='outline'>
+            {props.rule.limit_enabled
+              ? t('Cap: {{count}} preferred requests per customer', {
+                  count: props.rule.max_requests,
+                })
+              : t('No request cap')}
+          </Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className='grid min-w-0 gap-3'>

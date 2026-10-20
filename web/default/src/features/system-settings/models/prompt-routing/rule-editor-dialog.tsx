@@ -37,11 +37,14 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
+import { ensurePromptRoutingCounterId } from './lib/rule-identity'
 import {
   createPromptRoutingSchemas,
   EMPTY_PROMPT_ROUTING_RULE,
   type PromptRoutingRule,
+  type PromptRoutingRuleInput,
 } from './lib/schema'
+import { RuleRequestLimitFields } from './rule-request-limit-fields'
 import { RuleSelectionFields } from './rule-selection-fields'
 
 type Props = {
@@ -60,7 +63,7 @@ export function PromptRoutingRuleEditor(props: Props) {
   const { t } = useTranslation()
   const id = useId()
   const schema = useMemo(() => createPromptRoutingSchemas(t).rule, [t])
-  const form = useForm<PromptRoutingRule>({
+  const form = useForm<PromptRoutingRuleInput, unknown, PromptRoutingRule>({
     resolver: zodResolver(schema),
     defaultValues: props.rule ?? EMPTY_PROMPT_ROUTING_RULE,
   })
@@ -75,7 +78,18 @@ export function PromptRoutingRuleEditor(props: Props) {
       form.setError('name', { message: t('Rule names must be unique') })
       return
     }
-    props.onSave(rule)
+    const normalized = ensurePromptRoutingCounterId(rule)
+    if (
+      normalized.id &&
+      props.rules.some(
+        (existing) =>
+          existing.name !== props.rule?.name && existing.id === normalized.id
+      )
+    ) {
+      form.setError('root', { message: t('Rule IDs must be unique') })
+      return
+    }
+    props.onSave(normalized)
   }
   return (
     <Dialog
@@ -164,6 +178,8 @@ export function PromptRoutingRuleEditor(props: Props) {
               models={props.models}
               channels={props.channels}
             />
+            <RuleRequestLimitFields id={id} />
+            <FieldError errors={[form.formState.errors.root]} />
             <Controller
               control={form.control}
               name='match_type'

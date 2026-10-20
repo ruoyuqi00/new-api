@@ -17,6 +17,99 @@ const rule = {
 }
 
 describe('prompt routing draft validation', () => {
+  test('normalizes legacy rules to unlimited without inventing a counter ID', () => {
+    const normalized = schemas.rules.parse([rule])[0]
+    assert.equal(normalized?.id, '')
+    assert.equal(normalized?.limit_enabled, false)
+    assert.equal(normalized?.max_requests, 0)
+  })
+
+  test('accepts an enabled cap with a stable ID and preserves it when disabled', () => {
+    const limited = {
+      ...rule,
+      id: 'customer-rule_1',
+      limit_enabled: true,
+      max_requests: 1000000,
+    }
+    const normalized = schemas.rules.parse([limited])[0]
+    assert.equal(normalized?.id, 'customer-rule_1')
+    assert.equal(normalized?.max_requests, 1000000)
+    assert.equal(
+      schemas.rules.safeParse([
+        { ...limited, id: 'x'.repeat(64), max_requests: 1 },
+      ]).success,
+      true
+    )
+    const disabled = schemas.rules.parse([
+      { ...limited, limit_enabled: false, name: 'Renamed' },
+    ])[0]
+    assert.equal(disabled?.id, 'customer-rule_1')
+    assert.equal(disabled?.max_requests, 1000000)
+  })
+
+  const invalidLimits = [
+    { name: 'missing stable ID', changes: { id: '' } },
+    { name: 'zero request cap', changes: { max_requests: 0 } },
+    { name: 'fractional request cap', changes: { max_requests: 1.5 } },
+    { name: 'request cap above maximum', changes: { max_requests: 1000001 } },
+    { name: 'non-ASCII ID', changes: { id: '规则' } },
+    { name: 'ID with spaces', changes: { id: 'rule 1' } },
+    { name: 'ID above length limit', changes: { id: 'x'.repeat(65) } },
+  ]
+  for (const entry of invalidLimits) {
+    test(`rejects limited rules with ${entry.name}`, () => {
+      assert.equal(
+        schemas.rules.safeParse([
+          {
+            ...rule,
+            id: 'stable-rule',
+            limit_enabled: true,
+            max_requests: 1,
+            ...entry.changes,
+          },
+        ]).success,
+        false
+      )
+    })
+  }
+
+  test('rejects reused nonempty rule IDs even while their limits are off', () => {
+    assert.equal(
+      schemas.rules.safeParse([
+        { ...rule, id: 'same-id', limit_enabled: false, max_requests: 0 },
+        {
+          ...rule,
+          name: 'Other',
+          id: 'same-id',
+          limit_enabled: false,
+          max_requests: 0,
+        },
+      ]).success,
+      false
+    )
+  })
+
+  test('rejects uppercase IDs instead of merging case variants into one counter', () => {
+    const uppercase = {
+      ...rule,
+      id: 'RuleA',
+      limit_enabled: true,
+      max_requests: 5,
+    }
+    assert.equal(schemas.rule.safeParse(uppercase).success, false)
+    assert.equal(
+      schemas.rules.safeParse([
+        uppercase,
+        { ...uppercase, name: 'Other', id: 'rulea' },
+      ]).success,
+      false
+    )
+    assert.equal(
+      schemas.rule.safeParse({ ...uppercase, limit_enabled: false }).success,
+      false
+    )
+  })
+
   test('preserves target order and delegates Go regex validation to the server', () => {
     const parsed = schemas.rules.parse([
       { ...rule, match_type: 'regex', pattern: '(?i)write' },

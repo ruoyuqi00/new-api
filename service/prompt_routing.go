@@ -16,10 +16,16 @@ import (
 const promptRoutingContextKey = "prompt_routing_match"
 
 type PromptRouteMatch struct {
-	Rule              operation_setting.PromptRoutingRule
-	Groups            []string
-	SelectedChannelID int
-	SkippedChannelIDs map[int]struct{}
+	Rule               operation_setting.PromptRoutingRule
+	Groups             []string
+	SelectedChannelID  int
+	SkippedChannelIDs  map[int]struct{}
+	CandidateChannelID int
+	IdentitySource     string
+	LimitBypassReason  string
+	usageReserved      bool
+	usageOwnerID       int
+	subjectHash        string
 }
 
 var promptRoutingCache struct {
@@ -29,6 +35,9 @@ var promptRoutingCache struct {
 }
 
 func MatchPromptRouting(c *gin.Context, modelName string, groups []string) *PromptRouteMatch {
+	if !operation_setting.IsPromptRoutingEnabled() {
+		return nil
+	}
 	raw := operation_setting.GetPromptRoutingRulesJSON()
 	promptRoutingCache.Lock()
 	if raw != promptRoutingCache.raw {
@@ -179,7 +188,7 @@ func HasPromptRoutedChannel(c *gin.Context) bool {
 // MarkPromptRoutingChannelSelected records a rule target only after both setup
 // and lease acquisition succeed, including targets that recover during fallback.
 func MarkPromptRoutingChannelSelected(c *gin.Context, channelID int) {
-	if match := GetPromptRoutingMatch(c); match != nil && match.SelectedChannelID == 0 && slices.Contains(match.Rule.ChannelIDs, channelID) {
+	if match := GetPromptRoutingMatch(c); match != nil && match.SelectedChannelID == 0 && match.CandidateChannelID == channelID && match.LimitBypassReason == "" && slices.Contains(match.Rule.ChannelIDs, channelID) {
 		match.SelectedChannelID = channelID
 	}
 }
@@ -191,7 +200,8 @@ func AppendPromptRoutingAdminInfo(c *gin.Context, adminInfo map[string]interface
 	}
 	actual := common.GetContextKeyInt(c, constant.ContextKeyChannelId)
 	adminInfo["prompt_routing"] = map[string]interface{}{"rule_name": match.Rule.Name, "channel_id": actual, "preferred_channel_id": match.SelectedChannelID, "matched": true,
-		"fallback": !slices.Contains(match.Rule.ChannelIDs, actual)}
+		"applied": HasPromptRoutedChannel(c), "fallback": !HasPromptRoutedChannel(c) || !slices.Contains(match.Rule.ChannelIDs, actual),
+		"limit_enabled": match.Rule.LimitEnabled, "max_requests": match.Rule.MaxRequests, "identity_source": match.IdentitySource, "limit_bypass_reason": match.LimitBypassReason}
 }
 
 // NextPromptRoutingChannel applies the same scope/protocol/cooldown checks on
@@ -199,6 +209,10 @@ func AppendPromptRoutingAdminInfo(c *gin.Context, adminInfo map[string]interface
 func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 	match := GetPromptRoutingMatch(param.Ctx)
 	if match == nil {
+		return nil, ""
+	}
+	match.CandidateChannelID = 0
+	if match.LimitBypassReason != "" {
 		return nil, ""
 	}
 	for _, id := range match.Rule.ChannelIDs {
@@ -225,9 +239,13 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 			if !model.IsChannelEnabledForGroupModel(group, param.ModelName, id) || !model.ChannelProtocolAffinityAllowed(channel, group, param.ModelName, param.RequestPath) || IsChannelPoolTemporarilyUnavailableWithContext(param.Ctx, channel, group, param.ModelName) {
 				continue
 			}
+			if !reservePromptRoutingUsage(param.Ctx, match) {
+				return nil, ""
+			}
 			if param.TokenGroup == "auto" {
 				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, group)
 			}
+			match.CandidateChannelID = id
 			return channel, group
 		}
 	}

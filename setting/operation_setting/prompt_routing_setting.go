@@ -10,6 +10,9 @@ import (
 )
 
 type PromptRoutingRule struct {
+	ID            string         `json:"id,omitempty"`
+	LimitEnabled  bool           `json:"limit_enabled,omitempty"`
+	MaxRequests   int            `json:"max_requests,omitempty"`
 	Name          string         `json:"name"`
 	Enabled       bool           `json:"enabled"`
 	Priority      int            `json:"priority"`
@@ -23,11 +26,18 @@ type PromptRoutingRule struct {
 }
 
 var promptRoutingSetting = struct {
-	Rules string `json:"rules"`
+	Enabled bool   `json:"enabled"`
+	Rules   string `json:"rules"`
 }{Rules: "[]"}
 
 func init() {
 	config.GlobalConfig.Register("prompt_routing_setting", &promptRoutingSetting)
+}
+
+func IsPromptRoutingEnabled() bool {
+	common.OptionMapRWMutex.RLock()
+	defer common.OptionMapRWMutex.RUnlock()
+	return promptRoutingSetting.Enabled
 }
 
 func GetPromptRoutingRulesJSON() string {
@@ -48,8 +58,20 @@ func ParsePromptRoutingRules(raw string) ([]PromptRoutingRule, error) {
 		return nil, fmt.Errorf("Prompt routing supports up to 100 rules")
 	}
 	names := make(map[string]bool, len(rules))
+	ids := make(map[string]bool, len(rules))
 	for i := range rules {
 		rule := &rules[i]
+		if rule.ID != "" {
+			if len(rule.ID) > 64 || strings.ContainsFunc(rule.ID, func(r rune) bool {
+				return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_')
+			}) || ids[rule.ID] {
+				return nil, fmt.Errorf("Rule %d requires a unique ID up to 64 lowercase ASCII letters, digits, underscores or hyphens", i+1)
+			}
+			ids[rule.ID] = true
+		}
+		if rule.MaxRequests < 0 || rule.MaxRequests > 1000000 || rule.LimitEnabled && (rule.ID == "" || rule.MaxRequests < 1) {
+			return nil, fmt.Errorf("Rule %d requires a stable ID and a customer limit between 1 and 1000000", i+1)
+		}
 		rule.Name = strings.TrimSpace(rule.Name)
 		if rule.Name == "" || len(rule.Name) > 128 || names[rule.Name] {
 			return nil, fmt.Errorf("Rule %d requires a unique name up to 128 bytes", i+1)
