@@ -10,6 +10,10 @@ import (
 	"gorm.io/gorm/schema"
 )
 
+// Keep full long-form artwork while bounding each stored answer independently
+// of the provider's token accounting.
+const QualityMonitorMaxAnswerBytes = 2 << 20
+
 type QualityMonitorQuestion struct {
 	ID             string `json:"id"`
 	Prompt         string `json:"prompt"`
@@ -130,15 +134,16 @@ func ListQualityMonitorPlans() ([]QualityMonitorPlan, error) {
 func DeleteQualityMonitorPlan(id int) error { return DB.Delete(&QualityMonitorPlan{}, id).Error }
 
 type QualityMonitorResult struct {
-	ID                  int    `json:"id" gorm:"primaryKey"`
-	PlanID              int    `json:"plan_id" gorm:"index"`
-	PlanName            string `json:"plan_name" gorm:"type:varchar(128)"`
-	Group               string `json:"group" gorm:"type:varchar(64);index"`
-	Model               string `json:"model" gorm:"type:varchar(255);index"`
-	QuestionID          string `json:"question_id" gorm:"type:varchar(64)"`
-	Prompt              string `json:"prompt" gorm:"type:text"`
-	ExpectedAnswer      string `json:"expected_answer" gorm:"type:text"`
-	Answer              string `json:"answer" gorm:"type:text"`
+	ID             int    `json:"id" gorm:"primaryKey"`
+	PlanID         int    `json:"plan_id" gorm:"index"`
+	PlanName       string `json:"plan_name" gorm:"type:varchar(128)"`
+	Group          string `json:"group" gorm:"type:varchar(64);index"`
+	Model          string `json:"model" gorm:"type:varchar(255);index"`
+	QuestionID     string `json:"question_id" gorm:"type:varchar(64)"`
+	Prompt         string `json:"prompt" gorm:"type:text"`
+	ExpectedAnswer string `json:"expected_answer" gorm:"type:text"`
+	// Unbounded strings use LONGTEXT on MySQL and TEXT on PostgreSQL/SQLite.
+	Answer              string `json:"answer"`
 	Status              string `json:"status" gorm:"type:varchar(16)"`
 	ReviewStatus        string `json:"review_status" gorm:"type:varchar(16)"`
 	ReviewNote          string `json:"review_note,omitempty" gorm:"type:text"`

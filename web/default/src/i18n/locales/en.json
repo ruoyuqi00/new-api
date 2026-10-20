@@ -3492,6 +3492,7 @@
     "Output": "Output",
     "Output aspect ratio": "Output aspect ratio",
     "Output image size": "Output image size",
+    "Output limit must be between 128 and 64800 tokens": "Output limit must be between 128 and 64800 tokens",
     "Output limit must be between 128 and 8192 tokens": "Output limit must be between 128 and 8192 tokens",
     "Output price": "Output price",
     "Output token limit": "Output token limit",

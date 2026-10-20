@@ -47,6 +47,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 import {
+  QUALITY_MONITOR_MAX_OUTPUT_TOKENS,
   qualityMonitorPlanSchema,
   type QualityMonitorPlanInput,
 } from '../lib/plan-schema'
@@ -384,7 +385,7 @@ export function PlanForm(props: PlanFormProps) {
                   })}
                   type='number'
                   min={128}
-                  max={8192}
+                  max={QUALITY_MONITOR_MAX_OUTPUT_TOKENS}
                   step={1}
                   aria-invalid={Boolean(errors.max_output_tokens)}
                 />

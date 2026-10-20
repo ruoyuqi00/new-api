@@ -325,7 +325,8 @@ func TestQualityMonitorMalformedResponseAndAnswerLimit(t *testing.T) {
 		{name: "malformed", body: `not json`, wantErr: true},
 		{name: "invalid response shape", body: `{"unrelated":"data"}`, wantErr: true},
 		{name: "failed upstream response", body: `{"id":"resp_bad","object":"response","status":"failed","error":{"message":"private secret","code":"server_error"}}`, wantErr: true},
-		{name: "bounded answer", body: `{"id":"resp_long","object":"response","status":"completed","model":"actual","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"` + strings.Repeat("a", 65537) + `"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`, truncated: true, length: 65535},
+		{name: "long answer retained", body: `{"id":"resp_long","object":"response","status":"completed","model":"actual","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"` + strings.Repeat("a", 65537) + `"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`, length: 65537},
+		{name: "answer bound preserves UTF-8", body: `{"id":"resp_long","object":"response","status":"completed","model":"actual","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"` + strings.Repeat("界", 699051) + `"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`, truncated: true, length: 2097150},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -395,7 +396,7 @@ func TestQualityMonitorClaudeNativeProbeAndAccounting(t *testing.T) {
 	for _, name := range models {
 		require.NoError(t, db.Create(&model.Ability{Group: "alpha", Model: name, ChannelId: channel.Id, Enabled: true, Priority: &priority, Weight: 100}).Error)
 	}
-	plan := model.QualityMonitorPlan{Name: "Claude quality", Groups: []string{"alpha"}, Models: models, IntervalMinutes: 60, ReasoningEffort: "high", MaxOutputTokens: 2048, TimeoutSeconds: 30, Questions: []model.QualityMonitorQuestion{{ID: "q1", Prompt: "What is six times seven?", ExpectedAnswer: "314159", MatchType: "numeric"}}}
+	plan := model.QualityMonitorPlan{Name: "Claude quality", Groups: []string{"alpha"}, Models: models, IntervalMinutes: 60, ReasoningEffort: "high", MaxOutputTokens: 64800, TimeoutSeconds: 30, Questions: []model.QualityMonitorQuestion{{ID: "q1", Prompt: "What is six times seven?", ExpectedAnswer: "314159", MatchType: "numeric"}}}
 	require.NoError(t, service.ValidateQualityMonitorPlan(&plan))
 	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
 	task, err := service.StartQualityMonitorRun(plan.ID)
@@ -409,7 +410,7 @@ func TestQualityMonitorClaudeNativeProbeAndAccounting(t *testing.T) {
 		sent := <-requests
 		assert.Equal(t, expectedModel, sent["model"])
 		assert.Equal(t, []any{map[string]any{"role": "user", "content": "What is six times seven?"}}, sent["messages"])
-		assert.EqualValues(t, 2048, sent["max_tokens"])
+		assert.EqualValues(t, 64800, sent["max_tokens"])
 		assert.Equal(t, false, sent["stream"])
 		assert.Equal(t, map[string]any{"type": "adaptive"}, sent["thinking"])
 		assert.Equal(t, map[string]any{"effort": "high"}, sent["output_config"])

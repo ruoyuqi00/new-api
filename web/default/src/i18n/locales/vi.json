@@ -3492,6 +3492,7 @@
     "Output": "Đầu ra",
     "Output aspect ratio": "Tỉ lệ khung hình",
     "Output image size": "Kích thước ảnh đầu ra",
+    "Output limit must be between 128 and 64800 tokens": "Giới hạn đầu ra phải từ 128 đến 64800 token",
     "Output limit must be between 128 and 8192 tokens": "Giới hạn đầu ra phải từ 128 đến 8192 token",
     "Output price": "Giá đầu ra",
     "Output token limit": "Giới hạn token đầu ra",

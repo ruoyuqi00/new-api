@@ -161,7 +161,7 @@ describe('quality monitor plan validation', () => {
       { interval_minutes: 10081 },
       { interval_minutes: 1.5 },
       { max_output_tokens: 127 },
-      { max_output_tokens: 8193 },
+      { max_output_tokens: 64801 },
       { timeout_seconds: 9 },
       { timeout_seconds: 601 },
     ]) {
@@ -178,6 +178,16 @@ describe('quality monitor plan validation', () => {
         .success,
       true
     )
+  })
+
+  test('accepts long-output plans through 64800 tokens', () => {
+    for (const max_output_tokens of [128, 8193, 32768, 64800]) {
+      assert.equal(
+        qualityMonitorPlanSchema.safeParse({ ...validPlan, max_output_tokens })
+          .success,
+        true
+      )
+    }
   })
 
   test('rejects more than twenty groups, five questions or one hundred calls', () => {

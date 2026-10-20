@@ -3492,6 +3492,7 @@
     "Output": "出力",
     "Output aspect ratio": "出力アスペクト比",
     "Output image size": "出力画像サイズ",
+    "Output limit must be between 128 and 64800 tokens": "出力上限は128～64800トークンで指定してください",
     "Output limit must be between 128 and 8192 tokens": "出力上限は128～8192トークンにしてください",
     "Output price": "出力価格",
     "Output token limit": "出力トークン上限",

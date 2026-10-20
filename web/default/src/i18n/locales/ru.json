@@ -3492,6 +3492,7 @@
     "Output": "Вывод",
     "Output aspect ratio": "Соотношение сторон",
     "Output image size": "Размер выходного изображения",
+    "Output limit must be between 128 and 64800 tokens": "Лимит вывода должен составлять от 128 до 64800 токенов",
     "Output limit must be between 128 and 8192 tokens": "Лимит вывода должен быть от 128 до 8192 токенов",
     "Output price": "Цена выхода",
     "Output token limit": "Лимит выходных токенов",

@@ -57,6 +57,39 @@ func TestQualityMonitorAllowsLongRunningProbesWithinSixMinutes(t *testing.T) {
 	require.Error(t, ValidateQualityMonitorPlan(&plan))
 }
 
+func TestQualityMonitorAcceptsOutputBudgetsThrough64800Tokens(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	for _, budget := range []int{128, 8193, 32768, 64800} {
+		plan.MaxOutputTokens = budget
+		require.NoError(t, ValidateQualityMonitorPlan(&plan), "budget %d", budget)
+	}
+	for _, budget := range []int{127, 64801} {
+		plan.MaxOutputTokens = budget
+		require.Error(t, ValidateQualityMonitorPlan(&plan), "budget %d", budget)
+	}
+}
+
+func TestQualityMonitorPersistsCompleteSVGAbove64KiB(t *testing.T) {
+	plan := qualityMonitorFixture(t)
+	plan.Questions = []model.QualityMonitorQuestion{{ID: "drawing", Prompt: "Draw a pelican cycling as SVG", MatchType: "manual"}}
+	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
+	task, err := StartQualityMonitorRun(plan.ID)
+	require.NoError(t, err)
+	claimed, ok, err := model.ClaimSystemTask(task.ID, model.SystemTaskTypeQualityMonitor, "svg-runner", common.GetTimestamp()+60)
+	require.NoError(t, err)
+	require.True(t, ok)
+	answer := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><desc>` + strings.Repeat("鹈鹕骑车", 16384) + `</desc><circle cx="50" cy="50" r="20"/></svg>`
+	require.NoError(t, RunQualityMonitorTask(context.Background(), claimed, "svg-runner", func(context.Context, *model.Channel, model.QualityMonitorPlan, model.QualityMonitorQuestion) (QualityMonitorProbeResult, error) {
+		return QualityMonitorProbeResult{Answer: answer}, nil
+	}))
+	items, _, err := model.ListQualityMonitorResults(model.QualityMonitorResultFilter{Admin: true, Page: 1, PageSize: 20})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, answer, items[0].Answer)
+	assert.False(t, items[0].AnswerTruncated)
+	assert.Equal(t, "ungraded", items[0].Status)
+}
+
 func TestQualityMonitorTruncatedAnswerCannotAutoPass(t *testing.T) {
 	plan := qualityMonitorFixture(t)
 	require.NoError(t, model.SaveQualityMonitorPlan(&plan, true))
@@ -66,7 +99,7 @@ func TestQualityMonitorTruncatedAnswerCannotAutoPass(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NoError(t, RunQualityMonitorTask(context.Background(), claimed, "runner", func(context.Context, *model.Channel, model.QualityMonitorPlan, model.QualityMonitorQuestion) (QualityMonitorProbeResult, error) {
-		return QualityMonitorProbeResult{Answer: "42" + strings.Repeat(" ", 65534) + "WRONG"}, nil
+		return QualityMonitorProbeResult{Answer: "42" + strings.Repeat(" ", 2097150) + "WRONG"}, nil
 	}))
 	items, _, err := model.ListQualityMonitorResults(model.QualityMonitorResultFilter{Admin: true, Page: 1, PageSize: 20})
 	require.NoError(t, err)

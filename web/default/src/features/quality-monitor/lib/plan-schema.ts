@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+export const QUALITY_MONITOR_MAX_OUTPUT_TOKENS = 64800
+
 const questionSchema = z
   .object({
     id: z
@@ -107,8 +109,11 @@ export const qualityMonitorPlanSchema = z
     max_output_tokens: z
       .number({ error: 'Enter a whole number' })
       .int('Enter a whole number')
-      .min(128, 'Output limit must be between 128 and 8192 tokens')
-      .max(8192, 'Output limit must be between 128 and 8192 tokens'),
+      .min(128, 'Output limit must be between 128 and 64800 tokens')
+      .max(
+        QUALITY_MONITOR_MAX_OUTPUT_TOKENS,
+        'Output limit must be between 128 and 64800 tokens'
+      ),
     timeout_seconds: z
       .number({ error: 'Enter a whole number' })
       .int('Enter a whole number')

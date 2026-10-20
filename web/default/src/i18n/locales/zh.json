@@ -3492,6 +3492,7 @@
     "Output": "输出",
     "Output aspect ratio": "输出宽高比",
     "Output image size": "输出图像尺寸",
+    "Output limit must be between 128 and 64800 tokens": "输出上限须在 128–64800 token 之间",
     "Output limit must be between 128 and 8192 tokens": "输出上限必须在 128–8192 Token 之间",
     "Output price": "输出价格",
     "Output token limit": "输出 Token 上限",

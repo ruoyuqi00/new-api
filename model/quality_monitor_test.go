@@ -72,6 +72,10 @@ func TestQualityMonitorLargeQuestionSetUsesPortableTextStorage(t *testing.T) {
 			field := stmt.Schema.LookUpField("QuestionsJSON")
 			require.NotNil(t, field)
 			assert.Equal(t, dialect.want, db.Migrator().FullDataTypeOf(field).SQL)
+			require.NoError(t, stmt.Parse(&QualityMonitorResult{}))
+			field = stmt.Schema.LookUpField("Answer")
+			require.NotNil(t, field)
+			assert.Equal(t, dialect.want, strings.ToUpper(db.Migrator().FullDataTypeOf(field).SQL), "long monitor answers must fit the database column")
 			// The manual-run snapshot travels through the existing task table,
 			// whose payload needs the same capacity as the persisted questions.
 			require.NoError(t, stmt.Parse(&SystemTask{}))

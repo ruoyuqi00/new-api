@@ -120,8 +120,8 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 	if p.IntervalMinutes < 1 || p.IntervalMinutes > 10080 {
 		return errors.New("interval must be 1–10080 minutes")
 	}
-	if p.MaxOutputTokens < 128 || p.MaxOutputTokens > 8192 {
-		return errors.New("output budget must be 128–8192 tokens")
+	if p.MaxOutputTokens < 128 || p.MaxOutputTokens > 64800 {
+		return errors.New("output budget must be 128–64800 tokens")
 	}
 	if p.TimeoutSeconds < 10 || p.TimeoutSeconds > qualityMonitorMaxTimeoutSeconds {
 		return errors.New("timeout must be 10–600 seconds")
@@ -485,8 +485,8 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 						} else {
 							result.Answer = response.Answer
 							result.AnswerTruncated = response.AnswerTruncated
-							if len(result.Answer) > (64<<10)-1 {
-								end := (64 << 10) - 1
+							if len(result.Answer) > model.QualityMonitorMaxAnswerBytes {
+								end := model.QualityMonitorMaxAnswerBytes
 								for end > 0 && !utf8.ValidString(result.Answer[:end]) {
 									end--
 								}

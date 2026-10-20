@@ -55,6 +55,10 @@ test('new plan starts paused and unpublished while exposing explicit targets and
     markup,
     /<input(?=[^>]*name="timeout_seconds")(?=[^>]*min="10")(?=[^>]*max="600")[^>]*>/
   )
+  assert.match(
+    markup,
+    /<input(?=[^>]*name="max_output_tokens")(?=[^>]*min="128")(?=[^>]*max="64800")[^>]*>/
+  )
   assert.equal(
     (
       markup.match(

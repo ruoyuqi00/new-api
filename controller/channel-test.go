@@ -533,13 +533,16 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	if resp != nil {
 		httpResp = resp.(*http.Response)
 		if custom != nil {
-			body, readErr := io.ReadAll(io.LimitReader(httpResp.Body, (2<<20)+1))
+			// Long answers can expand in JSON escapes and share the response with
+			// reasoning blocks. Bound that envelope separately from stored text.
+			const maximumResponseBytes = 8 << 20
+			body, readErr := io.ReadAll(io.LimitReader(httpResp.Body, maximumResponseBytes+1))
 			_ = httpResp.Body.Close()
 			if readErr != nil {
 				return testResult{localErr: readErr, newAPIError: types.NewError(readErr, types.ErrorCodeReadResponseBodyFailed)}
 			}
-			if len(body) > 2<<20 {
-				err := errors.New("probe response exceeded 2 MiB")
+			if len(body) > maximumResponseBytes {
+				err := errors.New("probe response exceeded 8 MiB")
 				return testResult{localErr: err, newAPIError: types.NewError(err, types.ErrorCodeBadResponseBody)}
 			}
 			if httpResp.StatusCode != http.StatusOK {
@@ -634,11 +637,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		var answer strings.Builder
 		appendChannelTestResponseJSON(&answer, respBody, false)
 		value := answer.String()
-		// MySQL TEXT permits at most 65535 bytes; stay within the 64 KiB
-		// answer budget on all supported databases.
-		truncated := monitorResponseTruncated || len(value) > (64<<10)-1
-		if len(value) > (64<<10)-1 {
-			end := (64 << 10) - 1
+		truncated := monitorResponseTruncated || len(value) > model.QualityMonitorMaxAnswerBytes
+		if len(value) > model.QualityMonitorMaxAnswerBytes {
+			end := model.QualityMonitorMaxAnswerBytes
 			for end > 0 && !utf8.ValidString(value[:end]) {
 				end--
 			}
