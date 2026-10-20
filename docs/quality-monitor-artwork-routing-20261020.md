@@ -4,7 +4,7 @@
 
 仅涉及降智监测；普通 API 请求、价格、余额、用户消耗日志、模型输出上限不变。计划可继续配置 64800 token 上限和 high effort；上限不是实际消耗量。结果仍按计划、分组、模型、题目保留最近 20 条。
 
-此版本完成本地实现和验证，尚未提交或热切换。线上仍为 `5b8e624a6-quality-stream-20261020`。
+此版本以应用提交 `e847de0e8` 发布，2026-10-20 16:33（北京时间）已完成正式流量切换。线上版本为 `e847de0e8-quality-artwork-20261020`；切换后已验证三个域名及真实动画页面。部署细节见同目录 `quality-monitor-artwork-deployment-20261020.md`。
 
 ## 行为
 
@@ -38,4 +38,4 @@ DOMPurify 将 `a<6` 一类 JS 比较当作 XML 标记而删除脚本。修复在
 - Chromium：桌面/手机 × 深/浅色，Canvas 帧持续增加且实际绘制，SVG 可见；默认不挂载源码；后台可展开；无横向溢出。
 - 普通用户真实 API 与手机视图验证通过，无管理字段泄露。预览禁止主页面访问、fetch、外部资源和自导航；保留内嵌图片及 body/html 属性。
 
-本地预览：`http://127.0.0.1:13060/quality-monitor`，仅夹具数据。账号 `monitoradmin`，密码 `MonitorLocal-64800!Only`。本地证据与脚本在主工作区 `tmp/quality-monitor-artwork-routing-20261020/`；启动进程仅本项目本地二进制和 Node 夹具，不启动 Docker 或其他项目。
+本地证据与夹具脚本在主工作区 `tmp/quality-monitor-artwork-routing-20261020/`，发布证据在 `tmp/quality-monitor-artwork-cutover-20261020/`。本地夹具、旧预览和 SSH 预览隧道已在切换验证后停止。线上入口为 `https://yuaiapi.com/quality-monitor`。整个发布未启动本地 Docker，未启动或重启其他项目。
