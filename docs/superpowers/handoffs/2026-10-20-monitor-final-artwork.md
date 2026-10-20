@@ -1,6 +1,9 @@
 # Quality monitor: final artwork only
 
-Status: implemented and verified locally; not deployed.
+Status: deployed with user approval; new production traffic verified at
+2026-10-20 23:49 Asia/Shanghai. See the
+[production cutover record](2026-10-20-monitor-final-artwork-hot-cutover.md)
+for instance identities, verification and drain status.
 
 ## Cause and behavior
 
@@ -43,6 +46,6 @@ placeholder translation.
 Local-only preview uses example data at
 `http://127.0.0.1:13061/preview/admin` and `/preview/user`.
 Its helper is `D:/newapi-710-yuapi/tmp/monitor-final-artwork-20261020/server.mjs`.
-It blocks relay and write operations. No paid generation or production mutation
-was performed for this change. The prior GPT retry-budget production deployment
-remains active. Obtain UI approval before a production hot switch.
+It blocks relay and write operations. No paid test generation was submitted.
+The user subsequently approved the production hot switch, which preserves the
+prior GPT retry-budget settings and the existing production configuration.
