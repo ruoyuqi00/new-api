@@ -82,11 +82,72 @@ test('shows complete prompt, reference and escaped actual answer with truncation
   )
 })
 
-test('exposes channel, reported model, estimate and internal error only to administrators', () => {
+test('exposes channel, reported model and internal error only to administrators without estimates', () => {
   const markup = renderToStaticMarkup(<ResultDetails result={result} isAdmin />)
   assert.match(markup, /private upstream error/)
   assert.match(markup, /reported-model/)
-  assert.match(markup, /Estimated quota/)
+  assert.doesNotMatch(markup, /Estimated cost|193620/)
+})
+
+test('opens artwork as a preview without exposing its source to users', () => {
+  const artwork = {
+    ...result,
+    answer:
+      '<!DOCTYPE html><html><body><canvas id="private-art-source"></canvas></body></html>',
+  }
+  const markup = renderToStaticMarkup(
+    <ResultDetails result={artwork} isAdmin={false} />
+  )
+  assert.match(markup, /<iframe/)
+  assert.match(markup, /Animation preview/)
+  assert.doesNotMatch(markup, /private-art-source|View source|Copy answer/)
+})
+
+test('keeps administrator source collapsed and displays only actual output token usage', () => {
+  const artwork = {
+    ...result,
+    answer: '<svg><text>hidden-source-marker</text></svg>',
+    estimated_quota: 193620,
+    input_tokens: 18,
+    output_tokens: 2500,
+    reasoning_tokens: 900,
+    cached_tokens: 0,
+    usage_source: 'anthropic',
+  }
+  const markup = renderToStaticMarkup(
+    <ResultDetails result={artwork} isAdmin />
+  )
+  assert.match(markup, /View source/)
+  assert.doesNotMatch(markup, /hidden-source-marker|193620/)
+  assert.doesNotMatch(
+    markup,
+    /Estimated cost|193620|Input tokens|Reasoning tokens|Cached tokens/
+  )
+  assert.match(markup, /2,500/)
+  assert.doesNotMatch(markup, /anthropic|Usage source/)
+  const publicMarkup = renderToStaticMarkup(
+    <ResultDetails result={artwork} isAdmin={false} />
+  )
+  assert.doesNotMatch(
+    publicMarkup,
+    /Input tokens|Output tokens|anthropic|Estimated cost/
+  )
+})
+
+test('does not report missing historical token usage as zero', () => {
+  const markup = renderToStaticMarkup(<ResultDetails result={result} isAdmin />)
+  assert.match(markup, /Token usage unavailable for this result/)
+})
+
+test('never presents locally estimated output counts as actual upstream usage', () => {
+  const markup = renderToStaticMarkup(
+    <ResultDetails
+      result={{ ...result, output_tokens: 98765, usage_source: 'estimated' }}
+      isAdmin
+    />
+  )
+  assert.doesNotMatch(markup, /98,765|98765/)
+  assert.match(markup, /Token usage unavailable for this result/)
 })
 
 test('shows manual verdict alongside the original automatic verdict without exposing private review notes', () => {

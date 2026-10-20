@@ -18,14 +18,22 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Copy01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { extractArtworkAnswers } from '../lib/artwork-answers'
 import type { QualityMonitorResult } from '../types'
 import { AnswerPreview } from './answer-preview'
 
@@ -65,30 +73,45 @@ export function ResultDetails(props: {
 }) {
   const { t } = useTranslation()
   const result = props.result
+  const artworks = useMemo(
+    () => extractArtworkAnswers(result.answer),
+    [result.answer]
+  )
+  const [sourceOpen, setSourceOpen] = useState(false)
+  const outputTokens =
+    result.usage_source === 'estimated' ? null : result.output_tokens
+  let routingLabel = t('No prompt rule applied; using normal routing')
+  if (result.prompt_routing_applied) {
+    routingLabel = t('Prompt rule applied')
+  } else if (result.prompt_routing_matched) {
+    routingLabel = t('Rule matched; target unavailable, using normal routing')
+  }
   return (
     <div className='bg-muted/25 grid min-w-0 gap-4 rounded-xl border p-4'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <span className='text-muted-foreground text-xs'>
           {t('Reasoning effort')}: {result.reasoning_effort}
         </span>
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          disabled={!result.answer}
-          onClick={async () => {
-            const copied = await copyToClipboard(result.answer)
-            if (copied) toast.success(t('Copied'))
-            else toast.error(t('Failed to copy'))
-          }}
-        >
-          <HugeiconsIcon
-            icon={Copy01Icon}
-            data-icon='inline-start'
-            aria-hidden='true'
-          />
-          {t('Copy answer')}
-        </Button>
+        {(props.isAdmin || artworks.length === 0) && (
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            disabled={!result.answer}
+            onClick={async () => {
+              const copied = await copyToClipboard(result.answer)
+              if (copied) toast.success(t('Copied'))
+              else toast.error(t('Failed to copy'))
+            }}
+          >
+            <HugeiconsIcon
+              icon={Copy01Icon}
+              data-icon='inline-start'
+              aria-hidden='true'
+            />
+            {t('Copy answer')}
+          </Button>
+        )}
       </div>
       {result.review_status && (
         <div className='flex flex-wrap items-center gap-2 text-xs'>
@@ -108,7 +131,7 @@ export function ResultDetails(props: {
           ) : null}
         </div>
       )}
-      <AnswerPreview answer={result.answer} />
+      {artworks.length > 0 && <AnswerPreview artworks={artworks} />}
       <dl className='grid min-w-0 gap-4'>
         <div>
           <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
@@ -126,15 +149,33 @@ export function ResultDetails(props: {
             {result.expected_answer || t('Not provided')}
           </dd>
         </div>
-        <div>
-          <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
-            {t('Actual answer')}
-          </dt>
-          <dd className='bg-background/50 max-h-96 overflow-y-auto rounded-lg border p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere] break-words whitespace-pre-wrap'>
-            {result.answer || t('No answer returned')}
-          </dd>
-        </div>
+        {artworks.length === 0 && (
+          <div>
+            <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
+              {t('Actual answer')}
+            </dt>
+            <dd className='bg-background/50 max-h-96 overflow-y-auto rounded-lg border p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere] break-words whitespace-pre-wrap'>
+              {result.answer || t('No answer returned')}
+            </dd>
+          </div>
+        )}
       </dl>
+      {props.isAdmin && artworks.length > 0 && (
+        <Collapsible open={sourceOpen} onOpenChange={setSourceOpen}>
+          <CollapsibleTrigger
+            render={<Button type='button' variant='outline' size='sm' />}
+          >
+            {sourceOpen ? t('Hide source') : t('View source')}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            {sourceOpen && (
+              <pre className='bg-background/50 mt-3 max-h-96 overflow-y-auto rounded-lg border p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                {result.answer}
+              </pre>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
       {result.status === 'failed' && !result.review_status && (
         <p className='text-warning text-xs'>
           {t(
@@ -160,9 +201,37 @@ export function ResultDetails(props: {
             </dd>
           </div>
           <div>
-            <dt>{t('Estimated quota')}</dt>
-            <dd className='text-foreground'>{result.estimated_quota ?? '—'}</dd>
+            <dt>{t('Output tokens')}</dt>
+            <dd className='text-foreground'>{formatNumber(outputTokens)}</dd>
           </div>
+          {outputTokens == null && (
+            <p className='sm:col-span-3'>
+              {t('Token usage unavailable for this result')}
+            </p>
+          )}
+          {result.prompt_routing_reason && (
+            <div className='sm:col-span-3'>
+              <dt>{t('Prompt routing')}</dt>
+              <dd className='text-foreground mt-1 [overflow-wrap:anywhere]'>
+                {routingLabel}
+                {result.prompt_routing_rule_name && (
+                  <> · {result.prompt_routing_rule_name}</>
+                )}
+                {result.prompt_routing_target_channel_id ? (
+                  <>
+                    {' '}
+                    · {t('Channel ID')}:{' '}
+                    {result.prompt_routing_target_channel_id}
+                  </>
+                ) : null}
+              </dd>
+              {result.prompt_routing_limit_bypassed && (
+                <dd className='mt-1'>
+                  {t('Monitoring does not use customer rule counts')}
+                </dd>
+              )}
+            </div>
+          )}
           {result.error && (
             <div className='sm:col-span-3'>
               <dt>{t('Internal error')}</dt>

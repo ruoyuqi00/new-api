@@ -64,6 +64,21 @@ export type QualityMonitorResult = {
   error?: string
   actual_response_model?: string
   estimated_quota?: number
+  input_tokens?: number | null
+  output_tokens?: number | null
+  total_tokens?: number | null
+  reasoning_tokens?: number | null
+  cached_tokens?: number | null
+  usage_source?: string
+  prompt_routing_matched?: boolean
+  prompt_routing_applied?: boolean
+  prompt_routing_reason?: string
+  prompt_routing_rule_id?: string
+  prompt_routing_rule_name?: string
+  prompt_routing_target_channel_id?: number
+  prompt_routing_rule_pattern?: string
+  prompt_routing_rule_match_type?: string
+  prompt_routing_limit_bypassed?: boolean
 }
 
 export type QualityMonitorResults = {

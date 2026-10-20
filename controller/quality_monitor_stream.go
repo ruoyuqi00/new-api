@@ -105,6 +105,11 @@ func (s *qualityMonitorStream) event(payload string) (bool, error) {
 				return false, errors.New("invalid monitor usage")
 			}
 		}
+		// Output at message_start is provisional. Only terminal message_delta
+		// usage can establish the final output count and its breakdown/total.
+		delete(s.usage, "output_tokens")
+		delete(s.usage, "output_tokens_details")
+		delete(s.usage, "total_tokens")
 	case "content_block_start":
 		index := int(event.Get("index").Int())
 		if s.message.Id == "" || s.stopSeen || index < 0 || index > 1024 || s.blocks[index] != "" {
@@ -160,10 +165,12 @@ func (s *qualityMonitorStream) event(payload string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := common.Unmarshal(usage, &s.message.Usage); err != nil {
-			return false, err
-		}
-		s.response, err = common.Marshal(s.message)
+		// Preserve missing fields as missing. Marshaling ClaudeUsage's scalar
+		// defaults would turn unreported cache counts into measured zeros.
+		s.response, err = common.Marshal(struct {
+			*dto.ClaudeResponse
+			Usage json.RawMessage `json:"usage"`
+		}{ClaudeResponse: &s.message, Usage: usage})
 		return true, err
 	case "ping":
 	case "":

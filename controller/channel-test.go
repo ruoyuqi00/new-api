@@ -44,6 +44,7 @@ type testResult struct {
 	responseTruncated   bool
 	actualResponseModel string
 	estimatedQuota      int
+	monitorUsage        model.QualityMonitorUsage
 }
 
 // A custom request is a site-funded monitor probe. Ordinary callers
@@ -534,6 +535,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	}
 	var httpResp *http.Response
 	monitorResponseTruncated := false
+	var monitorUpstreamUsage gjson.Result
 	if resp != nil {
 		httpResp = resp.(*http.Response)
 		if custom != nil {
@@ -584,6 +586,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 				err := errors.New("invalid or incomplete monitor response")
 				return testResult{localErr: err, newAPIError: types.NewError(err, types.ErrorCodeBadResponseBody)}
 			}
+			monitorUpstreamUsage = gjson.GetBytes(body, "usage")
 			httpResp.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		if httpResp.StatusCode != http.StatusOK {
@@ -667,7 +670,8 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			}
 			value = value[:end]
 		}
-		return testResult{context: c, responseContent: value, responseTruncated: truncated, actualResponseModel: info.ActualResponseModel, estimatedQuota: quota}
+		_, claude := custom.Request.(*dto.ClaudeRequest)
+		return testResult{context: c, responseContent: value, responseTruncated: truncated, actualResponseModel: info.ActualResponseModel, estimatedQuota: quota, monitorUsage: normalizeQualityMonitorUsage(monitorUpstreamUsage, usage, claude)}
 	}
 	tok := time.Now()
 	milliseconds := tok.Sub(tik).Milliseconds()

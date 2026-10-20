@@ -133,7 +133,19 @@ func ListQualityMonitorPlans() ([]QualityMonitorPlan, error) {
 
 func DeleteQualityMonitorPlan(id int) error { return DB.Delete(&QualityMonitorPlan{}, id).Error }
 
+// Nullable fields distinguish unavailable or historical telemetry from a
+// measured zero. UsageSource retains the adapter's upstream/estimated origin.
+type QualityMonitorUsage struct {
+	InputTokens     *int    `json:"input_tokens"`
+	OutputTokens    *int    `json:"output_tokens"`
+	TotalTokens     *int    `json:"total_tokens"`
+	ReasoningTokens *int    `json:"reasoning_tokens"`
+	CachedTokens    *int    `json:"cached_tokens"`
+	UsageSource     *string `json:"usage_source" gorm:"type:varchar(32)"`
+}
+
 type QualityMonitorResult struct {
+	QualityMonitorUsage
 	ID             int    `json:"id" gorm:"primaryKey"`
 	PlanID         int    `json:"plan_id" gorm:"index"`
 	PlanName       string `json:"plan_name" gorm:"type:varchar(128)"`
@@ -143,20 +155,29 @@ type QualityMonitorResult struct {
 	Prompt         string `json:"prompt" gorm:"type:text"`
 	ExpectedAnswer string `json:"expected_answer" gorm:"type:text"`
 	// Unbounded strings use LONGTEXT on MySQL and TEXT on PostgreSQL/SQLite.
-	Answer              string `json:"answer"`
-	Status              string `json:"status" gorm:"type:varchar(16)"`
-	ReviewStatus        string `json:"review_status" gorm:"type:varchar(16)"`
-	ReviewNote          string `json:"review_note,omitempty" gorm:"type:text"`
-	ReviewedBy          int    `json:"reviewed_by,omitempty"`
-	ReviewedAt          int64  `json:"reviewed_at" gorm:"bigint"`
-	DurationMS          int64  `json:"duration_ms"`
-	CreatedAt           int64  `json:"created_at" gorm:"bigint;index"`
-	AnswerTruncated     bool   `json:"answer_truncated"`
-	ReasoningEffort     string `json:"reasoning_effort" gorm:"type:varchar(16)"`
-	ChannelID           int    `json:"channel_id,omitempty"`
-	Error               string `json:"error,omitempty" gorm:"type:text"`
-	ActualResponseModel string `json:"actual_response_model,omitempty" gorm:"type:varchar(255)"`
-	EstimatedQuota      int    `json:"estimated_quota,omitempty"`
+	Answer                       string  `json:"answer"`
+	Status                       string  `json:"status" gorm:"type:varchar(16)"`
+	ReviewStatus                 string  `json:"review_status" gorm:"type:varchar(16)"`
+	ReviewNote                   string  `json:"review_note,omitempty" gorm:"type:text"`
+	ReviewedBy                   int     `json:"reviewed_by,omitempty"`
+	ReviewedAt                   int64   `json:"reviewed_at" gorm:"bigint"`
+	DurationMS                   int64   `json:"duration_ms"`
+	CreatedAt                    int64   `json:"created_at" gorm:"bigint;index"`
+	AnswerTruncated              bool    `json:"answer_truncated"`
+	ReasoningEffort              string  `json:"reasoning_effort" gorm:"type:varchar(16)"`
+	ChannelID                    int     `json:"channel_id,omitempty"`
+	Error                        string  `json:"error,omitempty" gorm:"type:text"`
+	ActualResponseModel          string  `json:"actual_response_model,omitempty" gorm:"type:varchar(255)"`
+	EstimatedQuota               int     `json:"estimated_quota,omitempty"`
+	PromptRoutingMatched         *bool   `json:"prompt_routing_matched"`
+	PromptRoutingApplied         *bool   `json:"prompt_routing_applied"`
+	PromptRoutingReason          *string `json:"prompt_routing_reason" gorm:"type:varchar(64)"`
+	PromptRoutingRuleID          *string `json:"prompt_routing_rule_id" gorm:"type:varchar(64)"`
+	PromptRoutingRuleName        *string `json:"prompt_routing_rule_name" gorm:"type:varchar(128)"`
+	PromptRoutingRulePattern     *string `json:"prompt_routing_rule_pattern" gorm:"type:text"`
+	PromptRoutingRuleMatchType   *string `json:"prompt_routing_rule_match_type" gorm:"type:varchar(16)"`
+	PromptRoutingTargetChannelID *int    `json:"prompt_routing_target_channel_id"`
+	PromptRoutingLimitBypassed   *bool   `json:"prompt_routing_limit_bypassed"`
 }
 
 // ReviewQualityMonitorResult keeps the captured answer and automatic verdict

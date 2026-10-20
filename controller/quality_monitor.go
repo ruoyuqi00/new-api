@@ -287,7 +287,7 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 		}
 		return service.QualityMonitorProbeResult{}, result.localErr
 	}
-	return service.QualityMonitorProbeResult{Answer: result.responseContent, AnswerTruncated: result.responseTruncated, ActualResponseModel: result.actualResponseModel, EstimatedQuota: result.estimatedQuota}, nil
+	return service.QualityMonitorProbeResult{Answer: result.responseContent, AnswerTruncated: result.responseTruncated, ActualResponseModel: result.actualResponseModel, EstimatedQuota: result.estimatedQuota, Usage: result.monitorUsage}, nil
 }
 
 type qualityMonitorHandler struct{}

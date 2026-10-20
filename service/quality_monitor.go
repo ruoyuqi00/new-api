@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -13,7 +15,9 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
+	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
@@ -329,6 +333,7 @@ type QualityMonitorProbeResult struct {
 	AnswerTruncated     bool
 	ActualResponseModel string
 	EstimatedQuota      int
+	Usage               model.QualityMonitorUsage
 }
 
 // The callback receives a frozen plan with the selected group and model as its
@@ -429,83 +434,78 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 					return err
 				}
 				result := model.QualityMonitorResult{PlanID: plan.ID, PlanName: plan.Name, Group: group, Model: modelName, QuestionID: question.ID, Prompt: question.Prompt, ExpectedAnswer: question.ExpectedAnswer, ReasoningEffort: plan.ReasoningEffort, CreatedAt: common.GetTimestamp(), Status: "skipped"}
-				channel, err := SelectQualityMonitorChannel(group, modelName)
+				channel, lease, err := selectQualityMonitorProbeChannel(ctx, &result)
 				if err != nil {
 					return err
 				}
 				if channel == nil {
-					result.Error = "No compatible active channel for this group and model"
-				} else {
-					lease, acquired, err := model.AcquireChannelPoolLease(channel)
-					if err != nil {
-						return err
+					if result.Error == "" {
+						result.Error = "No compatible active channel for this group and model"
 					}
-					if !acquired {
-						result.Error = "Channel capacity is currently unavailable"
-					} else {
-						result.ChannelID = channel.Id
-						selected := plan
-						selected.Groups = []string{group}
-						selected.Models = []string{modelName}
-						probeCtx, cancel := context.WithTimeout(ctx, time.Duration(plan.TimeoutSeconds)*time.Second)
-						started := time.Now()
-						response, probeErr := probe(probeCtx, channel, selected, question)
-						result.DurationMS = time.Since(started).Milliseconds()
-						if probeErr != nil {
-							result.Status = "error"
-							result.Error = "Upstream probe failed"
-							var apiError *types.NewAPIError
-							if errors.As(probeErr, &apiError) {
-								switch apiError.GetErrorCode() {
-								case types.ErrorCodeModelPriceError:
-									result.Error = "Model pricing is not configured or invalid"
-								case types.ErrorCodeDoRequestFailed:
-									result.Error = "Unable to contact upstream"
-								case types.ErrorCodeConvertRequestFailed:
-									result.Error = "Provider request conversion failed"
-								case types.ErrorCodeChannelModelMappedError:
-									result.Error = "Channel model mapping is invalid"
-								case types.ErrorCodeChannelParamOverrideInvalid:
-									result.Error = "Channel request overrides are invalid"
-								case types.ErrorCodeGetChannelFailed, types.ErrorCodeChannelNoAvailableKey:
-									result.Error = "No available channel credential or provider account"
-								case types.ErrorCodeBadResponseBody:
-									result.Error = "Upstream returned an invalid or incomplete response"
-								case types.ErrorCodeReadResponseBodyFailed:
-									result.Error = "Unable to read upstream response"
-								case types.ErrorCodeBadResponseStatusCode:
-									if apiError.StatusCode >= 100 && apiError.StatusCode <= 599 {
-										result.Error = fmt.Sprintf("Upstream HTTP %d", apiError.StatusCode)
-									}
-								}
-							}
-							if errors.Is(probeErr, context.DeadlineExceeded) || errors.Is(probeCtx.Err(), context.DeadlineExceeded) {
-								result.Error = "Probe timed out"
-							}
-						} else {
-							result.Answer = response.Answer
-							result.AnswerTruncated = response.AnswerTruncated
-							if len(result.Answer) > model.QualityMonitorMaxAnswerBytes {
-								end := model.QualityMonitorMaxAnswerBytes
-								for end > 0 && !utf8.ValidString(result.Answer[:end]) {
-									end--
-								}
-								result.Answer = result.Answer[:end]
-								result.AnswerTruncated = true
-							}
-							result.ActualResponseModel = response.ActualResponseModel
-							result.EstimatedQuota = response.EstimatedQuota
-							result.Status = EvaluateQualityMonitorAnswer(question.MatchType, result.Answer, question.ExpectedAnswer)
-							if result.AnswerTruncated && question.MatchType != "manual" {
-								result.Status = "failed"
-								if question.MatchType == "numeric" {
-									result.Status = "ungraded"
+				} else {
+					result.ChannelID = channel.Id
+					selected := plan
+					selected.Groups = []string{group}
+					selected.Models = []string{modelName}
+					probeCtx, cancel := context.WithTimeout(ctx, time.Duration(plan.TimeoutSeconds)*time.Second)
+					started := time.Now()
+					response, probeErr := probe(probeCtx, channel, selected, question)
+					result.DurationMS = time.Since(started).Milliseconds()
+					if probeErr != nil {
+						result.Status = "error"
+						result.Error = "Upstream probe failed"
+						var apiError *types.NewAPIError
+						if errors.As(probeErr, &apiError) {
+							switch apiError.GetErrorCode() {
+							case types.ErrorCodeModelPriceError:
+								result.Error = "Model pricing is not configured or invalid"
+							case types.ErrorCodeDoRequestFailed:
+								result.Error = "Unable to contact upstream"
+							case types.ErrorCodeConvertRequestFailed:
+								result.Error = "Provider request conversion failed"
+							case types.ErrorCodeChannelModelMappedError:
+								result.Error = "Channel model mapping is invalid"
+							case types.ErrorCodeChannelParamOverrideInvalid:
+								result.Error = "Channel request overrides are invalid"
+							case types.ErrorCodeGetChannelFailed, types.ErrorCodeChannelNoAvailableKey:
+								result.Error = "No available channel credential or provider account"
+							case types.ErrorCodeBadResponseBody:
+								result.Error = "Upstream returned an invalid or incomplete response"
+							case types.ErrorCodeReadResponseBodyFailed:
+								result.Error = "Unable to read upstream response"
+							case types.ErrorCodeBadResponseStatusCode:
+								if apiError.StatusCode >= 100 && apiError.StatusCode <= 599 {
+									result.Error = fmt.Sprintf("Upstream HTTP %d", apiError.StatusCode)
 								}
 							}
 						}
-						cancel()
-						lease.Release()
+						if errors.Is(probeErr, context.DeadlineExceeded) || errors.Is(probeCtx.Err(), context.DeadlineExceeded) {
+							result.Error = "Probe timed out"
+						}
+					} else {
+						result.Answer = response.Answer
+						result.AnswerTruncated = response.AnswerTruncated
+						if len(result.Answer) > model.QualityMonitorMaxAnswerBytes {
+							end := model.QualityMonitorMaxAnswerBytes
+							for end > 0 && !utf8.ValidString(result.Answer[:end]) {
+								end--
+							}
+							result.Answer = result.Answer[:end]
+							result.AnswerTruncated = true
+						}
+						result.ActualResponseModel = response.ActualResponseModel
+						result.EstimatedQuota = response.EstimatedQuota
+						result.QualityMonitorUsage = response.Usage
+						result.Status = EvaluateQualityMonitorAnswer(question.MatchType, result.Answer, question.ExpectedAnswer)
+						if result.AnswerTruncated && question.MatchType != "manual" {
+							result.Status = "failed"
+							if question.MatchType == "numeric" {
+								result.Status = "ungraded"
+							}
+						}
 					}
+					cancel()
+					lease.Release()
 				}
 				if err := model.CreateQualityMonitorResult(&result); err != nil {
 					return err
@@ -515,6 +515,78 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 	}
 	_, err := model.CleanupQualityMonitorResults()
 	return err
+}
+
+// Monitoring uses the same matching and candidate checks as ordinary requests,
+// with a private rule copy that never reserves a real customer's allowance.
+func selectQualityMonitorProbeChannel(ctx context.Context, result *model.QualityMonitorResult) (*model.Channel, *model.ChannelPoolLease, error) {
+	result.PromptRoutingMatched = common.GetPointer(false)
+	result.PromptRoutingApplied = common.GetPointer(false)
+	result.PromptRoutingReason = common.GetPointer("disabled")
+	requestPath := "/v1/responses"
+	if strings.HasPrefix(result.Model, "claude-") {
+		requestPath = "/v1/messages"
+	}
+	if operation_setting.IsPromptRoutingEnabled() {
+		rules, err := operation_setting.ParsePromptRoutingRules(operation_setting.GetPromptRoutingRulesJSON())
+		if err != nil {
+			return nil, nil, err
+		}
+		body, err := common.Marshal(map[string]any{"input": result.Prompt, "messages": []map[string]string{{"role": "user", "content": result.Prompt}}})
+		if err != nil {
+			return nil, nil, err
+		}
+		result.PromptRoutingReason = common.GetPointer("no_match")
+		match := MatchPromptRoutingRules(rules, requestPath, body, result.Model, []string{result.Group})
+		if match != nil {
+			result.PromptRoutingMatched = common.GetPointer(true)
+			result.PromptRoutingRuleID = common.GetPointer(match.Rule.ID)
+			result.PromptRoutingRuleName = common.GetPointer(match.Rule.Name)
+			result.PromptRoutingRulePattern = common.GetPointer(match.Rule.Pattern)
+			result.PromptRoutingRuleMatchType = common.GetPointer(match.Rule.MatchType)
+			result.PromptRoutingTargetChannelID = common.GetPointer(match.Rule.ChannelIDs[0])
+			result.PromptRoutingLimitBypassed = common.GetPointer(match.Rule.LimitEnabled)
+			result.PromptRoutingReason = common.GetPointer("targets_unavailable")
+			match.Rule.LimitEnabled = false
+			c := &gin.Context{Request: (&http.Request{Method: http.MethodPost, URL: &url.URL{Path: requestPath}}).WithContext(ctx)}
+			SetPromptRoutingMatch(c, match)
+			param := &RetryParam{Ctx: c, ModelName: result.Model, TokenGroup: result.Group, RequestPath: requestPath}
+			for range match.Rule.ChannelIDs {
+				channel, _ := NextPromptRoutingChannel(param)
+				if channel == nil {
+					break
+				}
+				param.SkipChannelID(channel.Id)
+				if !QualityMonitorChannelSupported(channel.Type, result.Model) {
+					continue
+				}
+				lease, acquired, err := model.AcquireChannelPoolLease(channel)
+				if err != nil {
+					return nil, nil, err
+				}
+				if !acquired {
+					continue
+				}
+				result.PromptRoutingApplied = common.GetPointer(true)
+				result.PromptRoutingReason = common.GetPointer("applied")
+				result.PromptRoutingTargetChannelID = common.GetPointer(channel.Id)
+				return channel, lease, nil
+			}
+		}
+	}
+	channel, err := SelectQualityMonitorChannel(result.Group, result.Model)
+	if err != nil || channel == nil {
+		return channel, nil, err
+	}
+	lease, acquired, err := model.AcquireChannelPoolLease(channel)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !acquired {
+		result.Error = "Channel capacity is currently unavailable"
+		return nil, nil, nil
+	}
+	return channel, lease, nil
 }
 
 func SelectQualityMonitorChannel(group, modelName string) (*model.Channel, error) {
