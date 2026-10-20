@@ -89,6 +89,10 @@ const MODELS_SECTIONS = [
       <RoutingReliabilitySection
         defaultValues={{
           RetryTimes: settings.RetryTimes,
+          'gpt_retry_setting.max_retries':
+            settings['gpt_retry_setting.max_retries'],
+          'gpt_retry_setting.retry_window_seconds':
+            settings['gpt_retry_setting.retry_window_seconds'],
           ChannelDisableThreshold: settings.ChannelDisableThreshold,
           AutomaticDisableChannelEnabled:
             settings.AutomaticDisableChannelEnabled,

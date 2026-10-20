@@ -630,6 +630,8 @@ func updateOptionMap(key string, value string) (err error) {
 
 func validateOptionValue(key, value string) error {
 	switch key {
+	case "gpt_retry_setting.max_retries", "gpt_retry_setting.retry_window_seconds":
+		return operation_setting.ValidateGPTRetryOption(key, value)
 	case "prompt_routing_setting.enabled":
 		_, err := strconv.ParseBool(value)
 		return err

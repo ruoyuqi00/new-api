@@ -18,6 +18,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
@@ -45,15 +46,19 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 		viaResponses    bool
 		memoryCache     bool
 		disableOrigin   bool
+		maxRetries      *int
 		wantCalls       []string
 		wantSuccess     bool
 	}{
 		{name: "502_recovers_on_third_original_retry", status: 502, originSuccess: 4, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
 		{name: "503_recovers_on_second_original_retry", status: 503, originSuccess: 3, wantCalls: []string{"origin", "origin", "origin"}, wantSuccess: true},
-		{name: "502_uses_exactly_one_fallback", status: 502, fallbackSuccess: true, memoryCache: true, wantCalls: []string{"origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
-		{name: "503_exhausts_both_channels", status: 503, wantCalls: []string{"origin", "origin", "origin", "origin", "fallback"}},
-		{name: "single_channel_still_gets_three_retries", status: 502, singleChannel: true, wantCalls: []string{"origin", "origin", "origin", "origin"}},
-		{name: "unpublished_stream_obeys_new_budget", streamFailure: true, fallbackSuccess: true, wantCalls: []string{"origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "502_uses_exactly_one_fallback", status: 502, fallbackSuccess: true, memoryCache: true, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "503_exhausts_both_channels", status: 503, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "fallback"}},
+		{name: "single_channel_gets_five_retries_without_seventh_dispatch", status: 502, singleChannel: true, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "origin"}},
+		{name: "single_channel_recovers_on_fifth_retry", status: 503, singleChannel: true, originSuccess: 6, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "origin"}, wantSuccess: true},
+		{name: "configured_two_retries", status: 502, maxRetries: common.GetPointer(2), fallbackSuccess: true, wantCalls: []string{"origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "configured_zero_disables_gpt_retries", status: 502, maxRetries: common.GetPointer(0), wantCalls: []string{"origin"}},
+		{name: "unpublished_stream_obeys_new_budget", streamFailure: true, fallbackSuccess: true, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
 		{name: "chat_completions_retries_502", status: 502, originSuccess: 4, requestPath: "/v1/chat/completions", nonStream: true, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
 		{name: "nonstream_responses_retry_503", status: 503, originSuccess: 3, nonStream: true, wantCalls: []string{"origin", "origin", "origin"}, wantSuccess: true},
 		{name: "repeat_does_not_clear_shared_cooldown", status: 502, originSuccess: 4, defaultCooldown: true, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
@@ -74,7 +79,22 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 				modelName = "gpt-4.1-mini"
 			}
 			db := setupModelListControllerTestDB(t)
-			require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}))
+			require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}, &model.ProviderAccount{}))
+			if test.maxRetries != nil {
+				require.NoError(t, db.AutoMigrate(&model.Option{}))
+				previousOptions := common.OptionMap
+				common.OptionMap = make(map[string]string)
+				t.Cleanup(func() { common.OptionMap = previousOptions })
+				cfg := config.GlobalConfig.Get("gpt_retry_setting")
+				previous, err := config.ConfigToMap(cfg)
+				require.NoError(t, err)
+				t.Cleanup(func() {
+					common.OptionMapRWMutex.Lock()
+					defer common.OptionMapRWMutex.Unlock()
+					require.NoError(t, config.UpdateConfigFromMap(cfg, previous))
+				})
+				require.NoError(t, model.UpdateOption("gpt_retry_setting.max_retries", fmt.Sprint(*test.maxRetries)))
+			}
 			restoreRelayInputModerationGlobals(t)
 			common.LogConsumeEnabled, common.BatchUpdateEnabled, common.MemoryCacheEnabled = true, false, false
 			common.RetryTimes, constant.CountToken, setting.CheckSensitiveEnabled = 3, false, false
@@ -279,7 +299,9 @@ func TestGPTGatewayRetryPreservesSafetyBoundaries(t *testing.T) {
 			c := newRelayRetryTestContext(t, false)
 			info := &relaycommon.RelayInfo{OriginModelName: "gpt-4.1-mini", IsStream: true}
 			t.Cleanup(info.FinishStreamRecovery)
-			retry := gptGatewayRetry{active: true, originID: 1, originRetries: 1, attempts: 2}
+			retry := newGPTGatewayRetry()
+			retry.active, retry.originID, retry.originRetries, retry.attempts = true, 1, 1, 2
+			retry.deadline = time.Now().Add(time.Minute)
 			test.configure(c, info)
 			assert.Equal(t, gptGatewayRetryStop, retry.next(c, info, retryableRelayTestError(502), 1, 3))
 		})
@@ -289,6 +311,48 @@ func TestGPTGatewayRetryPreservesSafetyBoundaries(t *testing.T) {
 func TestGPTGatewayRetryCancellationInterruptsBackoff(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	retry := gptGatewayRetry{originRetries: 1}
-	assert.False(t, retry.waitForOriginRetry(ctx))
+	retry := newGPTGatewayRetry()
+	retry.active, retry.attempts, retry.deadline = true, 1, time.Now().Add(time.Minute)
+	assert.False(t, retry.waitForRetry(ctx))
+}
+
+func TestGPTGatewayRetryWindowStopsNewAttemptsAtDeadline(t *testing.T) {
+	c := newRelayRetryTestContext(t, false)
+	info := &relaycommon.RelayInfo{OriginModelName: "gpt-4.1-mini"}
+	retry := newGPTGatewayRetry()
+	retry.attempts = 1
+	require.Equal(t, gptGatewayRetryOrigin, retry.next(c, info, retryableRelayTestError(502), 1, 3))
+	started := retry.deadline.Add(-120 * time.Second)
+	assert.True(t, retry.canDispatch(started.Add(119*time.Second)))
+	assert.False(t, retry.canDispatch(started.Add(120*time.Second)))
+	assert.False(t, retry.canDispatch(started.Add(121*time.Second)))
+	assert.NoError(t, c.Request.Context().Err(), "retry budget must not impose a deadline on an accepted response")
+
+	retry.deadline = time.Now().Add(-time.Second)
+	assert.Equal(t, gptGatewayRetryStop, retry.next(c, info, retryableRelayTestError(502), 1, 3))
+	assert.False(t, retry.waitForRetry(c.Request.Context()))
+}
+
+func TestGPTGatewayRetryKeepsBudgetWhenSettingsChange(t *testing.T) {
+	cfg := config.GlobalConfig.Get("gpt_retry_setting")
+	saved, err := config.ConfigToMap(cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		common.OptionMapRWMutex.Lock()
+		defer common.OptionMapRWMutex.Unlock()
+		require.NoError(t, config.UpdateConfigFromMap(cfg, saved))
+	})
+	retry := newGPTGatewayRetry()
+	common.OptionMapRWMutex.Lock()
+	err = config.UpdateConfigFromMap(cfg, map[string]string{"max_retries": "0", "retry_window_seconds": "1"})
+	common.OptionMapRWMutex.Unlock()
+	require.NoError(t, err)
+	c := newRelayRetryTestContext(t, false)
+	info := &relaycommon.RelayInfo{OriginModelName: "gpt-4.1-mini"}
+	retry.attempts = 1
+	assert.Equal(t, gptGatewayRetryOrigin, retry.next(c, info, retryableRelayTestError(502), 1, 3))
+	assert.True(t, retry.canDispatch(retry.deadline.Add(-time.Second)))
+	updated := newGPTGatewayRetry()
+	updated.attempts = 1
+	assert.Equal(t, gptGatewayRetryStop, updated.next(c, info, retryableRelayTestError(502), 1, 3))
 }

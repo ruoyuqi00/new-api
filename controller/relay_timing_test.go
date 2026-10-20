@@ -140,7 +140,7 @@ data: {"type":"message_stop"}
 			if tc.retry {
 				wantFailedAttempts = 1
 				if strings.HasPrefix(tc.model, "gpt-") {
-					wantFailedAttempts = 4
+					wantFailedAttempts = 5
 				}
 			}
 			assert.EqualValues(t, wantFailedAttempts, firstRequests.Load())

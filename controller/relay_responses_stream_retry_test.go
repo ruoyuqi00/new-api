@@ -99,7 +99,7 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 			Relay(c, types.RelayFormatOpenAIResponses)
 			var logs []model.Log
 			require.NoError(t, db.Where("user_id = ? AND type = ?", userID, model.LogTypeConsume).Find(&logs).Error)
-			assert.EqualValues(t, 4, calls[0].Load())
+			assert.EqualValues(t, 5, calls[0].Load())
 			if test.promptRule {
 				assert.Zero(t, calls[1].Load(), "rule fallback precedes ordinary priority")
 			} else {

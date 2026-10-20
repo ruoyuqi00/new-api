@@ -244,17 +244,27 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
-	gatewayRetry := gptGatewayRetry{}
+	gatewayRetry := newGPTGatewayRetry()
 
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
+		if gatewayRetry.active && (!gatewayRetry.canDispatch(time.Now()) || c.Request.Context().Err() != nil) {
+			break
+		}
 		relayInfo.RetryIndex = retryParam.GetRetry()
+		previousAutoGroup := common.GetContextKeyString(c, constant.ContextKeyAutoGroup)
 		channel, channelErr := getChannel(c, relayInfo, retryParam)
+		if channelErr != nil && gatewayRetry.active && gatewayRetry.fallback && gatewayRetry.canDispatch(time.Now()) && c.Request.Context().Err() == nil {
+			// No alternate channel: use the final budgeted retry on the origin.
+			// getChannel still checks enabled state and reacquires capacity.
+			common.SetContextKey(c, constant.ContextKeyAutoGroup, previousAutoGroup)
+			retryParam.PrepareForRetry(gatewayRetry.originID, true)
+			channel, channelErr = getChannel(c, relayInfo, retryParam)
+		}
 		if channelErr != nil {
 			logger.LogError(c, channelErr.Error())
 			newAPIError = channelErr
 			break
 		}
-
 		addUsedChannel(c, channel.Id)
 		if billingErr := service.PrepareTieredBillingForSelectedGroup(c, relayInfo); billingErr != nil {
 			newAPIError = billingErr
@@ -272,6 +282,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			break
 		}
 		c.Request.Body = io.NopCloser(bodyStorage)
+		if gatewayRetry.active && (!gatewayRetry.canDispatch(time.Now()) || c.Request.Context().Err() != nil) {
+			service.ReleaseCurrentChannelPoolLease(c)
+			break
+		}
 
 		// A retry's displayed latency belongs to the newly selected attempt.
 		// Keep the original request clock for request identity and diagnostics.
@@ -324,10 +338,12 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if relayInfo.ResponsesStreamRetryActive {
 			relayInfo.ResponsesStreamRetryCount++
 		}
-		if retryAction == gptGatewayRetryOrigin {
-			if !gatewayRetry.waitForOriginRetry(c.Request.Context()) {
+		if retryAction == gptGatewayRetryOrigin || retryAction == gptGatewayRetryFallback {
+			if !gatewayRetry.waitForRetry(c.Request.Context()) {
 				break
 			}
+		}
+		if retryAction == gptGatewayRetryOrigin {
 			// Reacquire the original channel's concurrency slot, without clearing
 			// its global cooldown or changing affinity for unrelated requests.
 			retryParam.PrepareForRetry(channel.Id, true)

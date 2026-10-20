@@ -208,6 +208,8 @@ export function ModelMutateDrawer({
       'grok.violation_deduction_enabled': false,
       'grok.violation_deduction_amount': 0,
       RetryTimes: 0,
+      'gpt_retry_setting.max_retries': 5,
+      'gpt_retry_setting.retry_window_seconds': 120,
       ChannelDisableThreshold: '',
       AutomaticDisableChannelEnabled: false,
       AutomaticEnableChannelEnabled: false,

@@ -69,6 +69,10 @@ type ChannelTestMode = (typeof channelTestModes)[number]
 const routingReliabilitySchema = z
   .object({
     RetryTimes: z.coerce.number().min(0).max(10),
+    gpt_retry_setting: z.object({
+      max_retries: z.coerce.number().int().min(0).max(10),
+      retry_window_seconds: z.coerce.number().int().min(1).max(600),
+    }),
     ChannelDisableThreshold: numericString,
     AutomaticDisableChannelEnabled: z.boolean(),
     AutomaticEnableChannelEnabled: z.boolean(),
@@ -118,6 +122,8 @@ type RoutingReliabilityFormInput = z.input<typeof routingReliabilitySchema>
 type RoutingReliabilitySectionProps = {
   defaultValues: {
     RetryTimes: number
+    'gpt_retry_setting.max_retries': number
+    'gpt_retry_setting.retry_window_seconds': number
     ChannelDisableThreshold: string
     AutomaticDisableChannelEnabled: boolean
     AutomaticEnableChannelEnabled: boolean
@@ -136,6 +142,8 @@ function normalizeLineEndings(value: string) {
 
 type NormalizedRoutingReliabilityValues = {
   RetryTimes: number
+  'gpt_retry_setting.max_retries': number
+  'gpt_retry_setting.retry_window_seconds': number
   ChannelDisableThreshold: string
   AutomaticDisableChannelEnabled: boolean
   AutomaticEnableChannelEnabled: boolean
@@ -155,6 +163,11 @@ const buildFormDefaults = (
   defaults: RoutingReliabilitySectionProps['defaultValues']
 ): RoutingReliabilityFormInput => ({
   RetryTimes: defaults.RetryTimes ?? 0,
+  gpt_retry_setting: {
+    max_retries: defaults['gpt_retry_setting.max_retries'] ?? 5,
+    retry_window_seconds:
+      defaults['gpt_retry_setting.retry_window_seconds'] ?? 120,
+  },
   ChannelDisableThreshold: defaults.ChannelDisableThreshold ?? '',
   AutomaticDisableChannelEnabled: defaults.AutomaticDisableChannelEnabled,
   AutomaticEnableChannelEnabled: defaults.AutomaticEnableChannelEnabled,
@@ -178,6 +191,10 @@ const normalizeDefaults = (
   defaults: RoutingReliabilitySectionProps['defaultValues']
 ): NormalizedRoutingReliabilityValues => ({
   RetryTimes: defaults.RetryTimes ?? 0,
+  'gpt_retry_setting.max_retries':
+    defaults['gpt_retry_setting.max_retries'] ?? 5,
+  'gpt_retry_setting.retry_window_seconds':
+    defaults['gpt_retry_setting.retry_window_seconds'] ?? 120,
   ChannelDisableThreshold: (defaults.ChannelDisableThreshold ?? '').trim(),
   AutomaticDisableChannelEnabled: defaults.AutomaticDisableChannelEnabled,
   AutomaticEnableChannelEnabled: defaults.AutomaticEnableChannelEnabled,
@@ -203,6 +220,9 @@ const normalizeFormValues = (
   values: RoutingReliabilityFormValues
 ): NormalizedRoutingReliabilityValues => ({
   RetryTimes: values.RetryTimes,
+  'gpt_retry_setting.max_retries': values.gpt_retry_setting.max_retries,
+  'gpt_retry_setting.retry_window_seconds':
+    values.gpt_retry_setting.retry_window_seconds,
   ChannelDisableThreshold: values.ChannelDisableThreshold.trim(),
   AutomaticDisableChannelEnabled: values.AutomaticDisableChannelEnabled,
   AutomaticEnableChannelEnabled: values.AutomaticEnableChannelEnabled,
@@ -341,6 +361,71 @@ export function RoutingReliabilitySection({
                             {t('Normalized:')} {autoRetryParsed.normalized}
                           </span>
                         )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          </div>
+
+          <Separator />
+
+          <div className='flex min-w-0 flex-col gap-4'>
+            <div className='flex flex-col gap-1'>
+              <h4 className='text-sm font-medium'>
+                {t('GPT gateway retries')}
+              </h4>
+              <p className='text-muted-foreground text-sm'>
+                {t(
+                  'Retry eligible GPT text requests after 502/503 or a stream failure before output. Requires request retry to be enabled.'
+                )}
+              </p>
+            </div>
+            <div className='grid min-w-0 gap-6 lg:grid-cols-2'>
+              <FormField
+                control={form.control}
+                name='gpt_retry_setting.max_retries'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('GPT retry limit')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='number'
+                        min={0}
+                        max={10}
+                        step={1}
+                        {...safeNumberFieldProps(field)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Additional attempts after the initial request (0-10). Prefer the original channel and reserve the last retry for a backup; use the original if no backup is available. Set 0 to disable.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name='gpt_retry_setting.retry_window_seconds'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('GPT retry window (seconds)')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='number'
+                        min={1}
+                        max={600}
+                        step={1}
+                        {...safeNumberFieldProps(field)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Time allowed to start retries after the first failure (1-600 seconds). Retries use short backoff delays. An attempt already in progress may continue beyond this window.'
+                      )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

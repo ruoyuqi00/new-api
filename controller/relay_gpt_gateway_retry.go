@@ -7,6 +7,7 @@ import (
 	"time"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 )
@@ -20,14 +21,24 @@ const (
 	gptGatewayRetryFallback
 )
 
-// One external request may repeat its failed GPT channel three times, then
-// try one other channel. Failed unpublished attempts share its reservation.
+// Failed unpublished GPT attempts share one reservation and a bounded retry
+// window. Reserve the last retry for another channel when one is available.
 type gptGatewayRetry struct {
 	active        bool
 	originID      int
 	originRetries int
 	fallback      bool
 	attempts      int
+	settings      operation_setting.GPTRetrySetting
+	deadline      time.Time
+}
+
+func newGPTGatewayRetry() gptGatewayRetry {
+	return gptGatewayRetry{settings: operation_setting.GetGPTRetrySetting()}
+}
+
+func (retry *gptGatewayRetry) canDispatch(now time.Time) bool {
+	return !retry.active || retry.attempts <= retry.settings.MaxRetries && now.Before(retry.deadline)
 }
 
 func (retry *gptGatewayRetry) next(c *gin.Context, info *relaycommon.RelayInfo, failure *types.NewAPIError, channelID, remainingRetries int) gptGatewayRetryAction {
@@ -63,12 +74,13 @@ func (retry *gptGatewayRetry) next(c *gin.Context, info *relaycommon.RelayInfo, 
 			return gptGatewayRetryLegacy
 		}
 		retry.active, retry.originID = true, channelID
+		retry.deadline = time.Now().Add(time.Duration(retry.settings.RetryWindowSeconds) * time.Second)
 	}
-	if retry.attempts >= 5 || retry.fallback || channelID != retry.originID || c.Writer.Written() ||
+	if !retry.canDispatch(time.Now()) || retry.fallback || channelID != retry.originID || c.Writer.Written() ||
 		!shouldRetryUnpublishedRelayOutcome(c, info, failure, remainingRetries) {
 		return gptGatewayRetryStop
 	}
-	if (failure.StatusCode == http.StatusBadGateway || failure.StatusCode == http.StatusServiceUnavailable) && retry.originRetries < 3 {
+	if (failure.StatusCode == http.StatusBadGateway || failure.StatusCode == http.StatusServiceUnavailable) && retry.originRetries < retry.settings.MaxRetries-1 {
 		retry.originRetries++
 		return gptGatewayRetryOrigin
 	}
@@ -76,15 +88,19 @@ func (retry *gptGatewayRetry) next(c *gin.Context, info *relaycommon.RelayInfo, 
 	return gptGatewayRetryFallback
 }
 
-func (retry *gptGatewayRetry) waitForOriginRetry(ctx context.Context) bool {
+func (retry *gptGatewayRetry) waitForRetry(ctx context.Context) bool {
 	// Keep transient gateway errors from becoming an immediate request loop.
-	delay := 250 * time.Millisecond * time.Duration(1<<(retry.originRetries-1))
+	// The deadline only gates new attempts; it must not cancel an accepted stream.
+	delay := 250 * time.Millisecond * time.Duration(1<<min(max(retry.attempts-1, 0), 4))
+	if ctx.Err() != nil || !retry.canDispatch(time.Now()) || time.Until(retry.deadline) <= delay {
+		return false
+	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 		return false
 	case <-timer.C:
-		return ctx.Err() == nil
+		return ctx.Err() == nil && retry.canDispatch(time.Now())
 	}
 }
