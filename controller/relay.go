@@ -244,6 +244,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
+	gatewayRetry := gptGatewayRetry{}
 
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
 		relayInfo.RetryIndex = retryParam.GetRetry()
@@ -281,6 +282,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		common.SetContextKey(c, constant.ContextKeyRelayAttemptStartTime, relayInfo.AttemptStartTime)
 
+		gatewayRetry.attempts++
 		switch relayFormat {
 		case types.RelayFormatOpenAIRealtime:
 			newAPIError = relay.WssHelper(c, relayInfo)
@@ -315,13 +317,25 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		service.ReleaseCurrentChannelPoolLease(c)
 
-		if !shouldRetryRelayOutcome(c, relayInfo, newAPIError, common.RetryTimes-retryParam.GetRetry()) {
+		retryAction := gatewayRetry.next(c, relayInfo, newAPIError, channel.Id, common.RetryTimes-retryParam.GetRetry())
+		if retryAction == gptGatewayRetryStop || retryAction == gptGatewayRetryLegacy && !shouldRetryRelayOutcome(c, relayInfo, newAPIError, common.RetryTimes-retryParam.GetRetry()) {
 			break
 		}
 		if relayInfo.ResponsesStreamRetryActive {
 			relayInfo.ResponsesStreamRetryCount++
 		}
-		prepareRelayRetry(c, retryParam, channel.Id, !types.IsChannelError(newAPIError) && newAPIError.GetErrorCode() != types.ErrorCodeUpstreamStreamRetry)
+		if retryAction == gptGatewayRetryOrigin {
+			if !gatewayRetry.waitForOriginRetry(c.Request.Context()) {
+				break
+			}
+			// Reacquire the original channel's concurrency slot, without clearing
+			// its global cooldown or changing affinity for unrelated requests.
+			retryParam.PrepareForRetry(channel.Id, true)
+		} else if retryAction == gptGatewayRetryFallback {
+			retryParam.PrepareForRetry(channel.Id, false)
+		} else {
+			prepareRelayRetry(c, retryParam, channel.Id, !types.IsChannelError(newAPIError) && newAPIError.GetErrorCode() != types.ErrorCodeUpstreamStreamRetry)
+		}
 	}
 
 	useChannel := c.GetStringSlice("use_channel")
@@ -399,10 +413,10 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 	var channel *model.Channel
 	var selectGroup string
 	var err error
-	if providerChannelID := retryParam.TakeProviderRetryChannelID(); providerChannelID > 0 {
-		channel, err = model.CacheGetChannel(providerChannelID)
+	if retryChannelID := retryParam.TakeRetryChannelID(); retryChannelID > 0 {
+		channel, err = model.CacheGetChannel(retryChannelID)
 		if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled {
-			retryParam.SkipChannelID(providerChannelID)
+			retryParam.SkipChannelID(retryChannelID)
 			return getChannel(c, info, retryParam)
 		}
 		selectGroup = common.GetContextKeyString(c, constant.ContextKeyAutoGroup)
@@ -497,6 +511,10 @@ func shouldRetryRelayOutcome(c *gin.Context, relayInfo *relaycommon.RelayInfo, o
 	if relayInfo != nil && relayInfo.ResponsesStreamRetryActive && relayInfo.ResponsesStreamRetryCount >= 2 {
 		return false
 	}
+	return shouldRetryUnpublishedRelayOutcome(c, relayInfo, openaiErr, retryTimes)
+}
+
+func shouldRetryUnpublishedRelayOutcome(c *gin.Context, relayInfo *relaycommon.RelayInfo, openaiErr *types.NewAPIError, retryTimes int) bool {
 	if relayInfo != nil && relayInfo.HasAmbiguousUpstreamSubmission() {
 		return false
 	}

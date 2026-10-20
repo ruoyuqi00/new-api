@@ -21,7 +21,7 @@ type RetryParam struct {
 	ImageRequirements *model.ImageSelectionRequirements
 	resetNextTry      bool
 	skippedChannelIDs map[int]struct{}
-	providerChannelID int
+	retryChannelID    int
 }
 
 func (p *RetryParam) GetRetry() int {
@@ -50,21 +50,21 @@ func (p *RetryParam) ResetRetryNextTry() {
 	p.resetNextTry = true
 }
 
-func (p *RetryParam) PrepareForRetry(channelID int, providerAccountSelected bool) {
-	if providerAccountSelected {
-		p.providerChannelID = channelID
+func (p *RetryParam) PrepareForRetry(channelID int, repeatSelectedChannel bool) {
+	if repeatSelectedChannel {
+		p.retryChannelID = channelID
 	} else {
-		p.providerChannelID = 0
+		p.retryChannelID = 0
 		p.SkipChannelID(channelID)
 	}
 	p.ResetRetryNextTry()
 }
 
-// TakeProviderRetryChannelID returns the channel whose account pool should be
-// retried before normal channel selection, then consumes that preference.
-func (p *RetryParam) TakeProviderRetryChannelID() int {
-	channelID := p.providerChannelID
-	p.providerChannelID = 0
+// TakeRetryChannelID consumes the selected channel to repeat before normal
+// selection, for provider-account rotation or a bounded GPT gateway retry.
+func (p *RetryParam) TakeRetryChannelID() int {
+	channelID := p.retryChannelID
+	p.retryChannelID = 0
 	return channelID
 }
 

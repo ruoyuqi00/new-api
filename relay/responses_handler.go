@@ -96,7 +96,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 				if err != nil {
 					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 				}
-				info.ResponsesStreamRetryDisabled = !replayableResponsesBody(jsonData)
+				info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
 			}
 			requestBody = common.NewReplayableBodyReader(storage)
 		} else {
@@ -114,7 +114,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 					return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 				}
 			}
-			info.ResponsesStreamRetryDisabled = !replayableResponsesBody(jsonData)
+			info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
 			body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 			if err != nil {
 				return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -154,7 +154,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		}
 
 		logger.LogDebug(c, "requestBody: %s", jsonData)
-		info.ResponsesStreamRetryDisabled = !replayableResponsesBody(jsonData)
+		info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -228,10 +228,31 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	return nil
 }
 
-func replayableResponsesBody(data []byte) bool {
+// replayableGPTTextBody checks the final body, including passthrough and channel
+// overrides, before enabling extra retries for text-only GPT requests.
+func replayableGPTTextBody(data []byte) bool {
 	if !gjson.ValidBytes(data) || gjson.GetBytes(data, "previous_response_id").String() != "" ||
 		gjson.GetBytes(data, "background").Exists() {
 		return false
+	}
+	model := strings.ToLower(gjson.GetBytes(data, "model").String())
+	if strings.Contains(model, "audio") || strings.Contains(model, "image") {
+		return false
+	}
+	for _, field := range []string{"audio", "web_search_options"} {
+		value := gjson.GetBytes(data, field)
+		if value.Exists() && value.Type != gjson.Null {
+			return false
+		}
+	}
+	modalities := gjson.GetBytes(data, "modalities")
+	if modalities.Exists() && modalities.Type != gjson.Null && !modalities.IsArray() {
+		return false
+	}
+	for _, modality := range modalities.Array() {
+		if modality.String() != "text" {
+			return false
+		}
 	}
 	conversation := gjson.GetBytes(data, "conversation")
 	if conversation.Exists() && conversation.Type != gjson.Null {

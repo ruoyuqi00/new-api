@@ -99,13 +99,13 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 			Relay(c, types.RelayFormatOpenAIResponses)
 			var logs []model.Log
 			require.NoError(t, db.Where("user_id = ? AND type = ?", userID, model.LogTypeConsume).Find(&logs).Error)
-			assert.EqualValues(t, 1, calls[0].Load())
+			assert.EqualValues(t, 4, calls[0].Load())
 			if test.promptRule {
 				assert.Zero(t, calls[1].Load(), "rule fallback precedes ordinary priority")
 			} else {
 				assert.EqualValues(t, 1, calls[1].Load())
 			}
-			assert.Zero(t, calls[3].Load(), "at most two extra stream attempts are allowed")
+			assert.Zero(t, calls[3].Load(), "only one other channel may be attempted")
 			assert.Zero(t, calls[4].Load())
 			assert.NotContains(t, recorder.Body.String(), "resp_attempt_0")
 			if test.succeeds {
@@ -137,7 +137,7 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 				assert.Equal(t, startingQuota-18, user.Quota)
 				assert.Equal(t, 18, user.UsedQuota)
 			} else {
-				assert.EqualValues(t, 1, calls[2].Load())
+				assert.Zero(t, calls[2].Load(), "the failed fallback must not trigger another channel")
 				assert.Equal(t, http.StatusBadGateway, recorder.Code)
 				assert.Contains(t, recorder.Header().Get("Content-Type"), "application/json")
 				assert.Empty(t, logs)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,9 +55,9 @@ func TestRelayTimingUsesFinalAttemptWithoutChangingBilling(t *testing.T) {
 			inputModerationEnabled = func() bool { return false }
 			withTieredBillingConfig(t, map[string]string{tc.model: "tiered_expr"}, map[string]string{tc.model: "p * 2 + c * 8"})
 			service.InitHttpClient()
-			firstRequests := make(chan struct{}, 1)
+			var firstRequests atomic.Int32
 			failed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				firstRequests <- struct{}{}
+				firstRequests.Add(1)
 				if tc.emptyStreamFailure {
 					w.Header().Set("Content-Type", "text/event-stream")
 					fmt.Fprintf(w, "data: {\"id\":\"chat_empty\",\"object\":\"chat.completion.chunk\",\"model\":%q,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n", tc.model)
@@ -67,9 +68,9 @@ func TestRelayTimingUsesFinalAttemptWithoutChangingBilling(t *testing.T) {
 				fmt.Fprint(w, `{"error":{"type":"upstream_error","message":"unavailable"}}`)
 			}))
 			t.Cleanup(failed.Close)
-			finalRequests := make(chan struct{}, 1)
+			var finalRequests atomic.Int32
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				finalRequests <- struct{}{}
+				finalRequests.Add(1)
 				assert.Equal(t, tc.path, r.URL.Path)
 				if !tc.stream {
 					w.Header().Set("Content-Type", "application/json")
@@ -134,8 +135,15 @@ data: {"type":"message_stop"}
 			c.Set("auto_ban", false)
 			Relay(c, tc.format)
 			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-			require.Len(t, finalRequests, 1)
-			assert.Equal(t, tc.retry, len(firstRequests) == 1)
+			require.EqualValues(t, 1, finalRequests.Load())
+			wantFailedAttempts := 0
+			if tc.retry {
+				wantFailedAttempts = 1
+				if strings.HasPrefix(tc.model, "gpt-") {
+					wantFailedAttempts = 4
+				}
+			}
+			assert.EqualValues(t, wantFailedAttempts, firstRequests.Load())
 			var logs []model.Log
 			require.NoError(t, db.Where("user_id = ? AND type = ?", userID, model.LogTypeConsume).Find(&logs).Error)
 			require.Len(t, logs, 1)

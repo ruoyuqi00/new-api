@@ -1,0 +1,294 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/model_setting"
+	"github.com/QuantumNous/new-api/types"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
+	for caseIndex, test := range []struct {
+		name            string
+		status          int
+		firstStatus     int
+		originSuccess   int
+		fallbackSuccess bool
+		singleChannel   bool
+		streamFailure   bool
+		requestPath     string
+		nonStream       bool
+		defaultCooldown bool
+		modelName       string
+		extraJSON       string
+		paramOverride   string
+		passThrough     bool
+		disableRetries  bool
+		viaResponses    bool
+		memoryCache     bool
+		disableOrigin   bool
+		wantCalls       []string
+		wantSuccess     bool
+	}{
+		{name: "502_recovers_on_third_original_retry", status: 502, originSuccess: 4, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
+		{name: "503_recovers_on_second_original_retry", status: 503, originSuccess: 3, wantCalls: []string{"origin", "origin", "origin"}, wantSuccess: true},
+		{name: "502_uses_exactly_one_fallback", status: 502, fallbackSuccess: true, memoryCache: true, wantCalls: []string{"origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "503_exhausts_both_channels", status: 503, wantCalls: []string{"origin", "origin", "origin", "origin", "fallback"}},
+		{name: "single_channel_still_gets_three_retries", status: 502, singleChannel: true, wantCalls: []string{"origin", "origin", "origin", "origin"}},
+		{name: "unpublished_stream_obeys_new_budget", streamFailure: true, fallbackSuccess: true, wantCalls: []string{"origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "chat_completions_retries_502", status: 502, originSuccess: 4, requestPath: "/v1/chat/completions", nonStream: true, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
+		{name: "nonstream_responses_retry_503", status: 503, originSuccess: 3, nonStream: true, wantCalls: []string{"origin", "origin", "origin"}, wantSuccess: true},
+		{name: "repeat_does_not_clear_shared_cooldown", status: 502, originSuccess: 4, defaultCooldown: true, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
+		{name: "non_gpt_uses_legacy_fallback", modelName: "other-text-model", status: 502, nonStream: true, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "429_uses_legacy_fallback", status: 429, nonStream: true, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "legacy_fallback_does_not_become_new_origin", firstStatus: 429, status: 502, wantCalls: []string{"origin", "fallback", "must-not-call"}},
+		{name: "retry_disabled_is_respected", disableRetries: true, status: 502, wantCalls: []string{"origin"}},
+		{name: "audio_model_uses_legacy_fallback", modelName: "gpt-4o-audio-preview", requestPath: "/v1/chat/completions", nonStream: true, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "passthrough_audio_uses_legacy_fallback", requestPath: "/v1/chat/completions", nonStream: true, passThrough: true, extraJSON: `,"modalities":["text","audio"],"audio":{"voice":"alloy","format":"wav"}`, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "override_audio_uses_legacy_fallback", requestPath: "/v1/chat/completions", nonStream: true, paramOverride: `{"modalities":["text","audio"],"audio":{"voice":"alloy","format":"wav"}}`, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "builtin_search_uses_legacy_fallback", requestPath: "/v1/chat/completions", nonStream: true, extraJSON: `,"web_search_options":{}`, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "chat_converted_to_responses_retries_origin", requestPath: "/v1/chat/completions", nonStream: true, viaResponses: true, status: 502, originSuccess: 4, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
+		{name: "disabled_origin_is_not_forced_enabled", status: 502, disableOrigin: true, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			modelName := test.modelName
+			if modelName == "" {
+				modelName = "gpt-4.1-mini"
+			}
+			db := setupModelListControllerTestDB(t)
+			require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}))
+			restoreRelayInputModerationGlobals(t)
+			common.LogConsumeEnabled, common.BatchUpdateEnabled, common.MemoryCacheEnabled = true, false, false
+			common.RetryTimes, constant.CountToken, setting.CheckSensitiveEnabled = 3, false, false
+			if test.disableRetries {
+				common.RetryTimes = 0
+			}
+			previousRecovery, previousTimeout := constant.StreamUsageDrainEnabled, constant.StreamingTimeout
+			constant.StreamUsageDrainEnabled, constant.StreamingTimeout = true, 30
+			t.Cleanup(func() {
+				constant.StreamUsageDrainEnabled, constant.StreamingTimeout = previousRecovery, previousTimeout
+			})
+			inputModerationEnabled = func() bool { return false }
+			global := model_setting.GetGlobalSettings()
+			previousGlobal := *global
+			global.PassThroughRequestEnabled = false
+			global.ChatCompletionsToResponsesPolicy = model_setting.ChatCompletionsToResponsesPolicy{Enabled: test.viaResponses, AllChannels: true, ModelPatterns: []string{".*"}}
+			t.Cleanup(func() { *global = previousGlobal })
+			withTieredBillingConfig(t, map[string]string{modelName: "tiered_expr"}, map[string]string{modelName: "p * 2 + c * 8"})
+			service.InitHttpClient()
+			var mu sync.Mutex
+			var calls []string
+			originCalls := 0
+			channels := make(map[string]*model.Channel)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if !assert.NoError(t, err) {
+					return
+				}
+				assert.Contains(t, string(body), "retry the same request")
+				name := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+				competingLease, acquired, err := model.AcquireChannelPoolLease(channels[name])
+				assert.NoError(t, err)
+				assert.False(t, acquired, "every dispatched attempt must occupy its channel's only concurrency slot")
+				competingLease.Release()
+				mu.Lock()
+				calls = append(calls, name)
+				if name == "origin" {
+					originCalls++
+				}
+				success := name == "origin" && test.originSuccess > 0 && originCalls == test.originSuccess || name == "fallback" && test.fallbackSuccess
+				mu.Unlock()
+				if !success && !test.streamFailure {
+					if name == "origin" && test.disableOrigin {
+						assert.NoError(t, db.Model(&model.Channel{}).Where("id = ?", channels[name].Id).Update("status", common.ChannelStatusManuallyDisabled).Error)
+					}
+					w.Header().Set("Content-Type", "application/json")
+					status := test.status
+					if name == "origin" && originCalls == 1 && test.firstStatus != 0 {
+						status = test.firstStatus
+					}
+					w.WriteHeader(status)
+					fmt.Fprint(w, `{"error":{"type":"server_error","message":"temporarily unavailable"}}`)
+					return
+				}
+				if success && test.nonStream {
+					w.Header().Set("Content-Type", "application/json")
+					if test.requestPath == "/v1/chat/completions" && !test.viaResponses {
+						fmt.Fprint(w, `{"id":"chat_success","model":"gpt-4.1-mini","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}`)
+					} else {
+						fmt.Fprint(w, `{"id":"resp_success","model":"gpt-4.1-mini","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"success"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`)
+					}
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				if !success {
+					fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_failed_private\"}}\n\ndata: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n")
+					return
+				}
+				fmt.Fprint(w, "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_success\",\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2,\"total_tokens\":12}}}\n\n")
+			}))
+			t.Cleanup(upstream.Close)
+			const userID, tokenID, quota = 9401, 9402, 1000000
+			seedRelayInputModerationUserAndToken(t, db, userID, tokenID, quota)
+			var origin model.Channel
+			for index, name := range []string{"origin", "fallback", "must-not-call"} {
+				if test.singleChannel && index > 0 {
+					continue
+				}
+				priority := int64(100 - index)
+				channel := model.Channel{Id: 97000 + caseIndex*10 + index, Name: name, Type: constant.ChannelTypeOpenAI, Key: "local-retry-fixture", Status: common.ChannelStatusEnabled,
+					BaseURL: common.GetPointer(upstream.URL + "/" + name), Models: modelName, Group: "default", Priority: &priority, OtherSettings: `{"channel_pool_cooldown_seconds":-1,"channel_pool_concurrency_limit":1}`}
+				if test.passThrough {
+					channel.Setting = common.GetPointer(`{"pass_through_body_enabled":true}`)
+				}
+				if test.paramOverride != "" {
+					channel.ParamOverride = &test.paramOverride
+				}
+				if test.defaultCooldown {
+					channel.OtherSettings = `{"channel_pool_concurrency_limit":1}`
+				}
+				require.NoError(t, db.Create(&channel).Error)
+				channels[name] = &channel
+				require.NoError(t, db.Create(&model.Ability{Group: "default", Model: modelName, ChannelId: channel.Id, Enabled: true, Priority: &priority, Weight: 100}).Error)
+				if index == 0 {
+					origin = channel
+				}
+			}
+			if test.memoryCache {
+				common.MemoryCacheEnabled = true
+				model.InitChannelCache()
+			}
+			c, recorder := newRelayInputModerationContext(t, userID, tokenID, quota, false)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-4.1-mini","input":"retry the same request","stream":true,"max_output_tokens":128}`))
+			c.Request.Header.Set("Content-Type", "application/json")
+			var relayFormat types.RelayFormat = types.RelayFormatOpenAIResponses
+			if test.nonStream {
+				path := test.requestPath
+				if path == "" {
+					path = "/v1/responses"
+				}
+				body := `{"model":"gpt-4.1-mini","input":"retry the same request","stream":false}`
+				if path == "/v1/chat/completions" {
+					body = `{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"retry the same request"}],"stream":false}`
+					relayFormat = types.RelayFormatOpenAI
+				}
+				body = strings.ReplaceAll(body, "gpt-4.1-mini", modelName)
+				body = strings.TrimSuffix(body, "}") + test.extraJSON + "}"
+				c.Request = httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				c.Request.Header.Set("Content-Type", "application/json")
+			}
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, modelName)
+			common.SetContextKey(c, constant.ContextKeyChannelId, origin.Id)
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeOpenAI)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, origin.GetBaseURL())
+			common.SetContextKey(c, constant.ContextKeyChannelKey, "local-retry-fixture")
+			require.Nil(t, middleware.SetupContextForSelectedChannel(c, &origin, modelName))
+			acquired, err := service.TryAcquireChannelPoolLease(c, &origin)
+			require.NoError(t, err)
+			require.True(t, acquired)
+			t.Cleanup(func() { service.ReleaseCurrentChannelPoolLease(c) })
+			c.Set("auto_ban", false)
+			Relay(c, relayFormat)
+			mu.Lock()
+			assert.Equal(t, test.wantCalls, calls)
+			mu.Unlock()
+			for _, channel := range channels {
+				lease, acquired, err := model.AcquireChannelPoolLease(channel)
+				assert.NoError(t, err)
+				assert.True(t, acquired, "all attempts release their concurrency leases")
+				lease.Release()
+			}
+			assert.NotContains(t, recorder.Body.String(), "resp_failed_private")
+			var logs []model.Log
+			require.NoError(t, db.Where("user_id=? AND type=?", userID, model.LogTypeConsume).Find(&logs).Error)
+			if test.wantSuccess {
+				assert.Equal(t, http.StatusOK, recorder.Code)
+				if test.nonStream {
+					assert.Contains(t, recorder.Body.String(), "success")
+				} else {
+					assert.Contains(t, recorder.Body.String(), "response.completed")
+				}
+				require.Len(t, logs, 1)
+				assert.Equal(t, 18, logs[0].Quota)
+				var user model.User
+				require.NoError(t, db.First(&user, userID).Error)
+				assert.Equal(t, quota-18, user.Quota)
+				assert.Equal(t, 18, user.UsedQuota)
+				if test.defaultCooldown {
+					assert.True(t, model.ChannelPoolCandidateStatusFor(&origin, "default", "gpt-4.1-mini").CoolingDown, "a request retry must not clear the shared cooldown")
+				}
+			} else {
+				assert.GreaterOrEqual(t, recorder.Code, 500)
+				assert.Empty(t, logs)
+				require.Eventually(t, func() bool {
+					var user model.User
+					var token model.Token
+					return db.First(&user, userID).Error == nil && db.First(&token, tokenID).Error == nil && user.Quota == quota && token.RemainQuota == quota && user.UsedQuota == 0 && token.UsedQuota == 0
+				}, time.Second, time.Millisecond)
+			}
+		})
+	}
+}
+
+func TestGPTGatewayRetryPreservesSafetyBoundaries(t *testing.T) {
+	previousRecovery := constant.StreamUsageDrainEnabled
+	constant.StreamUsageDrainEnabled = true
+	t.Cleanup(func() { constant.StreamUsageDrainEnabled = previousRecovery })
+	for _, test := range []struct {
+		name      string
+		configure func(*gin.Context, *relaycommon.RelayInfo)
+	}{
+		{name: "client_cancelled", configure: func(c *gin.Context, _ *relaycommon.RelayInfo) {
+			ctx, cancel := context.WithCancel(c.Request.Context())
+			cancel()
+			c.Request = c.Request.WithContext(ctx)
+		}},
+		{name: "response_started", configure: func(c *gin.Context, _ *relaycommon.RelayInfo) { c.Writer.WriteHeaderNow() }},
+		{name: "ambiguous_submission", configure: func(_ *gin.Context, info *relaycommon.RelayInfo) {
+			attempt := info.BeginUpstreamRequestAttempt()
+			attempt.MarkRequestWritten()
+			attempt.MarkAmbiguousIfPotentiallySent()
+		}},
+		{name: "accepted_stream", configure: func(c *gin.Context, info *relaycommon.RelayInfo) {
+			info.EnableStreamRecovery()
+			info.StartStreamRecoveryAttempt(c.Request.Context())
+			info.MarkStreamAccepted()
+		}},
+		{name: "pinned_channel", configure: func(c *gin.Context, _ *relaycommon.RelayInfo) { c.Set("specific_channel_id", 1) }},
+		{name: "non_replayable_override_on_next_attempt", configure: func(_ *gin.Context, info *relaycommon.RelayInfo) { info.ResponsesStreamRetryDisabled = true }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := newRelayRetryTestContext(t, false)
+			info := &relaycommon.RelayInfo{OriginModelName: "gpt-4.1-mini", IsStream: true}
+			t.Cleanup(info.FinishStreamRecovery)
+			retry := gptGatewayRetry{active: true, originID: 1, originRetries: 1, attempts: 2}
+			test.configure(c, info)
+			assert.Equal(t, gptGatewayRetryStop, retry.next(c, info, retryableRelayTestError(502), 1, 3))
+		})
+	}
+}
+
+func TestGPTGatewayRetryCancellationInterruptsBackoff(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	retry := gptGatewayRetry{originRetries: 1}
+	assert.False(t, retry.waitForOriginRetry(ctx))
+}

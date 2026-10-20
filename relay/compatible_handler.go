@@ -25,6 +25,7 @@ import (
 
 func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
+	info.GPTGatewayRetryDisabled = true
 
 	textReq, ok := info.Request.(*dto.GeneralOpenAIRequest)
 	if !ok {
@@ -109,6 +110,13 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
 		if !injectPromptCacheKeyEnabled {
+			if !storage.IsDisk() {
+				jsonData, err := storage.Bytes()
+				if err != nil {
+					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
+				}
+				info.GPTGatewayRetryDisabled = !replayableGPTTextBody(jsonData)
+			}
 			if common.DebugEnabled {
 				if debugBytes, bErr := storage.Bytes(); bErr == nil {
 					logger.LogDebug(c, "requestBody: %s", debugBytes)
@@ -124,6 +132,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			if err != nil {
 				return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 			}
+			info.GPTGatewayRetryDisabled = !replayableGPTTextBody(jsonData)
 			body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 			if err != nil {
 				return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -200,6 +209,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		}
 
 		logger.LogDebug(c, "text request body: %s", jsonData)
+		info.GPTGatewayRetryDisabled = !replayableGPTTextBody(jsonData)
 
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {

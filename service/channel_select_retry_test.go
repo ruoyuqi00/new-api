@@ -37,8 +37,8 @@ func TestRetryParamKeepsPooledChannelEligibleForAnotherAccount(t *testing.T) {
 
 	assert.Equal(t, 2, param.GetRetry())
 	assert.NotContains(t, param.ChannelSelectionOptions().SkipChannelIDs, 42)
-	assert.Equal(t, 42, param.TakeProviderRetryChannelID())
-	assert.Zero(t, param.TakeProviderRetryChannelID())
+	assert.Equal(t, 42, param.TakeRetryChannelID())
+	assert.Zero(t, param.TakeRetryChannelID())
 }
 
 func TestRetryParamClearsProviderChannelWhenChannelMustFailOver(t *testing.T) {
@@ -48,6 +48,6 @@ func TestRetryParamClearsProviderChannelWhenChannelMustFailOver(t *testing.T) {
 	param.PrepareForRetry(42, true)
 	param.PrepareForRetry(42, false)
 
-	assert.Zero(t, param.TakeProviderRetryChannelID())
+	assert.Zero(t, param.TakeRetryChannelID())
 	assert.Contains(t, param.ChannelSelectionOptions().SkipChannelIDs, 42)
 }

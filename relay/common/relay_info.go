@@ -299,6 +299,7 @@ type RelayInfo struct {
 	StreamEstimatedTerminalSent       bool
 	StreamIncompleteReason            string
 	ResponsesStreamRetryDisabled      bool
+	GPTGatewayRetryDisabled           bool // Final Chat/Completions body is outside safe GPT text replay.
 	ResponsesStreamRetryCount         int
 	ResponsesStreamRetryActive        bool
 	DeferStreamResponseHeaders        bool
@@ -326,6 +327,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.StreamEstimatedTerminalSent = false
 	info.StreamIncompleteReason = ""
 	info.ResponsesStreamRetryDisabled = false
+	info.GPTGatewayRetryDisabled = false
 	info.DeferStreamResponseHeaders = false
 	info.BeforeStreamPing = nil
 	info.upstreamAttempt.Store(nil)
