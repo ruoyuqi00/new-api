@@ -65,7 +65,16 @@ func GetQualityMonitorOptions(c *gin.Context) {
 		qualityMonitorFailure(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": options})
+	filter := model.QualityMonitorResultFilter{Admin: c.GetInt("role") >= common.RoleAdminUser}
+	for group := range groups {
+		filter.AllowedGroups = append(filter.AllowedGroups, group)
+	}
+	scopes, err := model.ListQualityMonitorResultScopes(filter)
+	if err != nil {
+		qualityMonitorFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"models": options.Models, "groups": options.Groups, "result_scopes": scopes}})
 }
 
 func GetQualityMonitorPlans(c *gin.Context) {

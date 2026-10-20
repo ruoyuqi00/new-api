@@ -39,6 +39,7 @@ export type QualityMonitorPlan = QualityMonitorPlanInput & {
 export type QualityMonitorOptions = {
   models: string[]
   groups: { name: string; models: string[] }[]
+  result_scopes?: { plan_id: number; group: string; model: string }[]
 }
 
 export type QualityMonitorResult = {

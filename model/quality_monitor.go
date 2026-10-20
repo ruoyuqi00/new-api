@@ -219,12 +219,11 @@ type QualityMonitorResultFilter struct {
 	PageSize      int
 }
 
-func ListQualityMonitorResults(f QualityMonitorResultFilter) ([]QualityMonitorResult, int64, error) {
-	items := make([]QualityMonitorResult, 0)
+func qualityMonitorResultsQuery(f QualityMonitorResultFilter) *gorm.DB {
 	query := DB.Model(&QualityMonitorResult{})
 	if !f.Admin {
 		if len(f.AllowedGroups) == 0 {
-			return items, 0, nil
+			return query.Where("1 = 0")
 		}
 		query = query.Where(commonGroupCol+" IN ?", f.AllowedGroups).Where("plan_id IN (?)", DB.Model(&QualityMonitorPlan{}).Select("id").Where("published = ?", true))
 	}
@@ -237,6 +236,27 @@ func ListQualityMonitorResults(f QualityMonitorResultFilter) ([]QualityMonitorRe
 	if f.PlanID > 0 {
 		query = query.Where("plan_id = ?", f.PlanID)
 	}
+	return query
+}
+
+// Gallery metadata deliberately exposes only the dimensions needed to browse
+// persisted results, independently of live channel abilities and pagination.
+type QualityMonitorGalleryScope struct {
+	PlanID int    `json:"plan_id"`
+	Group  string `json:"group"`
+	Model  string `json:"model"`
+}
+
+func ListQualityMonitorResultScopes(f QualityMonitorResultFilter) ([]QualityMonitorGalleryScope, error) {
+	scopes := make([]QualityMonitorGalleryScope, 0)
+	columns := "plan_id, " + commonGroupCol + ", model"
+	err := qualityMonitorResultsQuery(f).Distinct(columns).Order(columns).Scan(&scopes).Error
+	return scopes, err
+}
+
+func ListQualityMonitorResults(f QualityMonitorResultFilter) ([]QualityMonitorResult, int64, error) {
+	items := make([]QualityMonitorResult, 0)
+	query := qualityMonitorResultsQuery(f)
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err

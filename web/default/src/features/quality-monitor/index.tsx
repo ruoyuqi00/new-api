@@ -16,27 +16,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  AlertCircleIcon,
-  BrainIcon,
-  CheckmarkCircle02Icon,
-  RefreshIcon,
-} from '@hugeicons/core-free-icons'
+import { BrainIcon, RefreshIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -52,6 +40,7 @@ import {
 } from './api'
 import { PlanManager } from './components/plan-manager'
 import { ResultsHistory } from './components/results-history'
+import { getGalleryGroups } from './lib/gallery-scopes'
 import type { QualityMonitorFilters } from './types'
 
 export function QualityMonitor() {
@@ -73,11 +62,30 @@ export function QualityMonitor() {
     queryFn: getQualityMonitorOptions,
     staleTime: 30_000,
   })
+  const galleryGroups = useMemo(
+    () => getGalleryGroups(options.data?.result_scopes, filters.plan_id),
+    [options.data?.result_scopes, filters.plan_id]
+  )
+  const selectedGroup =
+    galleryGroups.find((group) => group.name === filters.group) ??
+    galleryGroups[0]
+  const selectedModel = selectedGroup?.models.includes(filters.model)
+    ? filters.model
+    : ''
+  const effectiveFilters = {
+    ...filters,
+    group: selectedGroup?.name ?? '',
+    model: selectedModel,
+    page:
+      selectedGroup?.name === filters.group && selectedModel === filters.model
+        ? filters.page
+        : 1,
+  }
   const results = useQuery({
-    queryKey: ['quality-monitor', 'results', filters],
-    queryFn: () => getQualityMonitorResults(filters),
+    queryKey: ['quality-monitor', 'results', effectiveFilters],
+    queryFn: () => getQualityMonitorResults(effectiveFilters),
     staleTime: 15_000,
-    enabled: activeTab === 'results',
+    enabled: activeTab === 'results' && selectedGroup !== undefined,
   })
   const plans = useQuery({
     queryKey: ['quality-monitor', 'plans'],
@@ -115,16 +123,12 @@ export function QualityMonitor() {
       void queryClient.invalidateQueries({
         queryKey: ['quality-monitor', 'plans'],
       })
+      void queryClient.invalidateQueries({
+        queryKey: ['quality-monitor', 'options'],
+      })
     }
   }, [isRunning, task, queryClient])
   const items = results.data?.items ?? []
-  const passed = items.filter(
-    (result) => (result.review_status || result.status) === 'passed'
-  ).length
-  const wrong = items.filter(
-    (result) => (result.review_status || result.status) === 'failed'
-  ).length
-  const errors = items.filter((result) => result.status === 'error').length
 
   return (
     <SectionPageLayout>
@@ -149,24 +153,7 @@ export function QualityMonitor() {
         </Button>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-5 pb-4'>
-          <Card className='border-primary/20 from-primary/10 via-card to-card relative border bg-gradient-to-br'>
-            <CardHeader className='gap-3 sm:pr-20'>
-              <HugeiconsIcon
-                icon={BrainIcon}
-                className='text-primary size-7'
-                aria-hidden='true'
-              />
-              <CardTitle className='text-xl tracking-tight sm:text-2xl'>
-                {t('A closer look at model answers')}
-              </CardTitle>
-              <CardDescription className='max-w-3xl leading-relaxed'>
-                {t(
-                  'Compare real answers from GPT and Claude 5.5 models across your groups with repeatable questions.'
-                )}
-              </CardDescription>
-            </CardHeader>
-          </Card>
+        <div className='mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-5 pb-4'>
           {options.isError && (
             <Alert variant='destructive'>
               <AlertDescription>
@@ -187,12 +174,16 @@ export function QualityMonitor() {
             onValueChange={(value) => setTab(String(value))}
             className='gap-4'
           >
-            <TabsList>
-              <TabsTrigger value='results'>{t('Probe results')}</TabsTrigger>
-              {isAdmin && (
-                <TabsTrigger value='plans'>{t('Monitoring plans')}</TabsTrigger>
-              )}
-            </TabsList>
+            {isAdmin && (
+              <TabsList>
+                <TabsTrigger value='results'>{t('Probe results')}</TabsTrigger>
+                {isAdmin && (
+                  <TabsTrigger value='plans'>
+                    {t('Monitoring plans')}
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            )}
             <TabsContent value='results' className='flex flex-col gap-4'>
               <div className='flex flex-col flex-wrap gap-3 sm:flex-row'>
                 {isAdmin && (
@@ -208,6 +199,8 @@ export function QualityMonitor() {
                         setFilters((previous) => ({
                           ...previous,
                           plan_id: Number(event.target.value) || undefined,
+                          group: '',
+                          model: '',
                           page: 1,
                         }))
                       }
@@ -223,122 +216,87 @@ export function QualityMonitor() {
                     </NativeSelect>
                   </Field>
                 )}
-                <Field className='sm:max-w-xs'>
-                  <FieldLabel htmlFor='quality-group-filter'>
-                    {t('Group')}
-                  </FieldLabel>
-                  <NativeSelect
-                    className='w-full'
-                    id='quality-group-filter'
-                    value={filters.group}
-                    onChange={(event) =>
-                      setFilters((previous) => ({
-                        ...previous,
-                        group: event.target.value,
-                        page: 1,
-                      }))
-                    }
-                  >
-                    <NativeSelectOption value=''>
-                      {t('All groups')}
-                    </NativeSelectOption>
-                    {options.data?.groups.map((group) => (
-                      <NativeSelectOption key={group.name} value={group.name}>
-                        {group.name}
+                {selectedGroup && selectedGroup.models.length > 1 && (
+                  <Field className='sm:max-w-xs'>
+                    <FieldLabel htmlFor='quality-model-filter'>
+                      {t('Model')}
+                    </FieldLabel>
+                    <NativeSelect
+                      className='w-full'
+                      id='quality-model-filter'
+                      value={selectedModel}
+                      onChange={(event) =>
+                        setFilters((previous) => ({
+                          ...previous,
+                          group: selectedGroup.name,
+                          model: event.target.value,
+                          page: 1,
+                        }))
+                      }
+                    >
+                      <NativeSelectOption value=''>
+                        {t('All models')}
                       </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <Field className='sm:max-w-xs'>
-                  <FieldLabel htmlFor='quality-model-filter'>
-                    {t('Model')}
-                  </FieldLabel>
-                  <NativeSelect
-                    className='w-full'
-                    id='quality-model-filter'
-                    value={filters.model}
-                    onChange={(event) =>
-                      setFilters((previous) => ({
-                        ...previous,
-                        model: event.target.value,
-                        page: 1,
-                      }))
-                    }
-                  >
-                    <NativeSelectOption value=''>
-                      {t('All models')}
-                    </NativeSelectOption>
-                    {options.data?.models.map((model) => (
-                      <NativeSelectOption key={model} value={model}>
-                        {model}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </Field>
+                      {selectedGroup.models.map((model) => (
+                        <NativeSelectOption key={model} value={model}>
+                          {model}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                )}
               </div>
-              <div className='grid gap-3 sm:grid-cols-3'>
-                <Card size='sm'>
-                  <CardHeader>
-                    <CardDescription className='flex items-center gap-2'>
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle02Icon}
-                        className='text-success size-4'
-                        aria-hidden='true'
-                      />
-                      {t('Passed')}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className='text-2xl font-semibold tabular-nums'>
-                      {passed}
-                    </p>
-                    <p className='text-muted-foreground mt-1 text-xs'>
-                      {t('On this page')}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card size='sm'>
-                  <CardHeader>
-                    <CardDescription className='flex items-center gap-2'>
-                      <HugeiconsIcon
-                        icon={AlertCircleIcon}
-                        className='text-warning size-4'
-                        aria-hidden='true'
-                      />
-                      {t('Answer did not match')}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className='text-2xl font-semibold tabular-nums'>
-                      {wrong}
-                    </p>
-                    <p className='text-muted-foreground mt-1 text-xs'>
-                      {t('On this page')}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card size='sm'>
-                  <CardHeader>
-                    <CardDescription className='flex items-center gap-2'>
-                      <HugeiconsIcon
-                        icon={AlertCircleIcon}
-                        className='text-destructive size-4'
-                        aria-hidden='true'
-                      />
-                      {t('Call failed')}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className='text-2xl font-semibold tabular-nums'>
-                      {errors}
-                    </p>
-                    <p className='text-muted-foreground mt-1 text-xs'>
-                      {t('On this page')}
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
-              {results.isLoading && <Skeleton className='h-64 rounded-xl' />}
+              {galleryGroups.length > 0 && (
+                <section
+                  aria-label={t('Monitored groups')}
+                  className='flex min-w-0 flex-col gap-3'
+                >
+                  <p className='text-muted-foreground text-xs font-medium'>
+                    {t('Monitored groups')}
+                  </p>
+                  <div className='flex flex-wrap gap-2'>
+                    {galleryGroups.map((group) => (
+                      <Button
+                        key={group.name}
+                        type='button'
+                        variant='outline'
+                        aria-pressed={selectedGroup?.name === group.name}
+                        className='aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-primary h-auto min-h-12 max-w-full justify-start rounded-xl px-4 py-3'
+                        onClick={() =>
+                          setFilters((previous) => ({
+                            ...previous,
+                            group: group.name,
+                            model: '',
+                            page: 1,
+                          }))
+                        }
+                      >
+                        <HugeiconsIcon
+                          icon={BrainIcon}
+                          className='size-5 shrink-0'
+                          aria-hidden='true'
+                        />
+                        <span className='truncate'>{group.name}</span>
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              )}
+              {selectedGroup && (
+                <div className='mt-2 flex flex-wrap items-center gap-2'>
+                  <h2 className='min-w-0 text-lg font-semibold [overflow-wrap:anywhere]'>
+                    {selectedGroup.name}
+                  </h2>
+                  {selectedGroup.models.length === 1 && (
+                    <span className='text-muted-foreground rounded-md border px-2 py-1 font-mono text-[11px] [overflow-wrap:anywhere]'>
+                      {selectedGroup.models[0]}
+                    </span>
+                  )}
+                </div>
+              )}
+              {(options.isLoading || results.isLoading) && (
+                <Skeleton className='h-64 rounded-xl' />
+              )}
               {results.isError && (
                 <Alert variant='destructive'>
                   <AlertDescription>
@@ -354,19 +312,22 @@ export function QualityMonitor() {
                   </AlertDescription>
                 </Alert>
               )}
-              {!results.isLoading && !results.isError && (
-                <ResultsHistory
-                  items={items}
-                  total={results.data?.total ?? 0}
-                  page={filters.page}
-                  pageSize={filters.page_size}
-                  isAdmin={isAdmin}
-                  isFetching={results.isFetching}
-                  onPageChange={(page) =>
-                    setFilters((previous) => ({ ...previous, page }))
-                  }
-                />
-              )}
+              {!options.isLoading &&
+                !options.isError &&
+                !results.isLoading &&
+                !results.isError && (
+                  <ResultsHistory
+                    items={items}
+                    total={results.data?.total ?? 0}
+                    page={effectiveFilters.page}
+                    pageSize={filters.page_size}
+                    isAdmin={isAdmin}
+                    isFetching={results.isFetching}
+                    onPageChange={(page) =>
+                      setFilters({ ...effectiveFilters, page })
+                    }
+                  />
+                )}
             </TabsContent>
             {isAdmin && (
               <TabsContent value='plans'>

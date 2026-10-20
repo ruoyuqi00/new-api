@@ -24,6 +24,12 @@ export type ArtworkAnswer = {
   offset: number
 }
 
+export function hasArtworkMarkup(answer: string): boolean {
+  return /(?:```(?:html|svg)\b|<!doctype\s+html\b|<(?:html|svg|canvas)\b)/i.test(
+    answer
+  )
+}
+
 // Only complete HTML documents or explicitly labelled HTML fences are treated
 // as pages. This never parses model output into the application's document.
 export function extractArtworkAnswers(answer: string): ArtworkAnswer[] {

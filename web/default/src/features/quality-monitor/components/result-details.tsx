@@ -33,7 +33,7 @@ import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { extractArtworkAnswers } from '../lib/artwork-answers'
+import { extractArtworkAnswers, hasArtworkMarkup } from '../lib/artwork-answers'
 import type { QualityMonitorResult } from '../types'
 import { AnswerPreview } from './answer-preview'
 
@@ -78,6 +78,7 @@ export function ResultDetails(props: {
     [result.answer]
   )
   const [sourceOpen, setSourceOpen] = useState(false)
+  const artworkAnswer = artworks.length > 0 || hasArtworkMarkup(result.answer)
   const outputTokens =
     result.usage_source === 'estimated' ? null : result.output_tokens
   let routingLabel = t('No prompt rule applied; using normal routing')
@@ -92,7 +93,7 @@ export function ResultDetails(props: {
         <span className='text-muted-foreground text-xs'>
           {t('Reasoning effort')}: {result.reasoning_effort}
         </span>
-        {(props.isAdmin || artworks.length === 0) && (
+        {(props.isAdmin || !artworkAnswer) && (
           <Button
             type='button'
             variant='outline'
@@ -132,6 +133,11 @@ export function ResultDetails(props: {
         </div>
       )}
       {artworks.length > 0 && <AnswerPreview artworks={artworks} />}
+      {artworkAnswer && artworks.length === 0 && (
+        <p className='text-muted-foreground rounded-xl border p-6 text-center text-sm'>
+          {t('Animation preview unavailable')}
+        </p>
+      )}
       <dl className='grid min-w-0 gap-4'>
         <div>
           <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
@@ -149,7 +155,7 @@ export function ResultDetails(props: {
             {result.expected_answer || t('Not provided')}
           </dd>
         </div>
-        {artworks.length === 0 && (
+        {!artworkAnswer && (
           <div>
             <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
               {t('Actual answer')}
@@ -160,7 +166,7 @@ export function ResultDetails(props: {
           </div>
         )}
       </dl>
-      {props.isAdmin && artworks.length > 0 && (
+      {props.isAdmin && artworkAnswer && (
         <Collapsible open={sourceOpen} onOpenChange={setSourceOpen}>
           <CollapsibleTrigger
             render={<Button type='button' variant='outline' size='sm' />}

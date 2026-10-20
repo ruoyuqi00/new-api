@@ -117,6 +117,13 @@ test('probe completion updates results after switching away from plans', async (
       data = {
         models: monitorModels,
         groups: [{ name: 'standard', models: monitorModels }],
+        result_scopes: hasResult
+          ? monitorModels.map((model) => ({
+              plan_id: 1,
+              group: 'standard',
+              model,
+            }))
+          : [],
       }
     } else if (path === '/api/quality-monitor/plans') {
       data = [plan]
@@ -170,17 +177,15 @@ test('probe completion updates results after switching away from plans', async (
   await expect(
     page.getByText('No probe results yet', { exact: true })
   ).toBeVisible()
+  // The first scheduled round can complete entirely between two idle polls.
+  taskPresent = true
+  hasResult = true
+  const row = page.locator('article').first()
+  await expect(row).toBeVisible({ timeout: 12_000 })
   const modelFilter = page.getByRole('combobox', { name: 'Model', exact: true })
   await modelFilter.selectOption('claude-opus-5-5')
   await expect.poll(() => filteredModel).toBe('claude-opus-5-5')
   await modelFilter.selectOption('')
-  // The first scheduled round can complete entirely between two idle polls.
-  taskPresent = true
-  hasResult = true
-  const row = page.getByRole('button', {
-    name: /standard.*gpt-6-astra.*Passed/,
-  })
-  await expect(row).toBeVisible({ timeout: 12_000 })
   await page.getByRole('tab', { name: 'Monitoring plans' }).click()
   await page.getByRole('button', { name: 'Run now', exact: true }).click()
   await expect(
@@ -193,14 +198,20 @@ test('probe completion updates results after switching away from plans', async (
   hasResult = true
   taskStatus = 'succeeded'
   await expect(row).toBeVisible({ timeout: 8000 })
-  await row.click()
-  await expect(page.getByText(result.answer, { exact: true })).toBeVisible()
+  await row.getByRole('button', { name: 'Enlarge result', exact: true }).click()
+  await expect(
+    page.getByRole('dialog').getByText(result.answer, { exact: true })
+  ).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('results.png'),
     fullPage: true,
   })
 
   // A scheduled run can win the race after the last idle status was fetched.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click()
   await page.getByRole('tab', { name: 'Monitoring plans' }).click()
   rejectRun = true
   await page.getByRole('button', { name: 'Run now', exact: true }).click()
@@ -315,6 +326,9 @@ test('manual review, animated SVG preview and a single selected plan work indepe
       data = {
         models: plan.models,
         groups: [{ name: 'standard', models: plan.models }],
+        result_scopes: [
+          { plan_id: 2, group: 'standard', model: 'gpt-6-astra' },
+        ],
       }
     } else if (url.pathname === '/api/quality-monitor/plans') data = plans
     else if (url.pathname === '/api/quality-monitor/results') {
@@ -355,21 +369,37 @@ test('manual review, animated SVG preview and a single selected plan work indepe
     })
   })
   await page.goto('/quality-monitor')
+  const cardPreview = page.locator('article iframe').first()
+  await expect(cardPreview).toBeVisible()
+  await expect(
+    cardPreview.contentFrame().frameLocator('iframe').locator('svg')
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Review answer', exact: true }).click()
-  await page
-    .getByRole('button', { name: 'Preview SVG animation', exact: true })
-    .click()
-  const frame = page.frameLocator('iframe[title="SVG preview 1"]')
+  await expect(page.locator('article iframe')).toHaveCount(0)
+  const preview = page
+    .getByRole('dialog')
+    .locator('iframe[title="Animation preview 1"]')
+  const frame = preview.contentFrame().frameLocator('iframe')
   await expect(frame.locator('svg')).toBeVisible()
   await expect(frame.locator('circle animate')).toHaveAttribute(
     'repeatCount',
     'indefinite'
   )
   await expect(frame.locator('script, foreignObject, a')).toHaveCount(0)
-  await expect(page.locator('iframe[title="SVG preview 1"]')).toHaveAttribute(
-    'sandbox',
-    ''
-  )
+  await expect(preview).toHaveAttribute('sandbox', '')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(preview).toHaveCount(0)
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(preview).toBeVisible()
   const position = await frame.locator('svg').evaluate((svg) => {
     const element = svg as SVGSVGElement
     const circle = element.querySelector('circle')
@@ -426,6 +456,10 @@ test('manual review, animated SVG preview and a single selected plan work indepe
   await expect(
     page.getByText('Manually reviewed', { exact: true })
   ).toHaveCount(0)
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click()
   await page.getByRole('tab', { name: 'Monitoring plans' }).click()
   const second = page
     .locator('[data-slot="card"]')

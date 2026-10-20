@@ -17,19 +17,48 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import DOMPurify from 'dompurify'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 import type { ArtworkAnswer } from '../lib/artwork-answers'
 
 // Generated pages never enter the application DOM. HTML animation scripts run
 // in an opaque sandbox with no parent access, storage, forms or external assets.
-function ArtworkFrame(props: { artwork: ArtworkAnswer; index: number }) {
+export function ArtworkFrame(props: {
+  artwork: ArtworkAnswer
+  index: number
+  compact?: boolean
+}) {
   const { t } = useTranslation()
+  const container = useRef<HTMLDivElement>(null)
+  const [inView, setInView] = useState(false)
+  const [pageVisible, setPageVisible] = useState(false)
+  useEffect(() => {
+    const target = container.current
+    if (!target) return
+    if (!('IntersectionObserver' in window)) {
+      setInView(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.01 }
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    const update = () => setPageVisible(!window.document.hidden)
+    update()
+    window.document.addEventListener('visibilitychange', update)
+    return () => window.document.removeEventListener('visibilitychange', update)
+  }, [])
+  const active = inView && pageVisible
   const document = useMemo(() => {
-    if (typeof window === 'undefined') return undefined
+    if (!active) return undefined
     const isHtml = props.artwork.kind === 'html'
     const purifier = DOMPurify(window)
     const scripts = new Map<string, string>()
@@ -121,18 +150,37 @@ function ArtworkFrame(props: { artwork: ArtworkAnswer; index: number }) {
       .replaceAll('>', '&gt;')
     // Keep generated pages in a nested opaque context. If a generated script
     // tries to navigate itself, the outer srcdoc policy prevents network loads.
-    return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptPolicy}; style-src 'unsafe-inline'; img-src data:; child-src about:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;height:100%;background:#fff}iframe{width:100%;height:100%;min-height:384px;border:0}</style></head><body><iframe title="Generated animation" sandbox="${isHtml ? 'allow-scripts' : ''}" referrerpolicy="no-referrer" srcdoc="${escaped}"></iframe></body></html>`
-  }, [props.artwork])
+    return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptPolicy}; style-src 'unsafe-inline'; img-src data:; child-src about:; frame-src about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;width:100%;height:100%;min-height:100%;border:0}</style></head><body><iframe title="Generated animation" sandbox="${isHtml ? 'allow-scripts' : ''}" referrerpolicy="no-referrer" srcdoc="${escaped}"></iframe></body></html>`
+  }, [props.artwork, active])
   return (
-    <iframe
-      title={t('Animation preview {{number}}', { number: props.index + 1 })}
-      sandbox={props.artwork.kind === 'html' ? 'allow-scripts' : ''}
-      referrerPolicy='no-referrer'
-      allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; clipboard-read 'none'; clipboard-write 'none'"
-      loading='lazy'
-      srcDoc={document}
-      className='h-96 w-full rounded-lg border bg-white sm:h-[32rem]'
-    />
+    <div
+      ref={container}
+      className={cn(
+        'relative w-full overflow-hidden bg-white',
+        props.compact ? 'h-full' : 'h-96 rounded-lg border sm:h-[32rem]'
+      )}
+    >
+      {!active && (
+        <div className='absolute inset-0 grid place-items-center p-4 text-xs text-slate-500'>
+          {t('Animation preview')}
+        </div>
+      )}
+      {active && (
+        <iframe
+          title={t('Animation preview {{number}}', { number: props.index + 1 })}
+          sandbox={props.artwork.kind === 'html' ? 'allow-scripts' : ''}
+          referrerPolicy='no-referrer'
+          allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; clipboard-read 'none'; clipboard-write 'none'"
+          loading='lazy'
+          srcDoc={document}
+          className={cn(
+            'h-full w-full border-0 bg-white',
+            props.compact && 'pointer-events-none'
+          )}
+          tabIndex={props.compact ? -1 : undefined}
+        />
+      )}
+    </div>
   )
 }
 

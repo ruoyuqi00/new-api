@@ -98,9 +98,23 @@ test('opens artwork as a preview without exposing its source to users', () => {
   const markup = renderToStaticMarkup(
     <ResultDetails result={artwork} isAdmin={false} />
   )
-  assert.match(markup, /<iframe/)
   assert.match(markup, /Animation preview/)
   assert.doesNotMatch(markup, /private-art-source|View source|Copy answer/)
+})
+
+test('does not expose incomplete generated HTML as public answer text', () => {
+  const markup = renderToStaticMarkup(
+    <ResultDetails
+      result={{
+        ...result,
+        answer: '<html><body>incomplete-source-marker',
+        answer_truncated: true,
+      }}
+      isAdmin={false}
+    />
+  )
+  assert.doesNotMatch(markup, /incomplete-source-marker|Copy answer/)
+  assert.match(markup, /Animation preview unavailable/)
 })
 
 test('keeps administrator source collapsed and displays only actual output token usage', () => {
