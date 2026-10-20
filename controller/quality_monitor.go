@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -255,6 +256,25 @@ func GetQualityMonitorResults(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"items": items, "total": total}})
 }
 
+var qualityMonitorArtworkExplanation = regexp.MustCompile(`(?i)(解释|区别|原理|讲解|\b(explain|difference)\b|what is|how does)`)
+var qualityMonitorArtworkAction = regexp.MustCompile(`(?i)(生成|制作|创建|绘制|画|写|实现|输出|返回|给我|\b(create|generate|draw|build|render|make|write|implement|provide|return|output)\b)`)
+var qualityMonitorArtworkSubject = regexp.MustCompile(`(?i)(\b(html|svg|canvas|animation|animated)\b|动画)`)
+var qualityMonitorArtworkNoExplanation = regexp.MustCompile(`(?i)(不要|无需|不用|不需要|别)(任何)?(解释|讲解)|\b(do not|don't)\s+explain\b|\b(no|without)\s+explanations?\b`)
+
+// Keep the intent check aligned with getArtworkPresentation in the monitor UI.
+func qualityMonitorArtworkInstructions(prompt string) string {
+	intent := qualityMonitorArtworkNoExplanation.ReplaceAllString(prompt, "")
+	if qualityMonitorArtworkExplanation.MatchString(intent) || !qualityMonitorArtworkAction.MatchString(strings.ReplaceAll(intent, "动画", "")) || !qualityMonitorArtworkSubject.MatchString(prompt) {
+		return ""
+	}
+	format := "HTML"
+	lower := strings.ToLower(prompt)
+	if strings.Contains(lower, "svg") && !strings.Contains(lower, "html") && !strings.Contains(lower, "canvas") {
+		format = "SVG"
+	}
+	return "Return exactly one complete standalone " + format + " document as your final text reply, containing the requested artwork or animation. Include all required styles, scripts, and artwork inline, without external dependencies. Do not include explanations, reasoning, Markdown fences, drafts, external artifact links, or instructions for opening another site. Return the actual source code in the reply, not a description or a link."
+}
+
 func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, plan model.QualityMonitorPlan, question model.QualityMonitorQuestion) (service.QualityMonitorProbeResult, error) {
 	input, err := common.Marshal(question.Prompt)
 	if err != nil {
@@ -262,9 +282,11 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 	}
 	budget := uint(plan.MaxOutputTokens)
 	stream := true
-	numericInstructions := ""
+	instructions := ""
 	if question.MatchType == "numeric" {
-		numericInstructions = "Solve the question independently. You may explain your reasoning. End your reply with one separate line in the format final_answer: NUMBER, using a single integer or decimal without units. If no single numeric answer can be determined, do not invent one and omit that line."
+		instructions = "Solve the question independently. You may explain your reasoning. End your reply with one separate line in the format final_answer: NUMBER, using a single integer or decimal without units. If no single numeric answer can be determined, do not invent one and omit that line."
+	} else {
+		instructions = qualityMonitorArtworkInstructions(question.Prompt)
 	}
 	var request dto.Request
 	endpoint := constant.EndpointTypeOpenAIResponse
@@ -274,15 +296,15 @@ func probeQualityMonitorChannel(ctx context.Context, channel *model.Channel, pla
 			return service.QualityMonitorProbeResult{}, marshalErr
 		}
 		claudeRequest := &dto.ClaudeRequest{Model: plan.Models[0], Messages: []dto.ClaudeMessage{{Role: "user", Content: question.Prompt}}, MaxTokens: &budget, Stream: &stream, Thinking: &dto.Thinking{Type: "adaptive"}, OutputConfig: outputConfig}
-		if numericInstructions != "" {
-			claudeRequest.System = numericInstructions
+		if instructions != "" {
+			claudeRequest.System = instructions
 		}
 		request = claudeRequest
 		endpoint = constant.EndpointTypeAnthropic
 	} else {
 		responsesRequest := &dto.OpenAIResponsesRequest{Model: plan.Models[0], Input: input, Reasoning: &dto.Reasoning{Effort: plan.ReasoningEffort}, MaxOutputTokens: &budget, Stream: &stream, Store: []byte("false")}
-		if numericInstructions != "" {
-			responsesRequest.Instructions, err = common.Marshal(numericInstructions)
+		if instructions != "" {
+			responsesRequest.Instructions, err = common.Marshal(instructions)
 		}
 		if err != nil {
 			return service.QualityMonitorProbeResult{}, err

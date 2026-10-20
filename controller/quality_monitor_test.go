@@ -372,6 +372,88 @@ func TestQualityMonitorNumericProbeRequestsConclusionWithoutReferenceLeak(t *tes
 	assert.Equal(t, "Here is the explanation.\nfinal_answer: 21", response.Answer)
 }
 
+func TestQualityMonitorArtworkProbeRequestsInlineSource(t *testing.T) {
+	qualityMonitorControllerFixture(t)
+	service.InitHttpClient()
+	withTieredBillingConfig(t, map[string]string{"gpt-6-astra": "tiered_expr", "claude-opus-5-5": "tiered_expr"}, map[string]string{"gpt-6-astra": "p * 2 + c * 8", "claude-opus-5-5": "p * 2 + c * 8"})
+	questions := []struct{ prompt, matchType, format string }{
+		{"帮我用代码生成一个鹈鹕骑车的循环动画", "manual", "HTML"},
+		{"请画一个 SVG 动画", "manual", "SVG"},
+		{"Create a self-contained HTML page", "manual", "HTML"},
+		{"Generate a looping animation of a cycling pelican", "manual", "HTML"},
+		{"生成 HTML 动画，不要解释", "manual", "HTML"},
+		{"Create an HTML animation, do not explain", "manual", "HTML"},
+		{"一个动画每秒24帧，5秒共有多少帧？", "manual", ""},
+		{"Explain the difference between HTML and SVG", "manual", ""},
+		{"解释如何生成 HTML 的原理", "manual", ""},
+		{"How many SVG elements should I create?", "numeric", "numeric"},
+	}
+	for _, provider := range []struct {
+		name        string
+		channelType int
+	}{{"gpt-6-astra", constant.ChannelTypeOpenAI}, {"claude-opus-5-5", constant.ChannelTypeAnthropic}} {
+		for _, question := range questions {
+			t.Run(provider.name+"/"+question.prompt, func(t *testing.T) {
+				requests := make(chan map[string]any, 1)
+				answer := "Introductory prose\n<html><body>final artwork</body></html>\nTrailing prose"
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var body map[string]any
+					if err := common.DecodeJson(r.Body, &body); err != nil {
+						http.Error(w, "bad input", http.StatusBadRequest)
+						return
+					}
+					requests <- body
+					w.Header().Set("Content-Type", "application/json")
+					var response any
+					if provider.channelType == constant.ChannelTypeAnthropic {
+						response = gin.H{"id": "msg_art", "type": "message", "role": "assistant", "model": provider.name, "content": []gin.H{{"type": "text", "text": answer}}, "stop_reason": "end_turn", "usage": gin.H{"input_tokens": 10, "output_tokens": 20}}
+					} else {
+						response = gin.H{"id": "resp_art", "object": "response", "status": "completed", "model": provider.name, "output": []gin.H{{"type": "message", "role": "assistant", "content": []gin.H{{"type": "output_text", "text": answer}}}}, "usage": gin.H{"input_tokens": 10, "output_tokens": 20, "total_tokens": 30}}
+					}
+					data, err := common.Marshal(response)
+					if err != nil {
+						http.Error(w, "bad fixture", http.StatusInternalServerError)
+						return
+					}
+					_, _ = w.Write(data)
+				}))
+				defer upstream.Close()
+				channel := &model.Channel{Type: provider.channelType, Key: "local-test-secret", BaseURL: common.GetPointer(upstream.URL), ParamOverride: common.GetPointer(`{"instructions":"override-marker","system":"override-marker"}`)}
+				response, err := probeQualityMonitorChannel(context.Background(), channel, model.QualityMonitorPlan{Groups: []string{"alpha"}, Models: []string{provider.name}, ReasoningEffort: "high", MaxOutputTokens: 64800}, model.QualityMonitorQuestion{Prompt: question.prompt, MatchType: question.matchType, ExpectedAnswer: "reference-not-for-upstream"})
+				require.NoError(t, err)
+				require.Len(t, requests, 1)
+				sent := <-requests
+				var instructions any
+				if provider.channelType == constant.ChannelTypeAnthropic {
+					instructions = sent["system"]
+					assert.Equal(t, []any{map[string]any{"role": "user", "content": question.prompt}}, sent["messages"])
+					assert.EqualValues(t, 64800, sent["max_tokens"])
+				} else {
+					instructions = sent["instructions"]
+					assert.Equal(t, question.prompt, sent["input"])
+					assert.EqualValues(t, 64800, sent["max_output_tokens"])
+				}
+				assert.Equal(t, true, sent["stream"])
+				assert.NotContains(t, fmt.Sprint(sent), "reference-not-for-upstream")
+				switch question.format {
+				case "":
+					assert.Nil(t, instructions)
+				case "numeric":
+					assert.Contains(t, instructions, "final_answer:")
+					assert.NotContains(t, instructions, "standalone")
+				default:
+					require.IsType(t, "", instructions)
+					assert.Contains(t, instructions, "complete standalone "+question.format+" document")
+					assert.Contains(t, instructions, "Do not include explanations")
+					assert.Contains(t, instructions, "external artifact links")
+					assert.NotContains(t, instructions, "override-marker")
+				}
+				assert.Equal(t, answer, response.Answer, "preserve the original response for grading and audit")
+			})
+		}
+	}
+}
+
 func TestQualityMonitorClaudeNativeProbeAndAccounting(t *testing.T) {
 	db := qualityMonitorControllerFixture(t)
 	service.InitHttpClient()

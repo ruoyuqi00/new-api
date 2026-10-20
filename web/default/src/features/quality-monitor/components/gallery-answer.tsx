@@ -19,7 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { extractArtworkAnswers, hasArtworkMarkup } from '../lib/artwork-answers'
+import {
+  getArtworkPresentation,
+  hasArtworkMarkup,
+} from '../lib/artwork-answers'
 import type { QualityMonitorResult } from '../types'
 import { ArtworkFrame } from './answer-preview'
 
@@ -30,10 +33,11 @@ export function GalleryAnswer(props: {
   suspended: boolean
 }) {
   const { t } = useTranslation()
-  const artwork = useMemo(
-    () => extractArtworkAnswers(props.result.answer)[0],
-    [props.result.answer]
+  const presentation = useMemo(
+    () => getArtworkPresentation(props.result.prompt, props.result.answer),
+    [props.result.prompt, props.result.answer]
   )
+  const artwork = presentation.artworks[0]
   let placeholder = t('Animation preview')
   if (!props.result.answer) {
     placeholder =
@@ -42,6 +46,8 @@ export function GalleryAnswer(props: {
         : t('No answer returned')
   } else if (hasArtworkMarkup(props.result.answer) && !artwork) {
     placeholder = t('Animation preview unavailable')
+  } else if (presentation.isArtwork && !artwork) {
+    placeholder = t('No complete HTML or SVG was returned')
   }
   return (
     <div
@@ -63,24 +69,19 @@ export function GalleryAnswer(props: {
           )}
         </>
       )}
-      {!artwork &&
-        (hasArtworkMarkup(props.result.answer) || !props.result.answer) && (
-          <div className='text-muted-foreground grid h-full place-items-center p-6 text-center text-sm'>
-            {placeholder}
-          </div>
-        )}
-      {!artwork &&
-        !hasArtworkMarkup(props.result.answer) &&
-        props.result.answer && (
-          <div className='from-primary/8 via-card/70 to-card flex h-full flex-col justify-center gap-3 bg-gradient-to-br p-6'>
-            <p className='text-muted-foreground text-xs'>
-              {t('Actual answer')}
-            </p>
-            <p className='line-clamp-6 text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
-              {props.result.answer}
-            </p>
-          </div>
-        )}
+      {!artwork && (presentation.isArtwork || !props.result.answer) && (
+        <div className='text-muted-foreground grid h-full place-items-center p-6 text-center text-sm'>
+          {placeholder}
+        </div>
+      )}
+      {!artwork && !presentation.isArtwork && props.result.answer && (
+        <div className='from-primary/8 via-card/70 to-card flex h-full flex-col justify-center gap-3 bg-gradient-to-br p-6'>
+          <p className='text-muted-foreground text-xs'>{t('Actual answer')}</p>
+          <p className='line-clamp-6 text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
+            {props.result.answer}
+          </p>
+        </div>
+      )}
     </div>
   )
 }

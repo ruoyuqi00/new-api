@@ -33,7 +33,10 @@ import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { extractArtworkAnswers, hasArtworkMarkup } from '../lib/artwork-answers'
+import {
+  getArtworkPresentation,
+  hasArtworkMarkup,
+} from '../lib/artwork-answers'
 import type { QualityMonitorResult } from '../types'
 import { AnswerPreview } from './answer-preview'
 
@@ -73,12 +76,21 @@ export function ResultDetails(props: {
 }) {
   const { t } = useTranslation()
   const result = props.result
-  const artworks = useMemo(
-    () => extractArtworkAnswers(result.answer),
-    [result.answer]
+  const presentation = useMemo(
+    () => getArtworkPresentation(result.prompt, result.answer),
+    [result.prompt, result.answer]
   )
+  const artworks = presentation.artworks
   const [sourceOpen, setSourceOpen] = useState(false)
-  const artworkAnswer = artworks.length > 0 || hasArtworkMarkup(result.answer)
+  const artworkAnswer = presentation.isArtwork
+  const copyAnswer = artworkAnswer ? artworks[0]?.source : result.answer
+  let missingArtworkLabel = t('No complete HTML or SVG was returned')
+  if (!result.answer) {
+    missingArtworkLabel =
+      result.status === 'error' ? t('Call failed') : t('No answer returned')
+  } else if (hasArtworkMarkup(result.answer)) {
+    missingArtworkLabel = t('Animation preview unavailable')
+  }
   const outputTokens =
     result.usage_source === 'estimated' ? null : result.output_tokens
   let routingLabel = t('No prompt rule applied; using normal routing')
@@ -93,14 +105,14 @@ export function ResultDetails(props: {
         <span className='text-muted-foreground text-xs'>
           {t('Reasoning effort')}: {result.reasoning_effort}
         </span>
-        {(props.isAdmin || !artworkAnswer) && (
+        {((props.isAdmin && artworks.length > 0) || !artworkAnswer) && (
           <Button
             type='button'
             variant='outline'
             size='sm'
-            disabled={!result.answer}
+            disabled={!copyAnswer}
             onClick={async () => {
-              const copied = await copyToClipboard(result.answer)
+              const copied = await copyToClipboard(copyAnswer || '')
               if (copied) toast.success(t('Copied'))
               else toast.error(t('Failed to copy'))
             }}
@@ -135,7 +147,7 @@ export function ResultDetails(props: {
       {artworks.length > 0 && <AnswerPreview artworks={artworks} />}
       {artworkAnswer && artworks.length === 0 && (
         <p className='text-muted-foreground rounded-xl border p-6 text-center text-sm'>
-          {t('Animation preview unavailable')}
+          {missingArtworkLabel}
         </p>
       )}
       <dl className='grid min-w-0 gap-4'>
@@ -147,14 +159,16 @@ export function ResultDetails(props: {
             {result.prompt}
           </dd>
         </div>
-        <div>
-          <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
-            {t('Reference answer')}
-          </dt>
-          <dd className='[overflow-wrap:anywhere] break-words whitespace-pre-wrap'>
-            {result.expected_answer || t('Not provided')}
-          </dd>
-        </div>
+        {(!artworkAnswer || result.expected_answer) && (
+          <div>
+            <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
+              {t('Reference answer')}
+            </dt>
+            <dd className='[overflow-wrap:anywhere] break-words whitespace-pre-wrap'>
+              {result.expected_answer || t('Not provided')}
+            </dd>
+          </div>
+        )}
         {!artworkAnswer && (
           <div>
             <dt className='text-muted-foreground mb-1.5 text-xs font-medium'>
@@ -166,7 +180,7 @@ export function ResultDetails(props: {
           </div>
         )}
       </dl>
-      {props.isAdmin && artworkAnswer && (
+      {props.isAdmin && artworks.length > 0 && (
         <Collapsible open={sourceOpen} onOpenChange={setSourceOpen}>
           <CollapsibleTrigger
             render={<Button type='button' variant='outline' size='sm' />}
@@ -176,7 +190,7 @@ export function ResultDetails(props: {
           <CollapsibleContent>
             {sourceOpen && (
               <pre className='bg-background/50 mt-3 max-h-96 overflow-y-auto rounded-lg border p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
-                {result.answer}
+                {artworks[0].source}
               </pre>
             )}
           </CollapsibleContent>

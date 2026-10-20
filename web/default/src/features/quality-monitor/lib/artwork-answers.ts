@@ -30,6 +30,41 @@ export function hasArtworkMarkup(answer: string): boolean {
   )
 }
 
+// Keep this intent check aligned with qualityMonitorArtworkInstructions in the
+// probe controller, including historical results that returned only a link.
+export function getArtworkPresentation(
+  prompt: string,
+  answer: string
+): {
+  isArtwork: boolean
+  artworks: ArtworkAnswer[]
+} {
+  const artifacts = extractArtworkAnswers(answer)
+  let final = artifacts.at(-1)
+  for (let i = artifacts.length - 1; i >= 0; i--) {
+    if (artifacts[i].kind === 'html') {
+      final = artifacts[i]
+      break
+    }
+  }
+  const intent = prompt.replaceAll(
+    /(?:不要|无需|不用|不需要|别)(?:任何)?(?:解释|讲解)|\b(?:do not|don't)\s+explain\b|\b(?:no|without)\s+explanations?\b/gi,
+    ''
+  )
+  const requested =
+    !/(?:解释|区别|原理|讲解|\b(?:explain|difference)\b|what is|how does)/i.test(
+      intent
+    ) &&
+    /(?:生成|制作|创建|绘制|画|写|实现|输出|返回|给我|\b(?:create|generate|draw|build|render|make|write|implement|provide|return|output)\b)/i.test(
+      intent.replaceAll('动画', '')
+    ) &&
+    /(?:\b(?:html|svg|canvas|animation|animated)\b|动画)/i.test(prompt)
+  return {
+    isArtwork: Boolean(final) || hasArtworkMarkup(answer) || requested,
+    artworks: final ? [final] : [],
+  }
+}
+
 // Only complete HTML documents or explicitly labelled HTML fences are treated
 // as pages. This never parses model output into the application's document.
 export function extractArtworkAnswers(answer: string): ArtworkAnswer[] {
@@ -37,11 +72,14 @@ export function extractArtworkAnswers(answer: string): ArtworkAnswer[] {
   const tags =
     /<!--[\s\S]*?-->|<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)\s*>|<!doctype\s+html\b[^>]*>|<\/?html\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi
   let start = -1
+  let documentStarted = false
   for (const match of answer.matchAll(tags)) {
     if (/^<!doctype\s+html\b/i.test(match[0])) {
-      if (start === -1) start = match.index
+      start = match.index
+      documentStarted = false
     } else if (/^<html\b/i.test(match[0])) {
-      if (start === -1) start = match.index
+      if (start === -1 || documentStarted) start = match.index
+      documentStarted = true
     } else if (/^<\/html\b/i.test(match[0]) && start !== -1) {
       html.push({
         kind: 'html',
@@ -49,6 +87,7 @@ export function extractArtworkAnswers(answer: string): ArtworkAnswer[] {
         offset: start,
       })
       start = -1
+      documentStarted = false
     }
   }
   const fences =

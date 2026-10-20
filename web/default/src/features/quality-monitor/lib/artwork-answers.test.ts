@@ -19,7 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { extractArtworkAnswers } from './artwork-answers'
+import {
+  extractArtworkAnswers,
+  getArtworkPresentation,
+} from './artwork-answers'
 
 test('previews the whole HTML animation once rather than its nested SVGs', () => {
   const html =
@@ -53,4 +56,74 @@ test('keeps independent SVG animation and omits incomplete HTML and script-only 
     []
   )
   assert.deepEqual(extractArtworkAnswers('Plain answer: 42'), [])
+})
+
+test('presents only the final complete HTML and excludes explanation and draft artwork', () => {
+  const draft = '<html><body>draft</body></html>'
+  const final = '<html><body>final animation</body></html>'
+  const answer = `Explanation\n${draft}\nFinal version:\n${final}\n<svg><circle/></svg>\nDone`
+  assert.deepEqual(
+    getArtworkPresentation('Generate an HTML animation', answer),
+    {
+      isArtwork: true,
+      artworks: [
+        { kind: 'html', source: final, offset: answer.indexOf(final) },
+      ],
+    }
+  )
+  const svg = '<svg><rect/></svg>'
+  assert.deepEqual(
+    getArtworkPresentation('Draw an SVG', `<svg><circle/></svg>${svg}`),
+    {
+      isArtwork: true,
+      artworks: [{ kind: 'svg', source: svg, offset: 20 }],
+    }
+  )
+})
+
+test('does not treat prose or external artifact links as an animation result', () => {
+  for (const prompt of [
+    '帮我用代码生成一个鹈鹕骑车的循环动画',
+    '请画一个 SVG 动画',
+    'Create a self-contained HTML page',
+    'Generate a looping animation of a cycling pelican',
+    '生成 HTML 动画，不要解释',
+    'Create an HTML animation, do not explain',
+  ]) {
+    assert.deepEqual(
+      getArtworkPresentation(
+        prompt,
+        'I made it: https://claude.ai/artifact/example'
+      ),
+      { isArtwork: true, artworks: [] },
+      prompt
+    )
+  }
+  for (const prompt of [
+    'What is 6 times 7?',
+    'Explain the difference between HTML and SVG',
+    '解释如何生成 HTML 的原理',
+    '一个动画每秒24帧，5秒共有多少帧？',
+  ]) {
+    assert.deepEqual(
+      getArtworkPresentation(prompt, 'Plain answer'),
+      {
+        isArtwork: false,
+        artworks: [],
+      },
+      prompt
+    )
+  }
+})
+
+test('does not merge an unfinished HTML draft into the final complete document', () => {
+  for (const final of [
+    '<html><body>final work</body></html>',
+    '<!DOCTYPE html><html><body>final work</body></html>',
+  ]) {
+    const answer = `\`\`\`html\n<html><body>unfinished draft\n\`\`\`\nFinal:\n\`\`\`html\n${final}\n\`\`\``
+    assert.deepEqual(getArtworkPresentation('Generate HTML', answer).artworks, [
+      { kind: 'html', source: final, offset: answer.indexOf(final) },
+    ])
+  }
 })

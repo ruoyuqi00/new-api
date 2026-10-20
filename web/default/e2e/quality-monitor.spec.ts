@@ -18,6 +18,201 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { expect, test } from '@playwright/test'
 
+for (const isAdmin of [false, true]) {
+  test(`HTML monitor shows only the final artwork for ${isAdmin ? 'admins' : 'users'}`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    const final =
+      '<!DOCTYPE html><html><head><style>body{margin:0;background:#151c2d;color:#eef2ff;display:grid;place-items:center;height:100vh;font-family:system-ui}.wheel{font-size:72px;animation:spin 2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}</style></head><body><main><h1>Final animation</h1><div class="wheel">◉</div></main><script>document.body.dataset.animation="ready"</script></body></html>'
+    const answer = `extra-intro-marker\n<html><body>draft-marker</body></html>\n${final}\n<svg><text>unused-svg-marker</text></svg>\nextra-outro-marker`
+    const artworkResult = {
+      ...result,
+      prompt: 'Generate an HTML animation',
+      expected_answer: '',
+      answer,
+      status: 'ungraded',
+      channel_id: 2650,
+      error: 'private-error-marker',
+      output_tokens: 335,
+      usage_source: 'anthropic',
+    }
+    const linkResult = {
+      ...artworkResult,
+      id: 2,
+      answer: 'extra-link-marker https://claude.ai/artifact/example',
+    }
+    const user = {
+      id: 1,
+      username: 'monitor-preview',
+      role: isAdmin ? 10 : 1,
+      group: 'standard',
+    }
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.addInitScript(() => {
+      localStorage.setItem('i18nextLng', 'en')
+      localStorage.setItem('setup_status_checked', 'true')
+      if (!document.cookie.includes('vite-ui-theme=')) {
+        document.cookie = 'vite-ui-theme=light; path=/'
+      }
+    })
+    await page.route('**/api/**', async (route) => {
+      const pathname = new URL(route.request().url()).pathname
+      let data: unknown = []
+      if (pathname === '/api/user/auth/refresh') {
+        data = {
+          access_token: 'local-artwork-token',
+          token_type: 'Bearer',
+          access_expires_at: 4102444800,
+          user,
+          session: {
+            sid: 'local-artwork-session',
+            current: true,
+            expires_at: 4102444800,
+            login_method: 'password',
+            ip: '127.0.0.1',
+            user_agent: 'Playwright',
+            created_at: 1791526432,
+            last_active_at: 1791526432,
+          },
+        }
+      } else if (pathname === '/api/status') {
+        data = { system_name: 'YuAPI', announcements_enabled: false }
+      } else if (pathname === '/api/user/self') data = user
+      else if (pathname === '/api/notice') data = ''
+      else if (pathname === '/api/quality-monitor/options') {
+        data = {
+          models: plan.models,
+          groups: [{ name: 'standard', models: plan.models }],
+          result_scopes: [
+            { plan_id: 1, group: 'standard', model: 'gpt-6-astra' },
+          ],
+        }
+      } else if (pathname === '/api/quality-monitor/plans') data = [plan]
+      else if (pathname === '/api/quality-monitor/latest-run') data = null
+      else if (pathname === '/api/quality-monitor/results') {
+        data = { items: [artworkResult, linkResult], total: 2 }
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data }),
+      })
+    })
+    await page.goto('/quality-monitor')
+    const cards = page.locator('article')
+    await expect(cards).toHaveCount(2)
+    const cardFrame = cards
+      .first()
+      .locator('iframe')
+      .contentFrame()
+      .frameLocator('iframe')
+    await expect(
+      cardFrame.getByRole('heading', { name: 'Final animation' })
+    ).toBeVisible()
+    await expect(cardFrame.locator('body')).toHaveAttribute(
+      'data-animation',
+      'ready'
+    )
+    await expect(cardFrame.locator('.wheel')).toHaveCSS(
+      'animation-name',
+      'spin'
+    )
+    await expect(cards.nth(1)).toContainText(
+      'No complete HTML or SVG was returned'
+    )
+    await expect(page.locator('body')).not.toContainText(
+      /extra-intro-marker|extra-outro-marker|extra-link-marker|claude\.ai|draft-marker|unused-svg-marker/
+    )
+    await cards
+      .first()
+      .getByRole('button', { name: 'Enlarge result', exact: true })
+      .click()
+    const dialog = page.getByRole('dialog')
+    const preview = dialog.locator('iframe[title="Animation preview 1"]')
+    await expect(preview).toHaveCount(1)
+    await expect(
+      preview
+        .contentFrame()
+        .frameLocator('iframe')
+        .getByRole('heading', { name: 'Final animation' })
+    ).toBeVisible()
+    await expect(dialog).not.toContainText(
+      /extra-intro-marker|extra-outro-marker|draft-marker|unused-svg-marker|Actual answer|Reference answer/
+    )
+    if (isAdmin) {
+      await dialog
+        .getByRole('button', { name: 'View source', exact: true })
+        .click()
+      await expect(dialog.locator('pre')).toHaveText(final)
+      await dialog
+        .getByRole('button', { name: 'Copy answer', exact: true })
+        .click()
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(final)
+      await dialog
+        .getByRole('button', { name: 'Hide source', exact: true })
+        .click()
+    } else {
+      await expect(
+        dialog.getByRole('button', { name: 'View source', exact: true })
+      ).toHaveCount(0)
+      await expect(
+        dialog.getByRole('button', { name: 'Copy answer', exact: true })
+      ).toHaveCount(0)
+      await expect(dialog).not.toContainText(
+        /2650|private-error-marker|Channel ID/
+      )
+    }
+    for (const theme of ['light', 'dark']) {
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await context.addCookies([
+        {
+          name: 'vite-ui-theme',
+          value: theme,
+          url: new URL(page.url()).origin,
+        },
+      ])
+      await page.reload()
+      await expect(cards).toHaveCount(2)
+      await cards
+        .first()
+        .getByRole('button', { name: 'Enlarge result', exact: true })
+        .click()
+      await expect(page.locator('html')).toHaveClass(
+        new RegExp(`\\b${theme}\\b`)
+      )
+      await expect(dialog).toBeVisible()
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth
+        )
+      ).toBe(true)
+      await page.screenshot({
+        path: testInfo.outputPath(`final-artwork-${theme}.png`),
+        fullPage: true,
+      })
+    }
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await cards
+      .nth(1)
+      .getByRole('button', { name: 'Enlarge result', exact: true })
+      .click()
+    await expect(page.getByRole('dialog')).toContainText(
+      'No complete HTML or SVG was returned'
+    )
+    await expect(page.getByRole('dialog')).not.toContainText(
+      /extra-link-marker|claude\.ai/
+    )
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Copy answer', exact: true })
+    ).toHaveCount(0)
+  })
+}
+
 const plan = {
   id: 1,
   name: 'Numeric monitor',

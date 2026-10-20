@@ -117,6 +117,26 @@ test('does not expose incomplete generated HTML as public answer text', () => {
   assert.match(markup, /Animation preview unavailable/)
 })
 
+test('hides non-artwork replies and links for animation questions from both audiences', () => {
+  for (const isAdmin of [false, true]) {
+    const markup = renderToStaticMarkup(
+      <ResultDetails
+        result={{
+          ...result,
+          prompt: '帮我用代码生成一个鹈鹕骑车的循环动画',
+          answer: 'extra-response-marker https://claude.ai/artifact/example',
+        }}
+        isAdmin={isAdmin}
+      />
+    )
+    assert.match(markup, /No complete HTML or SVG was returned/)
+    assert.doesNotMatch(
+      markup,
+      /extra-response-marker|claude\.ai|Actual answer|Copy answer|View source/
+    )
+  }
+})
+
 test('keeps administrator source collapsed and displays only actual output token usage', () => {
   const artwork = {
     ...result,

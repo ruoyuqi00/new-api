@@ -3166,6 +3166,7 @@
     "No chat presets configured. Click \"Add chat preset\" to get started.": "チャットプリセットが設定されていません。「チャットプリセットを追加」をクリックして開始してください。",
     "No chat presets match your search": "検索に一致するチャットプリセットがありません",
     "No common models were detected.": "共通モデルは検出されませんでした。",
+    "No complete HTML or SVG was returned": "完全な HTML または SVG が返されませんでした",
     "No conflict entries available.": "利用可能な競合エントリはありません。",
     "No conflicts match your search.": "検索条件に一致する競合はありません。",
     "No console output": "コンソール出力なし",

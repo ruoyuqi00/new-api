@@ -3166,6 +3166,7 @@
     "No chat presets configured. Click \"Add chat preset\" to get started.": "Пресеты чата не настроены. Нажмите \"Добавить пресет чата\", чтобы начать.",
     "No chat presets match your search": "Нет пресетов чата, соответствующих вашему поиску",
     "No common models were detected.": "Общие модели не обнаружены.",
+    "No complete HTML or SVG was returned": "Полный документ HTML или SVG не получен",
     "No conflict entries available.": "Нет доступных записей конфликтов.",
     "No conflicts match your search.": "Конфликты, соответствующие вашему поиску, не найдены.",
     "No console output": "Нет вывода консоли",

@@ -73,11 +73,35 @@ test('text answers remain visible in the gallery without requiring expansion', (
   const markup = renderToStaticMarkup(
     <ResultsHistory
       {...props}
-      items={[{ ...result, answer: '（21个）', status: 'passed' }]}
+      items={[
+        {
+          ...result,
+          prompt: 'How many candies are needed?',
+          answer: '（21个）',
+          status: 'passed',
+        },
+      ]}
     />
   )
   assert.match(markup, /（21个）/)
   assert.match(markup, /Passed/)
+})
+
+test('does not show explanatory prose or artifact links in artwork cards', () => {
+  const markup = renderToStaticMarkup(
+    <ResultsHistory
+      {...props}
+      items={[
+        {
+          ...result,
+          prompt: '生成一个循环动画',
+          answer: 'extra-response-marker https://claude.ai/artifact/example',
+        },
+      ]}
+    />
+  )
+  assert.match(markup, /No complete HTML or SVG was returned/)
+  assert.doesNotMatch(markup, /extra-response-marker|claude\.ai|Actual answer/)
 })
 
 test('truncated artwork is represented by a preview placeholder instead of public source', () => {
