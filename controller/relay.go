@@ -253,9 +253,11 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		relayInfo.RetryIndex = retryParam.GetRetry()
 		previousAutoGroup := common.GetContextKeyString(c, constant.ContextKeyAutoGroup)
 		channel, channelErr := getChannel(c, relayInfo, retryParam)
-		if channelErr != nil && gatewayRetry.active && gatewayRetry.fallback && gatewayRetry.canDispatch(time.Now()) && c.Request.Context().Err() == nil {
-			// No alternate channel: use the final budgeted retry on the origin.
-			// getChannel still checks enabled state and reacquires capacity.
+		if channelErr != nil && gatewayRetry.active && gatewayRetry.originRetryAllowed &&
+			gatewayRetry.canDispatch(time.Now()) && c.Request.Context().Err() == nil &&
+			model.IsChannelEnabledForGroupModel(gatewayRetry.group, relayInfo.OriginModelName, gatewayRetry.originID) {
+			// No alternate channel: repeat the origin within the same budget.
+			// getChannel rechecks enabled state and reacquires concurrency capacity.
 			common.SetContextKey(c, constant.ContextKeyAutoGroup, previousAutoGroup)
 			retryParam.PrepareForRetry(gatewayRetry.originID, true)
 			channel, channelErr = getChannel(c, relayInfo, retryParam)
@@ -338,16 +340,17 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if relayInfo.ResponsesStreamRetryActive {
 			relayInfo.ResponsesStreamRetryCount++
 		}
-		if retryAction == gptGatewayRetryOrigin || retryAction == gptGatewayRetryFallback {
+		if retryAction == gptGatewayRetryFallback {
 			if !gatewayRetry.waitForRetry(c.Request.Context()) {
 				break
 			}
 		}
-		if retryAction == gptGatewayRetryOrigin {
-			// Reacquire the original channel's concurrency slot, without clearing
-			// its global cooldown or changing affinity for unrelated requests.
-			retryParam.PrepareForRetry(channel.Id, true)
-		} else if retryAction == gptGatewayRetryFallback {
+		if retryAction == gptGatewayRetryFallback {
+			// Freeze the selected group, including for auto-group keys. A retry
+			// must not silently move to another group's pricing or permissions.
+			if gatewayRetry.group != "" {
+				retryParam.TokenGroup = gatewayRetry.group
+			}
 			retryParam.PrepareForRetry(channel.Id, false)
 		} else {
 			prepareRelayRetry(c, retryParam, channel.Id, !types.IsChannelError(newAPIError) && newAPIError.GetErrorCode() != types.ErrorCodeUpstreamStreamRetry)

@@ -25,11 +25,12 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 	for caseIndex, test := range []struct {
 		name                                  string
 		succeeds, middleHTTPError, promptRule bool
+		wantCalls                             [5]int32
 	}{
-		{name: "eventual_success", succeeds: true},
-		{name: "all_stream_failures"},
-		{name: "mixed_http_and_stream_failures", middleHTTPError: true},
-		{name: "prompt_rule_retries_second_target_before_priority", succeeds: true, promptRule: true},
+		{name: "eventual_success", succeeds: true, wantCalls: [5]int32{1, 1}},
+		{name: "all_stream_failures", wantCalls: [5]int32{2, 1, 1, 1, 1}},
+		{name: "mixed_http_and_stream_failures", middleHTTPError: true, wantCalls: [5]int32{2, 1, 1, 1, 1}},
+		{name: "prompt_rule_retries_second_target_before_priority", succeeds: true, promptRule: true, wantCalls: [5]int32{1, 0, 1}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db := setupModelListControllerTestDB(t)
@@ -99,21 +100,11 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 			Relay(c, types.RelayFormatOpenAIResponses)
 			var logs []model.Log
 			require.NoError(t, db.Where("user_id = ? AND type = ?", userID, model.LogTypeConsume).Find(&logs).Error)
-			assert.EqualValues(t, 5, calls[0].Load())
-			if test.promptRule {
-				assert.Zero(t, calls[1].Load(), "rule fallback precedes ordinary priority")
-			} else {
-				assert.EqualValues(t, 1, calls[1].Load())
+			for index, expected := range test.wantCalls {
+				assert.Equal(t, expected, calls[index].Load(), "channel %d must follow the shared rotation budget", index)
 			}
-			assert.Zero(t, calls[3].Load(), "only one other channel may be attempted")
-			assert.Zero(t, calls[4].Load())
 			assert.NotContains(t, recorder.Body.String(), "resp_attempt_0")
 			if test.succeeds {
-				if test.promptRule {
-					assert.EqualValues(t, 1, calls[2].Load())
-				} else {
-					assert.Zero(t, calls[2].Load())
-				}
 				assert.Equal(t, http.StatusOK, recorder.Code)
 				assert.Contains(t, recorder.Body.String(), "event: response.completed")
 				assert.NotContains(t, recorder.Body.String(), "event: response.incomplete")
@@ -137,7 +128,6 @@ func TestRelayGPTStreamRetriesOtherChannelsWithSingleUserSettlement(t *testing.T
 				assert.Equal(t, startingQuota-18, user.Quota)
 				assert.Equal(t, 18, user.UsedQuota)
 			} else {
-				assert.Zero(t, calls[2].Load(), "the failed fallback must not trigger another channel")
 				assert.Equal(t, http.StatusBadGateway, recorder.Code)
 				assert.Contains(t, recorder.Header().Get("Content-Type"), "application/json")
 				assert.Empty(t, logs)

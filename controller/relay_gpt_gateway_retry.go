@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
@@ -17,20 +19,19 @@ type gptGatewayRetryAction uint8
 const (
 	gptGatewayRetryLegacy gptGatewayRetryAction = iota
 	gptGatewayRetryStop
-	gptGatewayRetryOrigin
 	gptGatewayRetryFallback
 )
 
 // Failed unpublished GPT attempts share one reservation and a bounded retry
-// window. Reserve the last retry for another channel when one is available.
+// window. Try other channels in the selected group before repeating the origin.
 type gptGatewayRetry struct {
-	active        bool
-	originID      int
-	originRetries int
-	fallback      bool
-	attempts      int
-	settings      operation_setting.GPTRetrySetting
-	deadline      time.Time
+	active             bool
+	originID           int
+	originRetryAllowed bool
+	group              string
+	attempts           int
+	settings           operation_setting.GPTRetrySetting
+	deadline           time.Time
 }
 
 func newGPTGatewayRetry() gptGatewayRetry {
@@ -58,7 +59,9 @@ func (retry *gptGatewayRetry) next(c *gin.Context, info *relaycommon.RelayInfo, 
 	switch c.Request.URL.Path {
 	case "/v1/responses":
 		if info.ResponsesStreamRetryDisabled {
-			return ineligible
+			// A stateful or side-effecting Responses request must not escape
+			// the replay guard through the legacy status-code retry path.
+			return gptGatewayRetryStop
 		}
 	case "/v1/chat/completions", "/v1/completions":
 		if info.GPTGatewayRetryDisabled {
@@ -68,23 +71,33 @@ func (retry *gptGatewayRetry) next(c *gin.Context, info *relaycommon.RelayInfo, 
 		return ineligible
 	}
 	if !retry.active {
-		// A later legacy fallback is not the original channel and must not
-		// restart this request's retry budget.
-		if retry.attempts != 1 || failure.StatusCode != http.StatusBadGateway && failure.StatusCode != http.StatusServiceUnavailable {
+		// A later legacy fallback must not restart this request's budget.
+		// Keep local/channel configuration failures in their existing path.
+		if retry.attempts != 1 || types.IsChannelError(failure) || !shouldRetryUnpublishedRelayOutcome(c, info, failure, remainingRetries) {
 			return gptGatewayRetryLegacy
 		}
 		retry.active, retry.originID = true, channelID
+		retry.group = common.GetContextKeyString(c, constant.ContextKeyAutoGroup)
+		if retry.group == "" {
+			retry.group = common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
+		}
 		retry.deadline = time.Now().Add(time.Duration(retry.settings.RetryWindowSeconds) * time.Second)
 	}
-	if !retry.canDispatch(time.Now()) || retry.fallback || channelID != retry.originID || c.Writer.Written() && !info.ResponsesStreamHeartbeatOnly ||
+	if !retry.canDispatch(time.Now()) || c.Writer.Written() && !info.ResponsesStreamHeartbeatOnly ||
 		!shouldRetryUnpublishedRelayOutcome(c, info, failure, remainingRetries) {
 		return gptGatewayRetryStop
 	}
-	if (failure.StatusCode == http.StatusBadGateway || failure.StatusCode == http.StatusServiceUnavailable) && retry.originRetries < retry.settings.MaxRetries-1 {
-		retry.originRetries++
-		return gptGatewayRetryOrigin
+	if channelID == retry.originID {
+		// Permanent origin failures can fail over, but should not be resent
+		// to the same origin when all alternatives have been exhausted. A
+		// pooled credential failure may still try a different, unfailed account.
+		pooledCredentialFailure := common.GetContextKeyInt(c, constant.ContextKeyProviderAccountId) > 0 &&
+			(failure.StatusCode == http.StatusUnauthorized || failure.StatusCode == http.StatusForbidden)
+		retry.originRetryAllowed = failure.StatusCode >= 500 && failure.StatusCode != http.StatusNotImplemented &&
+			failure.StatusCode != http.StatusHTTPVersionNotSupported && failure.StatusCode != http.StatusNetworkAuthenticationRequired ||
+			failure.StatusCode == http.StatusTooManyRequests || failure.StatusCode == http.StatusConflict ||
+			failure.StatusCode == http.StatusTooEarly || pooledCredentialFailure
 	}
-	retry.fallback = true
 	return gptGatewayRetryFallback
 }
 
