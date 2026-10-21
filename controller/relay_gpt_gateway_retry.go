@@ -76,7 +76,7 @@ func (retry *gptGatewayRetry) next(c *gin.Context, info *relaycommon.RelayInfo, 
 		retry.active, retry.originID = true, channelID
 		retry.deadline = time.Now().Add(time.Duration(retry.settings.RetryWindowSeconds) * time.Second)
 	}
-	if !retry.canDispatch(time.Now()) || retry.fallback || channelID != retry.originID || c.Writer.Written() ||
+	if !retry.canDispatch(time.Now()) || retry.fallback || channelID != retry.originID || c.Writer.Written() && !info.ResponsesStreamHeartbeatOnly ||
 		!shouldRetryUnpublishedRelayOutcome(c, info, failure, remainingRetries) {
 		return gptGatewayRetryStop
 	}

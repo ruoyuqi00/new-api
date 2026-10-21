@@ -302,6 +302,7 @@ type RelayInfo struct {
 	GPTGatewayRetryDisabled           bool // Final Chat/Completions body is outside safe GPT text replay.
 	ResponsesStreamRetryCount         int
 	ResponsesStreamRetryActive        bool
+	ResponsesStreamHeartbeatOnly      bool // HTTP committed by keepalive, with no published response events or turn state.
 	DeferStreamResponseHeaders        bool
 	BeforeStreamPing                  func() error `json:"-"`
 	upstreamAttempt                   atomic.Pointer[UpstreamRequestAttempt]

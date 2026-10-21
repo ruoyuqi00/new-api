@@ -20,6 +20,7 @@ import (
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/model_setting"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -27,6 +28,7 @@ import (
 )
 
 func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
+	service.InitTokenEncoders()
 	for caseIndex, test := range []struct {
 		name            string
 		status          int
@@ -35,6 +37,9 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 		fallbackSuccess bool
 		singleChannel   bool
 		streamFailure   bool
+		incomplete      bool
+		waitHeartbeat   bool
+		startupEvents   string
 		requestPath     string
 		nonStream       bool
 		defaultCooldown bool
@@ -59,6 +64,16 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 		{name: "configured_two_retries", status: 502, maxRetries: common.GetPointer(2), fallbackSuccess: true, wantCalls: []string{"origin", "origin", "fallback"}, wantSuccess: true},
 		{name: "configured_zero_disables_gpt_retries", status: 502, maxRetries: common.GetPointer(0), wantCalls: []string{"origin"}},
 		{name: "unpublished_stream_obeys_new_budget", streamFailure: true, fallbackSuccess: true, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "unknown_incomplete_obeys_shared_budget", streamFailure: true, incomplete: true,
+			startupEvents:   "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"summary\":[]}}\n\n",
+			fallbackSuccess: true, wantCalls: []string{"origin", "origin", "origin", "origin", "origin", "fallback"}, wantSuccess: true},
+		{name: "custom_tools_and_background_false_are_replayable", streamFailure: true, incomplete: true, passThrough: true,
+			extraJSON: `,"background":false,"tools":[{"type":"custom","name":"apply_patch"}]`, originSuccess: 2,
+			wantCalls: []string{"origin", "origin"}, wantSuccess: true},
+		{name: "heartbeat_only_preserves_retry_and_single_charge", streamFailure: true, incomplete: true, waitHeartbeat: true,
+			originSuccess: 2, wantCalls: []string{"origin", "origin"}, wantSuccess: true},
+		{name: "heartbeat_retry_exhaustion_returns_one_stream_error", streamFailure: true, incomplete: true, waitHeartbeat: true,
+			maxRetries: common.GetPointer(2), wantCalls: []string{"origin", "origin", "fallback"}},
 		{name: "chat_completions_retries_502", status: 502, originSuccess: 4, requestPath: "/v1/chat/completions", nonStream: true, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
 		{name: "nonstream_responses_retry_503", status: 503, originSuccess: 3, nonStream: true, wantCalls: []string{"origin", "origin", "origin"}, wantSuccess: true},
 		{name: "repeat_does_not_clear_shared_cooldown", status: 502, originSuccess: 4, defaultCooldown: true, wantCalls: []string{"origin", "origin", "origin", "origin"}, wantSuccess: true},
@@ -114,6 +129,11 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 			t.Cleanup(func() { *global = previousGlobal })
 			withTieredBillingConfig(t, map[string]string{modelName: "tiered_expr"}, map[string]string{modelName: "p * 2 + c * 8"})
 			service.InitHttpClient()
+			general := operation_setting.GetGeneralSetting()
+			previousGeneral := *general
+			general.PingIntervalEnabled, general.PingIntervalSeconds = test.waitHeartbeat, 1
+			t.Cleanup(func() { *general = previousGeneral })
+			heartbeatFlushed := make(chan struct{})
 			var mu sync.Mutex
 			var calls []string
 			originCalls := 0
@@ -160,7 +180,26 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
 				if !success {
-					fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_failed_private\"}}\n\ndata: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n")
+					fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_failed_private\"}}\n\n")
+					if test.waitHeartbeat && name == "origin" && originCalls == 1 {
+						w.(http.Flusher).Flush()
+						timer := time.NewTimer(5 * time.Second)
+						defer timer.Stop()
+						select {
+						case <-heartbeatFlushed:
+						case <-r.Context().Done():
+							return
+						case <-timer.C:
+							assert.Fail(t, "client did not receive a keepalive before the upstream failure")
+							return
+						}
+					}
+					fmt.Fprint(w, test.startupEvents)
+					if test.incomplete {
+						fmt.Fprint(w, "data: {\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"unknown\"},\"output\":[{\"type\":\"reasoning\",\"summary\":[]}]}}\n\n")
+					} else {
+						fmt.Fprint(w, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n")
+					}
 					return
 				}
 				fmt.Fprint(w, "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_success\",\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2,\"total_tokens\":12}}}\n\n")
@@ -197,7 +236,10 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 				model.InitChannelCache()
 			}
 			c, recorder := newRelayInputModerationContext(t, userID, tokenID, quota, false)
-			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-4.1-mini","input":"retry the same request","stream":true,"max_output_tokens":128}`))
+			if test.waitHeartbeat {
+				c.Writer = &gptRetryHeartbeatWriter{ResponseWriter: c.Writer, flushed: heartbeatFlushed}
+			}
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-4.1-mini","input":"retry the same request","stream":true,"max_output_tokens":128`+test.extraJSON+`}`))
 			c.Request.Header.Set("Content-Type", "application/json")
 			var relayFormat types.RelayFormat = types.RelayFormatOpenAIResponses
 			if test.nonStream {
@@ -252,11 +294,24 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 				require.NoError(t, db.First(&user, userID).Error)
 				assert.Equal(t, quota-18, user.Quota)
 				assert.Equal(t, 18, user.UsedQuota)
+				if test.incomplete {
+					var token model.Token
+					require.NoError(t, db.First(&token, tokenID).Error)
+					assert.Equal(t, quota-18, token.RemainQuota)
+					assert.Equal(t, 18, token.UsedQuota)
+					assert.NotContains(t, recorder.Body.String(), "response.incomplete")
+				}
 				if test.defaultCooldown {
 					assert.True(t, model.ChannelPoolCandidateStatusFor(&origin, "default", "gpt-4.1-mini").CoolingDown, "a request retry must not clear the shared cooldown")
 				}
 			} else {
-				assert.GreaterOrEqual(t, recorder.Code, 500)
+				if test.waitHeartbeat {
+					assert.Equal(t, http.StatusOK, recorder.Code)
+					assert.Equal(t, 1, strings.Count(recorder.Body.String(), "event: error"))
+					assert.NotContains(t, recorder.Body.String(), "response.incomplete")
+				} else {
+					assert.GreaterOrEqual(t, recorder.Code, 500)
+				}
 				assert.Empty(t, logs)
 				require.Eventually(t, func() bool {
 					var user model.User
@@ -266,6 +321,17 @@ func TestRelayGPTGatewayRetriesOriginBeforeOneFallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+type gptRetryHeartbeatWriter struct {
+	gin.ResponseWriter
+	flushed chan struct{}
+	once    sync.Once
+}
+
+func (writer *gptRetryHeartbeatWriter) Flush() {
+	writer.ResponseWriter.Flush()
+	writer.once.Do(func() { close(writer.flushed) })
 }
 
 func TestGPTGatewayRetryPreservesSafetyBoundaries(t *testing.T) {

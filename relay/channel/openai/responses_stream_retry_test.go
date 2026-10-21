@@ -208,6 +208,7 @@ func TestGPTResponsesDoesNotReplayPublishedContentOrStatefulRequests(t *testing.
 	}{
 		{name: "published text", prefix: `{"type":"response.output_text.delta","delta":"partial"}`},
 		{name: "published tool", prefix: `{"type":"response.output_item.added","item":{"id":"call_1","type":"function_call","name":"execute","arguments":"{}"}}`},
+		{name: "published custom tool", prefix: `{"type":"response.output_item.added","item":{"id":"call_custom","type":"custom_tool_call","name":"apply_patch","input":"patch"}}`, tools: `[{"type":"custom","name":"apply_patch"}]`},
 		{name: "response chain", previous: "resp_previous"},
 		{name: "provider tools", tools: `[{"type":"web_search"}]`},
 	} {

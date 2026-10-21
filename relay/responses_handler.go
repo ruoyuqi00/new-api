@@ -231,8 +231,11 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 // replayableGPTTextBody checks the final body, including passthrough and channel
 // overrides, before enabling extra retries for text-only GPT requests.
 func replayableGPTTextBody(data []byte) bool {
-	if !gjson.ValidBytes(data) || gjson.GetBytes(data, "previous_response_id").String() != "" ||
-		gjson.GetBytes(data, "background").Exists() {
+	if !gjson.ValidBytes(data) || gjson.GetBytes(data, "previous_response_id").String() != "" {
+		return false
+	}
+	background := gjson.GetBytes(data, "background")
+	if background.Exists() && background.Type != gjson.Null && background.Type != gjson.False {
 		return false
 	}
 	model := strings.ToLower(gjson.GetBytes(data, "model").String())
@@ -263,7 +266,7 @@ func replayableGPTTextBody(data []byte) bool {
 		return false
 	}
 	for _, tool := range tools.Array() {
-		if tool.Get("type").String() != "function" {
+		if tool.Get("type").String() != "function" && tool.Get("type").String() != "custom" {
 			return false
 		}
 	}

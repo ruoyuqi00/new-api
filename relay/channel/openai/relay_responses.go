@@ -144,13 +144,19 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	pendingEstimatedTerminal := false
 	imageGenerationSeen := false
 	isGPTModel := isGPTResponsesModel(info)
-	gate := responsesStreamGate{enabled: canRetryUnpublishedResponses(info) && !c.Writer.Written(), resp: resp}
+	gate := responsesStreamGate{enabled: canRetryUnpublishedResponses(info) && (!c.Writer.Written() || info.ResponsesStreamHeartbeatOnly), resp: resp, info: info}
 	retryFailure := false
 	info.DeferStreamResponseHeaders = gate.enabled
 	if gate.enabled {
 		info.BeforeStreamPing = func() error {
 			if !gate.opened && !retryFailure {
-				return gate.publishStartup(c)
+				// A provider turn state is part of the client's next request. Once
+				// committed in HTTP headers, it binds this attempt and cannot be replaced.
+				if resp.Header.Get("X-Codex-Turn-State") != "" && !c.Writer.Written() {
+					return gate.publishStartup(c)
+				}
+				helper.SetEventStreamHeaders(c)
+				info.ResponsesStreamHeartbeatOnly = true
 			}
 			return nil
 		}
@@ -233,7 +239,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			}
 		}
 		originalEventType := streamResponse.Type
-		if gate.enabled && !gate.opened && (streamResponse.Response == nil || len(streamResponse.Response.Output) == 0) &&
+		if gate.enabled && !gate.opened && !hasResponsesOutputContent(gjson.Get(data, "response.output")) &&
 			retryableResponsesTerminal(originalEventType, data) {
 			retryFailure = true
 			terminalReceived = true
