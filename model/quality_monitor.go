@@ -226,6 +226,9 @@ func qualityMonitorResultsQuery(f QualityMonitorResultFilter) *gorm.DB {
 			return query.Where("1 = 0")
 		}
 		query = query.Where(commonGroupCol+" IN ?", f.AllowedGroups).Where("plan_id IN (?)", DB.Model(&QualityMonitorPlan{}).Select("id").Where("published = ?", true))
+		// Hide transport failures before counting, pagination, and scope discovery.
+		// Wrong answers and pending reviews still belong in the public history.
+		query = query.Where("status NOT IN ?", []string{"error", "skipped"})
 	}
 	if f.Group != "" {
 		query = query.Where(commonGroupCol+" = ?", f.Group)

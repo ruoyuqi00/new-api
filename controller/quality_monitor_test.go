@@ -165,6 +165,70 @@ func TestQualityMonitorReadPermissionsAndRedaction(t *testing.T) {
 	assert.Contains(t, recorder.Body.String(), "unpublished")
 }
 
+func TestQualityMonitorPublicHistoryHidesInvocationFailuresBeforePagination(t *testing.T) {
+	db := qualityMonitorControllerFixture(t)
+	plan := model.QualityMonitorPlan{Name: "Published", Published: true, Groups: []string{"alpha"}, Models: []string{"gpt-6-astra", "gpt-6.1-sol"}}
+	require.NoError(t, db.Create(&plan).Error)
+	rows := []model.QualityMonitorResult{
+		{PlanID: plan.ID, Group: "alpha", Model: "gpt-6-astra", Status: "passed", Answer: "42"},
+		{PlanID: plan.ID, Group: "alpha", Model: "gpt-6-astra", Status: "failed", Answer: "wrong answer"},
+		{PlanID: plan.ID, Group: "alpha", Model: "gpt-6-astra", Status: "ungraded", Answer: "<svg></svg>"},
+		{PlanID: plan.ID, Group: "alpha", Model: "gpt-6-astra", Status: "error", Answer: "partial reply", Error: "request timeout"},
+		{PlanID: plan.ID, Group: "alpha", Model: "gpt-6.1-sol", Status: "error", Error: "502"},
+		{PlanID: plan.ID, Group: "alpha", Model: "gpt-6.1-sol", Status: "skipped", Error: "no available channel"},
+	}
+	require.NoError(t, db.Create(&rows).Error)
+	for _, page := range []struct {
+		number int
+		want   []int
+	}{{1, []int{rows[2].ID, rows[1].ID}}, {2, []int{rows[0].ID}}} {
+		ctx, recorder := qualityMonitorContext("GET", fmt.Sprintf("/api/quality-monitor/results?page=%d&page_size=2", page.number), "", 802, common.RoleCommonUser)
+		GetQualityMonitorResults(ctx)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		var response struct {
+			Success bool `json:"success"`
+			Data    struct {
+				Items []model.QualityMonitorResult `json:"items"`
+				Total int64                        `json:"total"`
+			} `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+		require.True(t, response.Success)
+		assert.EqualValues(t, 3, response.Data.Total)
+		var ids []int
+		for _, row := range response.Data.Items {
+			ids = append(ids, row.ID)
+		}
+		assert.Equal(t, page.want, ids, "failures must not consume public page slots")
+	}
+	ctx, recorder := qualityMonitorContext("GET", "/api/quality-monitor/options", "", 802, common.RoleCommonUser)
+	GetQualityMonitorOptions(ctx)
+	var options struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Scopes []model.QualityMonitorGalleryScope `json:"result_scopes"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &options))
+	require.True(t, options.Success)
+	assert.Equal(t, []model.QualityMonitorGalleryScope{{PlanID: plan.ID, Group: "alpha", Model: "gpt-6-astra"}}, options.Data.Scopes)
+	ctx, recorder = qualityMonitorContext("GET", "/api/quality-monitor/results", "", 801, common.RoleAdminUser)
+	GetQualityMonitorResults(ctx)
+	var admin struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Items []model.QualityMonitorResult `json:"items"`
+			Total int64                        `json:"total"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &admin))
+	require.True(t, admin.Success)
+	assert.EqualValues(t, 6, admin.Data.Total)
+	require.Len(t, admin.Data.Items, 6, "admin keeps every diagnostic result")
+	assert.Equal(t, "skipped", admin.Data.Items[0].Status)
+	assert.Equal(t, "502", admin.Data.Items[1].Error)
+}
+
 func TestQualityMonitorAdminOnlyWritesAndNewPlanIsPaused(t *testing.T) {
 	db := qualityMonitorControllerFixture(t)
 	channel := model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Models: "gpt-6-astra", Group: "alpha", Key: "local"}
