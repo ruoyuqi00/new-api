@@ -93,4 +93,4 @@ GPT 文本模型没有单独的模型元数据端点覆盖，当前声明来自�
 
 模型广场和外部模型列表共用该能力表。管理员明确设置的模型端点仍覆盖默认值；compact、Responses 专用、图片、视频、未确认别名及其他供应商声明保持原有语义。本项只修正能力发现，不转换请求端点，也不解决上游账号池缺少模型的问题。
 
-验证：新增测试在修复前因缺少 Responses 声明而失败，修复后 `go test ./common ./model ./service ./controller -run 'Endpoint|GPTResponsesCapabilities|QualityMonitor|Pricing|ListModels' -count=1` 全部通过。集成用例同时验证模型广场与外部 `/v1/models` 的输出，以及管理员覆盖、其他供应商和媒体/compact 能力边界。只读代码复核无待处理问题。
+验证：新增测试在修复前因缺少 Responses 声明而失败，修复后 `go test ./common ./model ./service ./controller -run 'Endpoint|AuditedGPT|GPTResponsesCapabilities|QualityMonitor|Pricing|ListModels' -count=1` 全部通过。集成用例同时验证模型广场与外部 `/v1/models` 的输出，以及管理员覆盖、其他供应商和媒体/compact 能力边界。只读代码复核无待处理问题。
