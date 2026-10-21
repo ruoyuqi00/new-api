@@ -43,6 +43,29 @@ func TestGetEndpointTypesByChannelTypeExistingDefaults(t *testing.T) {
 	)
 }
 
+func TestOpenAIChannelAdvertisesResponsesForAuditedGPTTextModels(t *testing.T) {
+	for _, modelName := range []string{
+		"gpt-5.2-pro", "gpt-5.3-codex-spark", "gpt-5.4", "gpt-5.4-mini",
+		"gpt-5.5", "gpt-5.6", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra",
+		"gpt-6", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol",
+	} {
+		t.Run(modelName, func(t *testing.T) {
+			require.Equal(t,
+				[]constant.EndpointType{constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
+				GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, modelName),
+			)
+		})
+	}
+	require.Equal(t,
+		[]constant.EndpointType{constant.EndpointTypeOpenAI},
+		GetEndpointTypesByChannelType(constant.ChannelTypeOpenRouter, "gpt-6-astra"),
+	)
+	require.Equal(t,
+		[]constant.EndpointType{constant.EndpointTypeOpenAI},
+		GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, "gpt-unverified-model"),
+	)
+}
+
 func TestGetEndpointTypesByChannelTypeEmbeddingModels(t *testing.T) {
 	require.Equal(t,
 		[]constant.EndpointType{constant.EndpointTypeEmbeddings, constant.EndpointTypeOpenAI},
@@ -87,7 +110,7 @@ func TestOpenAIChannelSoraModelsUseVideoEndpoint(t *testing.T) {
 		GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, "sora-2"),
 	)
 	require.Equal(t,
-		[]constant.EndpointType{constant.EndpointTypeOpenAI},
+		[]constant.EndpointType{constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
 		GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, "gpt-5.6"),
 	)
 }

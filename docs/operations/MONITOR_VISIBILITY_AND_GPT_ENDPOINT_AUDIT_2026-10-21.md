@@ -1,6 +1,6 @@
 # 监测结果可见性及 GPT 端点排查（2026-10-21）
 
-状态：用户要求暂缓热切换，先完成本项工作。GPT 空响应重试提交 `14c82c2bd` 也仍未部署。
+排查时状态：用户要求暂缓热切换，先完成本项工作。随后用户批准补齐已确认的 Responses 声明，并与监测过滤、GPT 空响应重试 `14c82c2bd` 一起热切换。具体部署结果另行记录。
 
 ## 降智监测
 
@@ -84,3 +84,13 @@ GPT 文本模型没有单独的模型元数据端点覆盖，当前声明来自�
 ## 生产影响
 
 本次只读查询现有模型能力、配置、模型列表和近期日志，未新增 API Key，未发起付费生成，未调整渠道、模型映射、端点、价格、Cloudflare 或 Caddy，未启动容器或热切换。
+
+## 后续获批的能力声明修复
+
+仅为 OpenAI 兼容 type 1 渠道上的以下 14 个已核查文本模型追加 `openai-response`，保留 `openai` 为首选：
+
+`gpt-5.2-pro`、`gpt-5.3-codex-spark`、`gpt-5.4`、`gpt-5.4-mini`、`gpt-5.5`、`gpt-5.6`、`gpt-5.6-luna`、`gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-6`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-6.1-sol`。
+
+模型广场和外部模型列表共用该能力表。管理员明确设置的模型端点仍覆盖默认值；compact、Responses 专用、图片、视频、未确认别名及其他供应商声明保持原有语义。本项只修正能力发现，不转换请求端点，也不解决上游账号池缺少模型的问题。
+
+验证：新增测试在修复前因缺少 Responses 声明而失败，修复后 `go test ./common ./model ./service ./controller -run 'Endpoint|GPTResponsesCapabilities|QualityMonitor|Pricing|ListModels' -count=1` 全部通过。集成用例同时验证模型广场与外部 `/v1/models` 的输出，以及管理员覆盖、其他供应商和媒体/compact 能力边界。只读代码复核无待处理问题。

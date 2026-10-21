@@ -454,6 +454,61 @@ func TestListModelsCollapsesImageResolutionAliasesIntoCanonicalModel(t *testing.
 	assert.NotContains(t, ids, "gpt-image-2-4k")
 }
 
+func TestGPTResponsesCapabilitiesReachPricingAndExternalModelDiscovery(t *testing.T) {
+	originalSelfUseMode := operation_setting.SelfUseModeEnabled
+	operation_setting.SelfUseModeEnabled = true
+	t.Cleanup(func() {
+		operation_setting.SelfUseModeEnabled = originalSelfUseMode
+		model.InvalidatePricingCache()
+	})
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.Create(&model.User{Id: 1006, Username: "responses-model-user", Group: "default", Status: common.UserStatusEnabled}).Error)
+	require.NoError(t, db.Create(&[]model.Channel{
+		{Id: 1, Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled},
+		{Id: 2, Type: constant.ChannelTypeOpenRouter, Status: common.ChannelStatusEnabled},
+	}).Error)
+	require.NoError(t, db.Create(&[]model.Ability{
+		{Group: "default", Model: "gpt-6-astra", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "gpt-5.6-sol", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "gpt-5.4-mini", ChannelId: 2, Enabled: true},
+		{Group: "default", Model: "gpt-5.5", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "gpt-5.5-openai-compact", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "gpt-image-2", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "sora-2", ChannelId: 1, Enabled: true},
+	}).Error)
+	// An explicit operator override still replaces the inferred capability list.
+	require.NoError(t, db.Create(&model.Model{ModelName: "gpt-5.5", Endpoints: `{"openai":"/v1/chat/completions"}`}).Error)
+	model.InvalidatePricingCache()
+	pricing := pricingByModelName(model.GetPricing())
+	expected := map[string][]constant.EndpointType{
+		"gpt-6-astra":            {constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
+		"gpt-5.6-sol":            {constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
+		"gpt-5.4-mini":           {constant.EndpointTypeOpenAI},
+		"gpt-5.5":                {constant.EndpointTypeOpenAI},
+		"gpt-5.5-openai-compact": {constant.EndpointTypeOpenAIResponseCompact},
+		"gpt-image-2":            {constant.EndpointTypeImageGeneration, constant.EndpointTypeOpenAI},
+		"sora-2":                 {constant.EndpointTypeOpenAIVideo},
+	}
+	for name, endpoints := range expected {
+		require.Contains(t, pricing, name)
+		assert.Equal(t, endpoints, pricing[name].SupportedEndpointTypes, "pricing capabilities for %s", name)
+	}
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	ctx.Set("id", 1006)
+	ListModels(ctx, constant.ChannelTypeOpenAI)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var response listModelsResponse
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Success)
+	require.Len(t, response.Data, len(expected))
+	for _, item := range response.Data {
+		require.Contains(t, expected, item.Id)
+		assert.Equal(t, expected[item.Id], item.SupportedEndpointTypes, "external capabilities for %s", item.Id)
+	}
+}
+
 func TestListModelsTokenLimitIncludesTieredBillingModel(t *testing.T) {
 	withSelfUseModeDisabled(t)
 	withTieredBillingConfig(t, map[string]string{
