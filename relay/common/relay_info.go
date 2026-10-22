@@ -299,6 +299,7 @@ type RelayInfo struct {
 	StreamEstimatedTerminalSent       bool
 	StreamIncompleteReason            string
 	ResponsesStreamRetryDisabled      bool
+	ResponsesContinuationRestarted    bool // One fresh submission after an explicit unavailable-parent rejection.
 	CodexRemoteCompaction             bool // Codex remote compaction capability; never bypasses request replay guards.
 	GPTGatewayRetryDisabled           bool // Final Chat/Completions body is outside safe GPT text replay.
 	ResponsesStreamRetryCount         int

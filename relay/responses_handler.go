@@ -81,6 +81,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	}
 	adaptor.Init(info)
 	var requestBody io.Reader
+	continuationRestartAllowed := false
 	info.ResponsesStreamRetryDisabled = true
 	promptCacheKey, injectPromptCacheKeyEnabled := service.GetChannelAffinityPromptCacheKey(c)
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
@@ -162,6 +163,9 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		}
 
 		logger.LogDebug(c, "requestBody: %s", jsonData)
+		continuationRestartAllowed = request.PreviousResponseID != "" &&
+			gjson.GetBytes(jsonData, "previous_response_id").String() == responsesReq.PreviousResponseID &&
+			restartableResponsesContinuationBody(jsonData)
 		info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {
@@ -189,6 +193,9 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		if httpResp.StatusCode != http.StatusOK {
 			defer info.FinishStreamRecovery()
 			newAPIError = service.RelayErrorHandler(c.Request.Context(), httpResp, false)
+			if continuationRestartAllowed && restartUnavailableResponsesContinuation(c, info, newAPIError) {
+				return ResponsesHelper(c, info)
+			}
 			// reset status code 重置状态码
 			service.ResetStatusCode(newAPIError, statusCodeMappingStr)
 			return newAPIError
@@ -260,7 +267,16 @@ func replayableGPTTextReader(reader io.Reader) bool {
 // replayableGPTTextBody checks the final body, including passthrough and channel
 // overrides, before enabling extra retries for text-only GPT requests.
 func replayableGPTTextBody(data []byte) bool {
-	if !gjson.ValidBytes(data) || gjson.GetBytes(data, "previous_response_id").String() != "" {
+	if gjson.GetBytes(data, "previous_response_id").String() != "" {
+		return false
+	}
+	return replayableGPTTextOptions(data)
+}
+
+// replayableGPTTextOptions checks provider-side state and side effects. A
+// missing-parent recovery separately verifies the rejected reference and input.
+func replayableGPTTextOptions(data []byte) bool {
+	if !gjson.ValidBytes(data) {
 		return false
 	}
 	background := gjson.GetBytes(data, "background")
