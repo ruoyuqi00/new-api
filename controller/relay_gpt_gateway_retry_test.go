@@ -46,6 +46,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		streamFailure      bool
 		incomplete         bool
 		waitHeartbeat      bool
+		waitHeaders        bool
 		startupEvents      string
 		requestPath        string
 		nonStream          bool
@@ -56,6 +57,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		passThrough        bool
 		disableRetries     bool
 		viaResponses       bool
+		remoteCompaction   bool
 		memoryCache        bool
 		disableOrigin      bool
 		maxRetries         *int
@@ -96,6 +98,19 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		{name: "unknown_incomplete_obeys_shared_budget", streamFailure: true, incomplete: true,
 			startupEvents: "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"summary\":[]}}\n\n",
 			thirdSuccess:  true, wantCalls: []string{"origin", "fallback", "must-not-call"}, wantSuccess: true},
+		{name: "remote_compaction_retries_unpublished_response", streamFailure: true, incomplete: true, remoteCompaction: true,
+			fallbackSuccess: true,
+			wantCalls:       []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "remote_compaction_feature_does_not_replay_response_chain", status: 502, remoteCompaction: true,
+			extraJSON: `,"previous_response_id":"resp_existing"`, wantCalls: []string{"origin"}, wantStatus: 502},
+		{name: "remote_compaction_feature_does_not_replay_background", status: 502, remoteCompaction: true,
+			passThrough: true, extraJSON: `,"background":true`, wantCalls: []string{"origin"}, wantStatus: 502},
+		{name: "remote_compaction_feature_respects_final_override", status: 502, remoteCompaction: true,
+			paramOverride: `{"previous_response_id":"resp_existing"}`, wantCalls: []string{"origin"}, wantStatus: 502},
+		{name: "remote_compaction_heartbeat_recovers_with_one_charge", streamFailure: true, incomplete: true, remoteCompaction: true, waitHeartbeat: true,
+			fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "remote_compaction_preheader_failure_returns_sse_error", status: 502, remoteCompaction: true, waitHeaders: true,
+			maxRetries: common.GetPointer(0), wantCalls: []string{"origin"}},
 		{name: "custom_tools_and_background_false_are_replayable", singleChannel: true, streamFailure: true, incomplete: true, passThrough: true,
 			extraJSON: `,"background":false,"tools":[{"type":"custom","name":"apply_patch"}]`, originSuccess: 2,
 			wantCalls: []string{"origin", "origin"}, wantSuccess: true},
@@ -160,7 +175,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 			service.InitHttpClient()
 			general := operation_setting.GetGeneralSetting()
 			previousGeneral := *general
-			general.PingIntervalEnabled, general.PingIntervalSeconds = test.waitHeartbeat, 1
+			general.PingIntervalEnabled, general.PingIntervalSeconds = test.waitHeartbeat && !test.remoteCompaction, 1
 			t.Cleanup(func() { *general = previousGeneral })
 			heartbeatFlushed := make(chan struct{})
 			var mu sync.Mutex
@@ -192,6 +207,16 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 					success = true
 				}
 				mu.Unlock()
+				if test.waitHeaders && name == "origin" && originCalls == 1 {
+					select {
+					case <-heartbeatFlushed:
+					case <-r.Context().Done():
+						return
+					case <-time.After(15 * time.Second):
+						assert.Fail(t, "remote compaction did not keep the client alive while waiting for headers")
+						return
+					}
+				}
 				if !success && !test.streamFailure {
 					if name == "origin" && test.disableOrigin {
 						assert.NoError(t, db.Model(&model.Channel{}).Where("id = ?", channels[name].Id).Update("status", common.ChannelStatusManuallyDisabled).Error)
@@ -222,7 +247,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 					fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_failed_private\"}}\n\n")
 					if test.waitHeartbeat && name == "origin" && originCalls == 1 {
 						w.(http.Flusher).Flush()
-						timer := time.NewTimer(5 * time.Second)
+						timer := time.NewTimer(15 * time.Second)
 						defer timer.Stop()
 						select {
 						case <-heartbeatFlushed:
@@ -310,11 +335,14 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 				common.SetContextKey(c, constant.ContextKeyAutoGroup, "default")
 				common.SetContextKey(c, constant.ContextKeyTokenCrossGroupRetry, true)
 			}
-			if test.waitHeartbeat {
+			if test.waitHeartbeat || test.waitHeaders {
 				c.Writer = &gptRetryHeartbeatWriter{ResponseWriter: c.Writer, flushed: heartbeatFlushed}
 			}
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-4.1-mini","input":"retry the same request","stream":true,"max_output_tokens":128`+test.extraJSON+`}`))
 			c.Request.Header.Set("Content-Type", "application/json")
+			if test.remoteCompaction {
+				c.Request.Header.Set("X-Codex-Beta-Features", "remote_compaction_v2")
+			}
 			var relayFormat types.RelayFormat = types.RelayFormatOpenAIResponses
 			if test.nonStream {
 				path := test.requestPath
@@ -380,7 +408,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 					assert.True(t, model.ChannelPoolCandidateStatusFor(&origin, "default", "gpt-4.1-mini").CoolingDown, "a request retry must not clear the shared cooldown")
 				}
 			} else {
-				if test.waitHeartbeat {
+				if test.waitHeartbeat || test.waitHeaders {
 					assert.Equal(t, http.StatusOK, recorder.Code)
 					assert.Equal(t, 1, strings.Count(recorder.Body.String(), "event: error"))
 					assert.NotContains(t, recorder.Body.String(), "response.incomplete")

@@ -313,6 +313,22 @@ func TestStreamScannerHandlerPingErrorArbitration(t *testing.T) {
 	})
 }
 
+func TestStreamPingPolicyEnablesRemoteCompactionOnlyWhenAllowed(t *testing.T) {
+	settings := &operation_setting.GeneralSetting{PingIntervalEnabled: false, PingIntervalSeconds: 60}
+	info := &relaycommon.RelayInfo{CodexRemoteCompaction: true}
+
+	assert.True(t, ShouldEnableStreamPing(info, settings, nil))
+	assert.Equal(t, DefaultPingInterval, StreamPingInterval(info, settings))
+
+	info.DisablePing = true
+	assert.False(t, ShouldEnableStreamPing(info, settings, nil))
+
+	info.DisablePing = false
+	info.CodexRemoteCompaction = false
+	assert.False(t, ShouldEnableStreamPing(info, settings, nil))
+	assert.True(t, ShouldEnableStreamPing(info, &operation_setting.GeneralSetting{PingIntervalEnabled: false}, make(chan time.Time)))
+}
+
 // ---------- Basic correctness ----------
 
 func TestStreamScannerHandler_NilInputs(t *testing.T) {

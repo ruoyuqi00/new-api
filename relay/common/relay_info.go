@@ -299,6 +299,7 @@ type RelayInfo struct {
 	StreamEstimatedTerminalSent       bool
 	StreamIncompleteReason            string
 	ResponsesStreamRetryDisabled      bool
+	CodexRemoteCompaction             bool // Codex remote compaction capability; never bypasses request replay guards.
 	GPTGatewayRetryDisabled           bool // Final Chat/Completions body is outside safe GPT text replay.
 	ResponsesStreamRetryCount         int
 	ResponsesStreamRetryActive        bool
@@ -328,6 +329,14 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.StreamEstimatedTerminalSent = false
 	info.StreamIncompleteReason = ""
 	info.ResponsesStreamRetryDisabled = false
+	remoteCompactionHeader := ""
+	if c != nil && c.Request != nil {
+		remoteCompactionHeader = c.GetHeader("X-Codex-Beta-Features")
+	}
+	modelName := strings.ToLower(strings.TrimSpace(info.OriginModelName))
+	info.CodexRemoteCompaction = info.IsStream && info.RelayMode == relayconstant.RelayModeResponses &&
+		strings.HasPrefix(modelName, "gpt-") && !strings.Contains(modelName, "image") && !strings.Contains(modelName, "audio") &&
+		HasCodexRemoteCompactionFeature(remoteCompactionHeader)
 	info.GPTGatewayRetryDisabled = false
 	info.DeferStreamResponseHeaders = false
 	info.BeforeStreamPing = nil
@@ -382,6 +391,20 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	if info.Request != nil {
 		info.Request.SetModelName(info.OriginModelName)
 	}
+}
+
+// HasCodexRemoteCompactionFeature reports whether the Codex beta feature
+// header contains the exact remote compaction capability token. Feature
+// headers are comma/semicolon/whitespace separated and may be mixed case.
+func HasCodexRemoteCompactionFeature(header string) bool {
+	for _, token := range strings.FieldsFunc(header, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\r' || r == '\n'
+	}) {
+		if strings.EqualFold(strings.TrimSpace(token), "remote_compaction_v2") {
+			return true
+		}
+	}
+	return false
 }
 
 func (info *RelayInfo) BeginUpstreamRequestAttempt() *UpstreamRequestAttempt {

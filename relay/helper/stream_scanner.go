@@ -177,6 +177,27 @@ type streamScannerOptions struct {
 	cleanupDone           func(int64)
 }
 
+// ShouldEnableStreamPing applies the global setting and the scoped Codex keepalive.
+func ShouldEnableStreamPing(info *relaycommon.RelayInfo, settings *operation_setting.GeneralSetting, customTicks <-chan time.Time) bool {
+	if info != nil && info.DisablePing {
+		return false
+	}
+	return customTicks != nil || settings != nil && settings.PingIntervalEnabled || info != nil && info.CodexRemoteCompaction
+}
+
+// StreamPingInterval uses ten-second keepalives for Codex remote compaction.
+func StreamPingInterval(info *relaycommon.RelayInfo, settings *operation_setting.GeneralSetting) time.Duration {
+	if info != nil && info.CodexRemoteCompaction {
+		return DefaultPingInterval
+	}
+	if settings != nil {
+		if interval := time.Duration(settings.PingIntervalSeconds) * time.Second; interval > 0 {
+			return interval
+		}
+	}
+	return DefaultPingInterval
+}
+
 func ExtendWriteDeadline(c *gin.Context) {
 	if c == nil || c.Writer == nil {
 		return
@@ -250,12 +271,9 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	}
 
 	generalSettings := operation_setting.GetGeneralSetting()
-	pingEnabled := (generalSettings.PingIntervalEnabled || options.pingTicks != nil) && !info.DisablePing
-	pingInterval := time.Duration(generalSettings.PingIntervalSeconds) * time.Second
-	if pingInterval <= 0 {
-		pingInterval = DefaultPingInterval
-	}
 	pingTicks := options.pingTicks
+	pingEnabled := ShouldEnableStreamPing(info, generalSettings, pingTicks)
+	pingInterval := StreamPingInterval(info, generalSettings)
 	if pingEnabled && pingTicks == nil {
 		pingTicker = time.NewTicker(pingInterval)
 		pingTicks = pingTicker.C

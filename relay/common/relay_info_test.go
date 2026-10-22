@@ -37,6 +37,24 @@ func TestInitChannelMetaResetsResponseModelAuditForRetry(t *testing.T) {
 	require.Empty(t, info.ActualResponseModel)
 }
 
+func TestHasCodexRemoteCompactionFeatureMatchesOnlyTheFeatureToken(t *testing.T) {
+	for _, test := range []struct {
+		header string
+		want   bool
+	}{
+		{header: "remote_compaction_v2", want: true},
+		{header: "responses, remote_compaction_v2", want: true},
+		{header: "REMOTE_COMPACTION_V2", want: true},
+		{header: "remote_compaction_v2_disabled", want: false},
+		{header: "responses", want: false},
+		{header: "", want: false},
+	} {
+		t.Run(test.header, func(t *testing.T) {
+			require.Equal(t, test.want, HasCodexRemoteCompactionFeature(test.header))
+		})
+	}
+}
+
 func TestInitChannelMetaResetsStreamOutcomeForRetry(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	info := &RelayInfo{

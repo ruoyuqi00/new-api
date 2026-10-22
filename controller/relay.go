@@ -105,7 +105,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 					"error": newAPIError.ToPublicClaudeError(requestId),
 				})
 			default:
-				if relayInfo != nil && relayInfo.IsStream && relayInfo.ResponsesStreamRetryActive && c.Writer.Written() {
+				if relayInfo != nil && relayInfo.IsStream && (relayInfo.ResponsesStreamRetryActive || relayInfo.ResponsesStreamHeartbeatOnly) && c.Writer.Written() {
 					publicError := newAPIError.ToPublicOpenAIError(requestId)
 					_ = helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: "error"}, common.GetJsonString(gin.H{
 						"type": "error", "code": publicError.Code, "message": publicError.Message,

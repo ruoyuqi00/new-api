@@ -205,11 +205,13 @@ func TestGPTResponsesDoesNotReplayPublishedContentOrStatefulRequests(t *testing.
 	service.InitTokenEncoders()
 	for _, test := range []struct {
 		name, prefix, previous, tools string
+		remoteCompaction              bool
 	}{
 		{name: "published text", prefix: `{"type":"response.output_text.delta","delta":"partial"}`},
 		{name: "published tool", prefix: `{"type":"response.output_item.added","item":{"id":"call_1","type":"function_call","name":"execute","arguments":"{}"}}`},
 		{name: "published custom tool", prefix: `{"type":"response.output_item.added","item":{"id":"call_custom","type":"custom_tool_call","name":"apply_patch","input":"patch"}}`, tools: `[{"type":"custom","name":"apply_patch"}]`},
 		{name: "response chain", previous: "resp_previous"},
+		{name: "response chain with remote compaction feature", previous: "resp_previous", remoteCompaction: true},
 		{name: "provider tools", tools: `[{"type":"web_search"}]`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -218,6 +220,7 @@ func TestGPTResponsesDoesNotReplayPublishedContentOrStatefulRequests(t *testing.
 			info := mappedResponsesClientResponseInfo()
 			info.OriginModelName = "gpt-test"
 			info.IsStream = true
+			info.CodexRemoteCompaction = test.remoteCompaction
 			info.RelayMode = relayconstant.RelayModeResponses
 			info.Request = &dto.OpenAIResponsesRequest{Model: "gpt-test", Input: []byte(`"hello"`), PreviousResponseID: test.previous, Tools: []byte(test.tools)}
 			body := "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_public\"}}\n\n"

@@ -457,7 +457,7 @@ func DoWssRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	return targetConn, nil
 }
 
-func startPingKeepAlive(c *gin.Context, pingInterval time.Duration) (context.CancelFunc, <-chan struct{}) {
+func startPingKeepAlive(c *gin.Context, pingInterval time.Duration, afterPing func()) (context.CancelFunc, <-chan struct{}) {
 	pingerCtx, stopPinger := context.WithCancel(context.Background())
 	done := make(chan struct{})
 
@@ -497,6 +497,9 @@ func startPingKeepAlive(c *gin.Context, pingInterval time.Duration) (context.Can
 				if err := sendPingData(c, &pingMutex); err != nil {
 					logger.LogDebug(c, "SSE ping error, stopping goroutine: %s", err.Error())
 					return
+				}
+				if afterPing != nil {
+					afterPing()
 				}
 			// 收到退出信号
 			case <-pingerCtx.Done():
@@ -551,9 +554,17 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		helper.SetEventStreamHeaders(c)
 		// 处理流式请求的 ping 保活
 		generalSettings := operation_setting.GetGeneralSetting()
-		if generalSettings.PingIntervalEnabled && !info.DisablePing {
-			pingInterval := time.Duration(generalSettings.PingIntervalSeconds) * time.Second
-			stopPinger, pingerDone = startPingKeepAlive(c, pingInterval)
+		if helper.ShouldEnableStreamPing(info, generalSettings, nil) {
+			pingInterval := helper.StreamPingInterval(info, generalSettings)
+			var afterPing func()
+			if info.CodexRemoteCompaction {
+				afterPing = func() {
+					// A pre-response heartbeat commits only the SSE transport. Keep
+					// the unpublished retry gate eligible until real output arrives.
+					info.ResponsesStreamHeartbeatOnly = true
+				}
+			}
+			stopPinger, pingerDone = startPingKeepAlive(c, pingInterval, afterPing)
 			// 使用defer确保在任何情况下都能停止ping goroutine
 			defer func() {
 				if stopPinger != nil {

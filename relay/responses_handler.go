@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -97,6 +98,13 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 				}
 				info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
+			} else if info.CodexRemoteCompaction {
+				reader, err := storage.NewReader()
+				if err != nil {
+					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
+				}
+				info.ResponsesStreamRetryDisabled = !replayableGPTTextReader(reader)
+				_ = reader.Close()
 			}
 			requestBody = common.NewReplayableBodyReader(storage)
 		} else {
@@ -226,6 +234,27 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		service.PostTextConsumeQuota(c, info, usageDto, nil)
 	}
 	return nil
+}
+
+// replayableGPTTextReader checks disk-backed passthrough bodies without retaining
+// another copy of the input or instructions. The capability header never
+// overrides the final body's stateful or side-effecting replay restrictions.
+func replayableGPTTextReader(reader io.Reader) bool {
+	var envelope struct {
+		Model              json.RawMessage `json:"model,omitempty"`
+		PreviousResponseID json.RawMessage `json:"previous_response_id,omitempty"`
+		Background         json.RawMessage `json:"background,omitempty"`
+		Conversation       json.RawMessage `json:"conversation,omitempty"`
+		Audio              json.RawMessage `json:"audio,omitempty"`
+		WebSearchOptions   json.RawMessage `json:"web_search_options,omitempty"`
+		Modalities         json.RawMessage `json:"modalities,omitempty"`
+		Tools              json.RawMessage `json:"tools,omitempty"`
+	}
+	if err := common.DecodeJson(reader, &envelope); err != nil {
+		return false
+	}
+	data, err := common.Marshal(envelope)
+	return err == nil && replayableGPTTextBody(data)
 }
 
 // replayableGPTTextBody checks the final body, including passthrough and channel
