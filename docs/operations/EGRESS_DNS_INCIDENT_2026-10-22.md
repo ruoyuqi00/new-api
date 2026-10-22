@@ -38,7 +38,7 @@
 | 公网 API，经 Cloudflare | HTTP522，20.32 秒，没有生成输出 |
 | API 域名直接连接源站，保留正确 SNI 和证书验证 | 6.32 秒，`response.completed`，实际输出 5 token |
 
-因此另有明确的 API 橙云回源故障。已请求用户将 `api` 记录临时切为仅 DNS，保持地址 `199.231.85.194` 和其他记录不变。当前记录时等待用户操作，不能声称已经修改 Cloudflare 或公网 API 已恢复。VIP 已有端到端生成成功的证据，但不能外推所有分组、渠道或用户网络都正常。
+因此另有明确的 API 橙云回源故障。曾提供将 `api` 临时切为仅 DNS 的已验证方案，用户随后明确选择“api就橙云vip正常了就行”：保留 API 橙云，以 VIP 直连可用为当前恢复目标。未改动 Cloudflare，不能声称公网 API 的 522 已解决。VIP 已有端到端生成成功的证据，但不能外推所有分组、渠道或用户网络都正常。继续保留旧应用及现有连接，暂不重新发布。
 
 本地验证脚本：`D:/newapi-710-yuapi/tmp/responses-outcome-cutover-20261022/verify-public-live.mjs`。加 `--direct-api` 仅对 API 域名连接指定源站，仍验证域名证书；默认通过公网 DNS 分别请求 API 和 VIP。不要把带有凭据的进程内存或 SSH 标准输出转储到报告。
 
