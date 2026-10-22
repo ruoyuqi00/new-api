@@ -1,6 +1,34 @@
 # Responses 终态诊断：生产热切换
 
-**当前状态：已于北京时间 22:30 回退到 `508e1d7c3-continuation-20261022`；诊断新版已安全停止，暂不重新切流。后续发现并处理的 DNS 故障及仍未解决的部分出站连接问题，见[事故记录](EGRESS_DNS_INCIDENT_2026-10-22.md)。下文保留原发布过程，不代表新版仍在线。**
+**当前状态：用户确认机房故障后要求重新切换。北京时间约 23:31，验证新建连接和真实生成后，已重新启用 `e19d56b93-outcome-20261022`。公网 API、VIP 均通过真实生成测试。此前 22:30 的回退及 DNS/出站故障经过见[事故记录](EGRESS_DNS_INCIDENT_2026-10-22.md)。**
+
+## 机房恢复后重新启用
+
+重新启用前，宿主机到 `svip.tkapi.site`、`sub2.claudefsyk.com`、API Cloudflare 入口及 VIP 均成功建立新连接，主要上游约 25–74 毫秒；不再依赖旧应用的已有连接判断线路恢复。
+
+沿用相同的已测试镜像与二进制，没有重新构建或加入其他应用改动。先启动已停止的 `yuapi-production-outcome-e19d56b93`，核对镜像、二进制与前端资源哈希，通过健康及模型能力检查；正式切流前，在新实例回环端口进行站长账号最小生成测试，2.06 秒返回 `response.completed` 和实际内容。
+
+切流后从桌面外网以站长账号现有 Key 验证 `专享GPT-PRO兜底 / gpt-6.1-sol`：
+
+| 入口 | HTTP | 终态 | 真实输出 | 耗时 |
+| --- | --- | --- | --- | --- |
+| `api.yuaiapi.com`，保持橙云 | 200 | `response.completed` | 5 token | 3.60 秒 |
+| `vip.yuaiapi.com`，保持直连 | 200 | `response.completed` | 5 token | 5.65 秒 |
+
+本次三笔最小真实生成均使用站长账号，未使用普通客户账号，Key 没有写入报告或打印。上述验证不代表已经覆盖所有分组或模型。
+
+切流后短窗口检查已发现 85 笔 `completed / response.completed / usage_confirmed=true` 和 4 笔 `incomplete / response.completed / usage_confirmed=false` 消耗记录，持久化类型仍为 2。后一类保留上游事件与实际对外终态的区别，不能把它直接当作四次已确认的 unknown。
+
+新版 healthy、零重启。新的快照核对确认只变更 Caddy 两处 YuAPI 上游，价格、监测计划、其他 24 个容器保持不变，监测保留及用户权限检查通过。原故障期只在旧应用命名空间设置的 TCP 参数未写入应用环境或宿主机持久配置。
+
+- 本次备份：`/opt/newapi/backups/20261022-outcome-resume-e19d56b93/`。
+- 本次 Caddy 配置：`/opt/edge/caddy_config/outcome-resume-active-20261022.json`。
+- 发布目录不变：`/opt/newapi/releases/outcome-20261022-e19d56b93/`。
+- 本次回退入口：发布目录 `bash resume-cutover.sh rollback`。不要混用首次尝试的快照与排空标记。
+- 排空助手：`resume-finish-drain.sh`，PID 位于新备份目录 `drain-helper.pid`，进度为 `finish-drain.log`。北京时间 23:33 已启动；旧实例继续完成存量请求，等待归零及 330 秒安静期，再确认无任务与租约后停止并保留作回退。
+- 排空后的最终报告为新备份目录 `final-report.json`；更早的已停 `yuapi-production-compaction-e6362878e` 将按原有保留策略清理容器，镜像和数据卷保留。
+
+## 首次发布过程（历史）
 
 北京时间 2026-10-22 22:25 前后完成切流。应用提交 `e19d56b93f5c2b8db8727d4468b59647a1b06673`，版本 `e19d56b93-outcome-20261022`。
 

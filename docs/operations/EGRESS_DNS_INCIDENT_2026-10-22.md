@@ -1,5 +1,7 @@
 # 2026-10-22 DNS 与部分出站连接故障
 
+**后续状态：用户确认服务器商故障后，约 23:31 已在验证新建连接及真实生成后重新切到诊断新版。API 保持橙云，公网生成 3.60 秒成功；VIP 公网生成 5.65 秒成功。以下“当前运行状态”保留事故处理时记录，最新部署状态以[重新启用记录](RESPONSES_TERMINAL_HOT_SWITCH_2026-10-22.md)为准。**
+
 ## 当前运行状态
 
 已回退到 `yuapi-production-continuation-508e1d7c3`，版本 `508e1d7c3-continuation-20261022`。原实例 healthy、零重启；`yuapi-production-outcome-e19d56b93` 完成连接排空和 330 秒安静期后安全停止。发布排空助手已停止，`rollback-requested` 标记保留，未继续清理旧实例。
