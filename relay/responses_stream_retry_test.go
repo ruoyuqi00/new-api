@@ -109,6 +109,7 @@ func TestResponsesRetryDoesNotSettleFailedAttemptAndBillsSuccessfulChannelOnce(t
 	assert.False(t, info.GetStreamRecoverySnapshot().Accepted)
 	assert.False(t, info.ChannelAffinityResponseIDObserved)
 	assert.Zero(t, info.ReceivedResponseCount)
+	assert.Nil(t, info.ResponsesDiagnostics, "discarded attempts must not become the final response outcome")
 	assert.Empty(t, billing.settled)
 	assert.True(t, billing.NeedsRefund())
 	assert.Empty(t, c.Writer.Header().Get("X-Codex-Turn-State"))
@@ -129,4 +130,7 @@ func TestResponsesRetryDoesNotSettleFailedAttemptAndBillsSuccessfulChannelOnce(t
 	assert.Equal(t, 884, logs[0].ChannelId)
 	assert.Equal(t, 12, logs[0].Quota)
 	assert.Empty(t, logs[0].UpstreamRequestId)
+	var outcome map[string]interface{}
+	require.NoError(t, common.UnmarshalJsonStr(logs[0].Other, &outcome))
+	assert.Equal(t, "completed", outcome["response_status"])
 }

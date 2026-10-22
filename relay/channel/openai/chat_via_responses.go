@@ -199,6 +199,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	}
 
 	defer service.CloseResponseBodyGracefully(resp)
+	info.ResponsesDiagnostics = &relaycommon.ResponsesStreamDiagnostics{Reason: "missing_terminal"}
 
 	responseId := helper.GetResponseID(c)
 	createAt := time.Now().Unix()
@@ -223,6 +224,12 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			if err := helper.ObjectData(c, &chunk); err != nil {
 				streamErr = types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusInternalServerError)
 				return false
+			}
+			info.ResponsesDiagnostics.AttemptPublished = true
+			for _, choice := range chunk.Choices {
+				if choice.FinishReason != nil && *choice.FinishReason != "" {
+					info.ResponsesDiagnostics.PublicEvent = "chat.finish"
+				}
 			}
 			return true
 		}
@@ -250,6 +257,14 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			logger.LogError(c, "failed to unmarshal responses stream event: "+err.Error())
 			sr.Error(err)
 			return
+		}
+		reason := ""
+		if streamResp.Response != nil && streamResp.Response.IncompleteDetails != nil {
+			reason = streamResp.Response.IncompleteDetails.Reason
+		}
+		info.ObserveResponsesTerminal(streamResp.Type, reason)
+		if info.ResponsesDiagnostics.UpstreamEvent == streamResp.Type && streamResp.Response != nil && streamResp.Response.Usage != nil {
+			info.ResponsesDiagnostics.UsageConfirmed = service.ValidGPTTextUsage(relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage))
 		}
 		if streamResp.Response != nil && streamResp.Response.Usage != nil && !streamResp.Response.HasImageGenerationCall() {
 			candidate := relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage)

@@ -522,7 +522,11 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 
 func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string) (logs []*Log, total int64, err error) {
 	var tx *gorm.DB
-	if logType == LogTypeUnknown {
+	if logType == LogTypeIncompleteFilter {
+		if tx, err = applyIncompleteResponseLogFilter(LOG_DB); err != nil {
+			return nil, 0, err
+		}
+	} else if logType == LogTypeUnknown {
 		tx = LOG_DB
 	} else {
 		tx = LOG_DB.Where("logs.type = ?", logType)
@@ -618,7 +622,11 @@ const logSearchCountLimit = 10000
 
 func GetUserLogs(userId int, logType int, startTimestamp int64, endTimestamp int64, modelName string, tokenName string, startIdx int, num int, group string, requestId string, upstreamRequestId string) (logs []*Log, total int64, err error) {
 	var tx *gorm.DB
-	if logType == LogTypeUnknown {
+	if logType == LogTypeIncompleteFilter {
+		if tx, err = applyIncompleteResponseLogFilter(LOG_DB.Where("logs.user_id = ?", userId)); err != nil {
+			return nil, 0, err
+		}
+	} else if logType == LogTypeUnknown {
 		tx = LOG_DB.Where("logs.user_id = ?", userId)
 	} else {
 		tx = LOG_DB.Where("logs.user_id = ? and logs.type = ?", userId, logType)
@@ -676,6 +684,14 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 
 	// 为rpm和tpm创建单独的查询
 	rpmTpmQuery := LOG_DB.Table("logs").Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm")
+	if logType == LogTypeIncompleteFilter {
+		if tx, err = applyIncompleteResponseLogFilter(tx); err != nil {
+			return stat, err
+		}
+		if rpmTpmQuery, err = applyIncompleteResponseLogFilter(rpmTpmQuery); err != nil {
+			return stat, err
+		}
+	}
 
 	if tx, err = applyExplicitLogTextFilter(tx, "username", username); err != nil {
 		return stat, err

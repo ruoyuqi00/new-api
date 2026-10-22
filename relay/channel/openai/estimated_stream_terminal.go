@@ -66,10 +66,18 @@ func EmitEstimatedGPTStreamTerminal(c *gin.Context, info *relaycommon.RelayInfo,
 	publicUsage := *service.NormalizeEstimatedGPTTextUsage(usage)
 
 	if info.RelayMode == relayconstant.RelayModeResponses || info.RelayMode == relayconstant.RelayModeResponsesCompact {
+		if info.ResponsesDiagnostics == nil {
+			info.ResponsesDiagnostics = &relaycommon.ResponsesStreamDiagnostics{Reason: "missing_terminal"}
+		}
 		if err := emitEstimatedResponsesTerminal(c, publicID, publicModel, createdAt, publicUsage, sequenceNumber, info.StreamIncompleteReason); err != nil {
 			return err
 		}
 		info.StreamEstimatedTerminalSent = true
+		if info.ResponsesDiagnostics != nil {
+			info.ResponsesDiagnostics.GatewayFallback = true
+			info.ResponsesDiagnostics.PublicEvent = "response.incomplete"
+			info.ResponsesDiagnostics.AttemptPublished = true
+		}
 		return nil
 	}
 
@@ -91,6 +99,11 @@ func EmitEstimatedGPTStreamTerminal(c *gin.Context, info *relaycommon.RelayInfo,
 		return err
 	}
 	info.StreamEstimatedTerminalSent = true
+	if info.ResponsesDiagnostics != nil {
+		info.ResponsesDiagnostics.GatewayFallback = true
+		info.ResponsesDiagnostics.PublicEvent = "chat.finish.length"
+		info.ResponsesDiagnostics.AttemptPublished = true
+	}
 	return nil
 }
 

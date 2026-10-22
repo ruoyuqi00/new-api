@@ -37,6 +37,8 @@ import { formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { LOG_TYPE_ENUM } from '../constants'
+import { parseLogOther } from '../lib/format'
+import { getResponseOutcomeLabel } from '../lib/response-outcome'
 import { getLogTypeConfig } from '../lib/utils'
 import type { LogCategory } from '../types'
 
@@ -144,15 +146,18 @@ function SummaryField<TData>({
 function MobileLogTimeStatus({
   createdAt,
   type,
+  responseStatus,
 }: {
   createdAt: unknown
   type: unknown
+  responseStatus?: unknown
 }) {
   const { t } = useTranslation()
   const timestamp = typeof createdAt === 'number' ? createdAt : undefined
   const logType = typeof type === 'number' ? type : undefined
   const config = getLogTypeConfig(logType ?? LOG_TYPE_ENUM.UNKNOWN)
-  const variant = config.color as StatusVariant
+  const outcomeLabel = getResponseOutcomeLabel(responseStatus)
+  const variant = outcomeLabel ? 'red' : (config.color as StatusVariant)
 
   return (
     <div className='space-y-1'>
@@ -169,7 +174,7 @@ function MobileLogTimeStatus({
           className={cn('size-1.5 shrink-0 rounded-full', dotColorMap[variant])}
           aria-hidden='true'
         />
-        <span>{t(config.label)}</span>
+        <span>{t(outcomeLabel || config.label)}</span>
       </div>
     </div>
   )
@@ -206,6 +211,11 @@ function CommonLogsCard<TData>({
           <MobileLogTimeStatus
             createdAt={rowData?.created_at}
             type={rowData?.type}
+            responseStatus={
+              typeof rowData?.other === 'string'
+                ? parseLogOther(rowData.other)?.response_status
+                : undefined
+            }
           />
         </div>
         <SummaryField

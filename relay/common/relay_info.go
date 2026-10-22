@@ -298,6 +298,7 @@ type RelayInfo struct {
 	StreamTerminalUsageSeen           bool
 	StreamEstimatedTerminalSent       bool
 	StreamIncompleteReason            string
+	ResponsesDiagnostics              *ResponsesStreamDiagnostics
 	ResponsesStreamRetryDisabled      bool
 	ResponsesContinuationRestarted    bool // One fresh submission after an explicit unavailable-parent rejection.
 	CodexRemoteCompaction             bool // Codex remote compaction capability; never bypasses request replay guards.
@@ -329,6 +330,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.StreamTerminalUsageSeen = false
 	info.StreamEstimatedTerminalSent = false
 	info.StreamIncompleteReason = ""
+	info.ResponsesDiagnostics = nil
 	info.ResponsesStreamRetryDisabled = false
 	remoteCompactionHeader := ""
 	if c != nil && c.Request != nil {
@@ -431,6 +433,7 @@ func (info *RelayInfo) DiscardUnpublishedResponsesAttempt() {
 	info.StreamTerminalUsageSeen = false
 	info.StreamEstimatedTerminalSent = false
 	info.PreservePreConsumedQuota = false
+	info.ResponsesDiagnostics = nil
 	info.DeferStreamResponseHeaders = false
 	info.FirstResponseTime = time.Time{}
 	info.isFirstResponse = true

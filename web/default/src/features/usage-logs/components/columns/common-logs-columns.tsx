@@ -56,6 +56,7 @@ import {
   isViolationFeeLog,
   renderAuditContent,
 } from '../../lib/format'
+import { getResponseOutcomeLabel } from '../../lib/response-outcome'
 import {
   isDisplayableLogType,
   isTimingLogType,
@@ -296,6 +297,9 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
         const log = row.original
         const timestamp = row.getValue('created_at') as number
         const config = getLogTypeConfig(log.type)
+        const outcomeLabel = getResponseOutcomeLabel(
+          parseLogOther(log.other)?.response_status
+        )
 
         return (
           <div className='flex min-w-0 flex-col gap-0.5'>
@@ -303,8 +307,12 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
               {formatTimestampToDate(timestamp)}
             </span>
             <StatusBadge
-              label={t(config.label)}
-              variant={config.color as StatusBadgeProps['variant']}
+              label={t(outcomeLabel || config.label)}
+              variant={
+                outcomeLabel
+                  ? 'red'
+                  : (config.color as StatusBadgeProps['variant'])
+              }
               size='sm'
               copyable={false}
               className='!text-xs [&_span]:!text-xs'
@@ -315,6 +323,13 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
       filterFn: (row, _id, value) => {
         if (!Array.isArray(value) || value.length === 0) return true
         if (value.includes(LOG_TYPE_ALL_VALUE)) return true
+        if (value.includes('-1')) {
+          return (
+            getResponseOutcomeLabel(
+              parseLogOther(row.original.other)?.response_status
+            ) !== null
+          )
+        }
         return value.includes(String(row.original.type))
       },
       enableHiding: false,

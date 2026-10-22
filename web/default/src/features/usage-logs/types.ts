@@ -100,7 +100,21 @@ export interface QuotaSaturationInfo {
 }
 
 export interface LogOtherData {
+  response_status?:
+    | 'completed'
+    | 'incomplete'
+    | 'failed'
+    | 'client_disconnected'
   admin_info?: {
+    responses_stream?: {
+      upstream_event?: string
+      public_event?: string
+      reason?: string
+      gateway_fallback?: boolean
+      usage_confirmed?: boolean
+      startup_retry_enabled?: boolean
+      attempt_published?: boolean
+    }
     is_multi_key?: boolean
     multi_key_index?: number
     use_channel?: number[]

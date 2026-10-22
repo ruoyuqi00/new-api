@@ -1359,7 +1359,14 @@ const newKeys = {
 async function main() {
   let totalAdded = 0
 
-  for (const [locale, trans] of Object.entries(newKeys)) {
+  const inputIndex = process.argv.indexOf('--input')
+  const keys =
+    inputIndex === -1
+      ? newKeys
+      : JSON.parse(
+          await fs.readFile(path.resolve(process.argv[inputIndex + 1]), 'utf8')
+        )
+  for (const [locale, trans] of Object.entries(keys)) {
     const filePath = path.join(LOCALES_DIR, `${locale}.json`)
     const json = JSON.parse(await fs.readFile(filePath, 'utf8'))
 

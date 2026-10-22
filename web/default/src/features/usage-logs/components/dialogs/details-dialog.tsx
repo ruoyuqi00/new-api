@@ -1191,6 +1191,55 @@ export function DetailsDialog(props: DetailsDialogProps) {
             />
           )}
 
+        {props.isAdmin && other?.admin_info?.responses_stream && (
+          <DetailSection label={t('Response completion')}>
+            <DetailRow
+              label={t('Status')}
+              value={other.response_status || t('Unknown')}
+            />
+            <DetailRow
+              label={t('Upstream terminal')}
+              value={
+                other.admin_info.responses_stream.upstream_event || t('Unknown')
+              }
+            />
+            <DetailRow
+              label={t('Client terminal')}
+              value={
+                other.admin_info.responses_stream.public_event || t('Unknown')
+              }
+            />
+            <DetailRow
+              label={t('End Reason')}
+              value={other.admin_info.responses_stream.reason || '-'}
+            />
+            <DetailRow
+              label={t('Gateway fallback')}
+              value={
+                other.admin_info.responses_stream.gateway_fallback
+                  ? t('Yes')
+                  : t('No')
+              }
+            />
+            <DetailRow
+              label={t('Confirmed usage')}
+              value={
+                other.admin_info.responses_stream.usage_confirmed
+                  ? t('Yes')
+                  : t('No')
+              }
+            />
+            <DetailRow
+              label={t('Startup retry')}
+              value={
+                other.admin_info.responses_stream.startup_retry_enabled
+                  ? t('Enabled')
+                  : t('Disabled')
+              }
+            />
+          </DetailSection>
+        )}
+
         {/* Stream status details (admin only) */}
         {props.isAdmin &&
           other?.stream_status &&

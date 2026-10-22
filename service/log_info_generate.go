@@ -146,10 +146,13 @@ func appendParamOverrideInfo(relayInfo *relaycommon.RelayInfo, other map[string]
 }
 
 func appendStreamStatus(relayInfo *relaycommon.RelayInfo, other map[string]interface{}) {
-	if relayInfo == nil || other == nil || !relayInfo.IsStream || relayInfo.StreamStatus == nil {
+	if relayInfo == nil || other == nil || !relayInfo.IsStream || relayInfo.StreamStatus == nil && relayInfo.ResponsesDiagnostics == nil {
 		return
 	}
 	ss := relayInfo.StreamStatus
+	if ss == nil {
+		ss = relaycommon.NewStreamStatus()
+	}
 	status := "ok"
 	if !ss.IsNormalEnd() || ss.HasErrors() {
 		status = "error"
@@ -160,6 +163,32 @@ func appendStreamStatus(relayInfo *relaycommon.RelayInfo, other map[string]inter
 	}
 	if ss.ErrorCount > 0 {
 		streamInfo["error_count"] = ss.ErrorCount
+	}
+	if diagnostic := relayInfo.ResponsesDiagnostics; diagnostic != nil {
+		diagnostic.UsageConfirmed = diagnostic.UsageConfirmed || relayInfo.StreamTerminalUsageSeen
+		outcome := "incomplete"
+		switch diagnostic.UpstreamEvent {
+		case "response.completed", "response.done":
+			outcome = "completed"
+		case "response.failed", "response.error", "error":
+			outcome = "failed"
+		}
+		if diagnostic.PublicEvent == "response.incomplete" {
+			outcome = "incomplete"
+		}
+		if diagnostic.PublicEvent == "response.failed" || diagnostic.PublicEvent == "response.error" || diagnostic.PublicEvent == "error" {
+			outcome = "failed"
+		}
+		if ss.EndReason == relaycommon.StreamEndReasonClientGone {
+			outcome = "client_disconnected"
+		}
+		other["response_status"] = outcome
+		if outcome == "incomplete" || outcome == "failed" {
+			streamInfo["status"] = "error"
+		}
+		if admin, ok := other["admin_info"].(map[string]interface{}); ok {
+			admin["responses_stream"] = diagnostic
+		}
 	}
 	other["stream_status"] = streamInfo
 }

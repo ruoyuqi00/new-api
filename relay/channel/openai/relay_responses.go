@@ -145,6 +145,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	imageGenerationSeen := false
 	isGPTModel := isGPTResponsesModel(info)
 	gate := responsesStreamGate{enabled: canRetryUnpublishedResponses(info) && (!c.Writer.Written() || info.ResponsesStreamHeartbeatOnly), resp: resp, info: info}
+	info.ResponsesDiagnostics = &relaycommon.ResponsesStreamDiagnostics{Reason: "missing_terminal", StartupRetryEnabled: gate.enabled}
 	retryFailure := false
 	info.DeferStreamResponseHeaders = gate.enabled
 	if gate.enabled {
@@ -239,6 +240,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			}
 		}
 		originalEventType := streamResponse.Type
+		reason := ""
+		if streamResponse.Response != nil && streamResponse.Response.IncompleteDetails != nil {
+			reason = streamResponse.Response.IncompleteDetails.Reason
+		}
+		info.ObserveResponsesTerminal(originalEventType, reason)
 		if gate.enabled && !gate.opened && !hasResponsesOutputContent(gjson.Get(data, "response.output")) &&
 			retryableResponsesTerminal(originalEventType, data) {
 			retryFailure = true
@@ -431,6 +437,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				sr.Stop(err)
 				return
 			}
+			info.ResponsesDiagnostics.AttemptPublished = gate.opened || !gate.enabled
+			switch originalEventType {
+			case "response.completed", "response.done", "response.incomplete", "response.failed", "response.error", "error":
+				info.ResponsesDiagnostics.PublicEvent = originalEventType
+			}
 		}
 		if !terminalFailure && streamResponse.Response != nil && streamResponse.Response.ID != "" {
 			publishedResponseID = streamResponse.Response.ID
@@ -525,6 +536,10 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				} else if err := sendResponsesStreamData(c, failure, string(failureData)); err != nil {
 					logger.LogError(c, "failed to send incomplete responses stream event: "+err.Error())
 					info.StreamStatus.RecordError(err.Error())
+				} else {
+					info.ResponsesDiagnostics.PublicEvent = "response.failed"
+					info.ResponsesDiagnostics.GatewayFallback = true
+					info.ResponsesDiagnostics.AttemptPublished = true
 				}
 			}
 		}
@@ -568,6 +583,9 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			logger.LogError(c, "failed to send completed responses terminal with estimated usage: "+err.Error())
 		} else {
 			info.StreamEstimatedTerminalSent = true
+			info.ResponsesDiagnostics.GatewayFallback = true
+			info.ResponsesDiagnostics.PublicEvent = successfulTerminalEvent.Type
+			info.ResponsesDiagnostics.AttemptPublished = true
 		}
 		pendingEstimatedTerminal = false
 	}
