@@ -428,7 +428,7 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	if a.isMoonGateway() || isMoonVideoModel(task.Properties.OriginModelName) {
 		video := task.ToOpenAIVideo()
 		if task.Status == model.TaskStatusFailure {
-			video.Error = &dto.OpenAIVideoError{Message: task.FailReason, Code: "moon_video_failed"}
+			video.Error = &dto.OpenAIVideoError{Message: common.SanitizeTaskFailureReason(task.FailReason), Code: "moon_video_failed"}
 		}
 		return common.Marshal(video)
 	}

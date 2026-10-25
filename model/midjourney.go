@@ -1,5 +1,7 @@
 package model
 
+import "github.com/QuantumNous/new-api/common"
+
 type Midjourney struct {
 	Id          int    `json:"id"`
 	Code        int    `json:"code"`
@@ -57,6 +59,10 @@ func GetAllUserTask(userId int, startIdx int, num int, queryParams TaskQueryPara
 		return nil
 	}
 
+	for _, task := range tasks {
+		task.ChannelId = 0
+		task.FailReason = common.SanitizeTaskFailureReason(task.FailReason)
+	}
 	return tasks
 }
 

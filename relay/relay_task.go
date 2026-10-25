@@ -751,6 +751,8 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 
 func TaskModel2UserDto(task *model.Task) *dto.TaskDto {
 	taskDto := TaskModel2Dto(task)
+	taskDto.ChannelId = 0
+	taskDto.FailReason = common.SanitizeTaskFailureReason(taskDto.FailReason)
 	taskDto.Properties = model.Properties{
 		Input:           task.Properties.Input,
 		OriginModelName: task.Properties.OriginModelName,

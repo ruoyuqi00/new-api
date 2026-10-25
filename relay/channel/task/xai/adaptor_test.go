@@ -15,6 +15,23 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 )
 
+func TestVideoAPIFetchHidesStoredChannelFailure(t *testing.T) {
+	task := &model.Task{TaskID: "public-video-task", ChannelId: 2640, Status: model.TaskStatusFailure, FailReason: "Failed to get channel info, channel ID: 2640"}
+	body, err := (&TaskAdaptor{}).ConvertToOpenAIVideo(task)
+	require.NoError(t, err)
+	var video struct {
+		ID    string `json:"id"`
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	require.NoError(t, common.Unmarshal(body, &video))
+	assert.Equal(t, "public-video-task", video.ID)
+	assert.NotEmpty(t, video.Error.Message)
+	assert.NotContains(t, video.Error.Message, "2640")
+	assert.Contains(t, task.FailReason, "2640")
+}
+
 func TestConvertToXAIRequestUsesImagineVideoFields(t *testing.T) {
 	adaptor := &TaskAdaptor{}
 	info := &relaycommon.RelayInfo{

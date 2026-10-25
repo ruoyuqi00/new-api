@@ -121,23 +121,36 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 
 func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
+		logs[i].ChannelId = 0
 		logs[i].ChannelName = ""
 		logs[i].ActualResponseModel = nil
+		logs[i].Content = common.SanitizeTaskFailureReason(logs[i].Content)
 		var otherMap map[string]interface{}
 		otherMap, _ = common.StrToMap(logs[i].Other)
+		if logs[i].Type == LogTypeError {
+			// Historical error content can contain raw upstream routing details.
+			statusCode, _ := otherMap["status_code"].(float64)
+			publicError := types.InitOpenAIError(types.ErrorCodeBadResponseStatusCode, int(statusCode))
+			publicError.SetPublicUpstreamError()
+			logs[i].Content = publicError.ToPublicOpenAIError("").Message
+		}
 		if otherMap != nil {
+			if reason, ok := otherMap["reason"].(string); ok {
+				otherMap["reason"] = common.SanitizeTaskFailureReason(reason)
+			}
 			if otherMap["violation_fee_reason"] == SensitiveInputViolationReason {
 				logs[i].Content = SensitiveInputBlockedLogContent
 				delete(otherMap, "sensitive_words")
 			}
-			// Remove admin-only debug fields.
-			delete(otherMap, "admin_info")
-			// Remove operation-audit details (operator/route info), admin-only.
-			delete(otherMap, "audit_info")
-			delete(otherMap, "is_model_mapped")
-			delete(otherMap, "upstream_model_name")
-			// delete(otherMap, "reject_reason")
-			delete(otherMap, "stream_status")
+			// Routing, parameter overrides and raw diagnostics are administrator-only.
+			for _, field := range []string{
+				"admin_info", "audit_info", "is_model_mapped", "upstream_model_name", "stream_status",
+				"channel", "channel_id", "channel_name", "channel_type", "use_channel",
+				"account_pool_id", "provider_account_id", "provider_account_name", "reject_reason",
+				"po", "upstream_protocol", "protocol_route", "final_request_format", "request_conversion",
+			} {
+				delete(otherMap, field)
+			}
 		}
 		logs[i].Other = common.MapToJsonStr(otherMap)
 	}

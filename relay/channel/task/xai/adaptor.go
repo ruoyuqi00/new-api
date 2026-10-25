@@ -240,7 +240,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	video := task.ToOpenAIVideo()
 	if task.Status == model.TaskStatusFailure {
-		video.Error = &dto.OpenAIVideoError{Message: task.FailReason, Code: "xai_video_failed"}
+		video.Error = &dto.OpenAIVideoError{Message: common.SanitizeTaskFailureReason(task.FailReason), Code: "xai_video_failed"}
 	}
 	return common.Marshal(video)
 }

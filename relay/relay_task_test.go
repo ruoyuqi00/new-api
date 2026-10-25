@@ -329,3 +329,29 @@ func TestTaskModel2DtoSanitizesStoredVideoData(t *testing.T) {
 
 	assert.JSONEq(t, `{"id":"task_public_123","task_id":"task_public_123","status":"completed"}`, string(result.Data))
 }
+
+func TestTaskUserHistoryHidesChannelButPreservesAdminHistory(t *testing.T) {
+	for _, tc := range []struct {
+		properties model.Properties
+		failure    string
+	}{
+		{model.Properties{OriginModelName: "public-model"}, "Failed to get channel info, channel ID: 2640"},
+		{model.Properties{OriginModelName: "public-model", UpstreamModelName: "private-model"}, "获取渠道信息失败，请联系管理员，渠道ID：2640"},
+		{model.Properties{OriginModelName: "public-model"}, "duration must be positive"},
+	} {
+		task := &model.Task{TaskID: "public-task", ChannelId: 2640, Group: "video-group", Quota: 50, Properties: tc.properties, FailReason: tc.failure}
+		user := TaskModel2UserDto(task)
+		assert.Zero(t, user.ChannelId)
+		assert.Equal(t, "video-group", user.Group)
+		assert.Equal(t, "public-task", user.TaskID)
+		assert.Equal(t, 50, user.Quota)
+		assert.NotEmpty(t, user.FailReason)
+		assert.NotContains(t, user.FailReason, "2640")
+		if tc.failure == "duration must be positive" {
+			assert.Equal(t, tc.failure, user.FailReason)
+		}
+		assert.Equal(t, 2640, task.ChannelId)
+		assert.Equal(t, 2640, TaskModel2Dto(task).ChannelId)
+		assert.Equal(t, tc.failure, TaskModel2Dto(task).FailReason)
+	}
+}
