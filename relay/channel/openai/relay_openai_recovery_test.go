@@ -245,8 +245,12 @@ func TestOaiResponsesToChatStreamRecoversTerminalUsageAfterClientGone(t *testing
 	beforeCancel := recorder.Body.String()
 	cancel()
 	require.Eventually(t, info.IsStreamDetached, 2*time.Second, time.Millisecond)
-	_, err = io.WriteString(writer, "data: "+terminal+"\n\ndata: [DONE]\n\n")
-	require.NoError(t, err)
+	_, err = io.WriteString(writer, "data: "+terminal+"\n\n")
+	// A detached relay may close immediately after recovering final usage.
+	// The exact usage assertions below verify that the terminal was consumed.
+	if err != nil {
+		require.ErrorIs(t, err, io.ErrClosedPipe)
+	}
 	require.NoError(t, writer.Close())
 
 	select {
