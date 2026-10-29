@@ -663,6 +663,7 @@ func TestStreamScannerHandlerAcceptedDisconnectContinuesDetached(t *testing.T) {
 	_, err = fmt.Fprint(writer, "data: second\ndata: [DONE]\n")
 	require.NoError(t, err)
 	waitStreamScannerSignal(t, secondHandled, "detached model event was not parsed")
+	require.NoError(t, writer.Close())
 	waitStreamScannerSignal(t, handlerDone, "accepted detached stream did not finish")
 	for callbackErr := range callbackErrors {
 		require.NoError(t, callbackErr)
@@ -720,6 +721,7 @@ func TestStreamScannerHandlerCountsRawDetachedLines(t *testing.T) {
 
 	detachedBody := ": lf\n: crlf\r\ndata: [DONE]\r\n"
 	require.NoError(t, func() error { _, err := fmt.Fprint(writer, detachedBody); return err }())
+	require.NoError(t, writer.Close())
 	waitStreamScannerSignal(t, handlerDone, "raw-line drain did not finish")
 
 	snapshot := info.GetStreamRecoverySnapshot()
@@ -1196,6 +1198,7 @@ func TestStreamScannerHandlerModelWriteHasPriorityOverPing(t *testing.T) {
 	waitStreamScannerSignal(t, synchronizedWriter.secondModelWrote, "second model write did not complete")
 	_, err := fmt.Fprint(writer, "data: [DONE]\n")
 	require.NoError(t, err)
+	require.NoError(t, writer.Close())
 	waitStreamScannerSignal(t, handlerDone, "priority stream did not finish")
 	for callbackErr := range callbackErrors {
 		require.NoError(t, callbackErr)
@@ -1318,6 +1321,7 @@ func TestStreamScannerHandlerClientCancellationWinsPingError(t *testing.T) {
 	waitStreamScannerDetached(t, info)
 	require.NoError(t, func() error { _, err := fmt.Fprint(writer, "data: terminal\ndata: [DONE]\n"); return err }())
 	waitStreamScannerSignal(t, terminalHandled, "detached terminal event was not handled")
+	require.NoError(t, writer.Close())
 	waitStreamScannerSignal(t, handlerDone, "ping-race stream did not finish")
 
 	assert.Equal(t, relaycommon.StreamEndReasonClientGone, info.StreamStatus.EndReason)

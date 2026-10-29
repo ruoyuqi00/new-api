@@ -32,6 +32,7 @@ const (
 	DefaultMaxScannerBufferSize = 128 << 20
 	DefaultPingInterval         = 10 * time.Second
 	streamWriteTimeout          = 30 * time.Second
+	streamHTTPFinishMaxBytes    = 64 << 10
 	eventStreamHeadersCopiedKey = "event_stream_upstream_headers_copied"
 )
 
@@ -49,11 +50,14 @@ func NewStreamScanner(reader io.Reader) *bufio.Scanner {
 }
 
 var errStreamDrainLimit = errors.New("stream drain byte limit reached")
+var errStreamHTTPFinishLimit = errors.New("stream HTTP finish byte limit reached")
 
 type streamDrainReader struct {
 	reader    io.Reader
 	info      *relaycommon.RelayInfo
 	exhausted bool
+	terminal  *atomic.Bool
+	tailBytes int64
 }
 
 func (r *streamDrainReader) Read(p []byte) (int, error) {
@@ -62,6 +66,24 @@ func (r *streamDrainReader) Read(p []byte) (int, error) {
 	}
 	if len(p) == 0 {
 		return 0, nil
+	}
+	// Bound a read that was already in flight when the terminal was handled.
+	if r.terminal != nil {
+		if len(p) > streamHTTPFinishMaxBytes {
+			p = p[:streamHTTPFinishMaxBytes]
+		}
+		if r.terminal.Load() {
+			remaining := int64(streamHTTPFinishMaxBytes) - r.tailBytes
+			if remaining <= 0 {
+				return 0, errStreamHTTPFinishLimit
+			}
+			if int64(len(p)) > remaining {
+				p = p[:int(remaining)]
+			}
+			n, err := r.reader.Read(p)
+			r.tailBytes += int64(n)
+			return n, err
+		}
 	}
 
 	snapshot := r.info.GetStreamRecoverySnapshot()
@@ -175,6 +197,7 @@ type streamScannerOptions struct {
 	dataQueued            func(string)
 	dataHandled           func()
 	cleanupDone           func(int64)
+	terminalTimeoutDone   <-chan time.Time
 }
 
 // ShouldEnableStreamPing applies the global setting and the scoped Codex keepalive.
@@ -246,9 +269,12 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 
 	var (
 		stopChan             = make(chan bool, 3)
+		terminalReady        = make(chan struct{})
+		terminalSeen         atomic.Bool
+		terminalOnce         sync.Once
 		detachReady          = make(chan struct{})
 		pingErrors           = make(chan error, 1)
-		drainReader          = &streamDrainReader{reader: resp.Body, info: info}
+		drainReader          = &streamDrainReader{reader: resp.Body, info: info, terminal: &terminalSeen}
 		scanner              = NewStreamScanner(drainReader)
 		ticker               = time.NewTicker(streamingTimeout)
 		pingTicker           *time.Ticker
@@ -259,14 +285,23 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		firstContentOnce     sync.Once
 		drainLimit           atomic.Bool
 		scannerReadErr       error
+		scannerEOF           bool
+		httpFinishTimedOut   bool
 		wg                   sync.WaitGroup
 		cleanupOnce          sync.Once
 		stopOnce             sync.Once
+		terminalTimer        *time.Timer
 	)
 
 	stop := func() {
 		stopOnce.Do(func() {
 			close(stopChan)
+		})
+	}
+	finishProtocol := func() {
+		terminalOnce.Do(func() {
+			terminalSeen.Store(true)
+			close(terminalReady)
 		})
 	}
 
@@ -302,6 +337,9 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			}
 			if pingTicker != nil {
 				pingTicker.Stop()
+			}
+			if terminalTimer != nil {
+				terminalTimer.Stop()
 			}
 			wg.Wait()
 			pendingData.Store(0)
@@ -342,7 +380,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			for {
 				select {
 				case <-pingTicks:
-					if requestContextDone(c) || info.IsStreamDetached() {
+					if requestContextDone(c) || info.IsStreamDetached() || terminalSeen.Load() {
 						return
 					}
 					stopped := false
@@ -352,6 +390,9 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 							stopped = true
 							return nil
 						case <-ctx.Done():
+							stopped = true
+							return nil
+						case <-terminalReady:
 							stopped = true
 							return nil
 						default:
@@ -409,7 +450,12 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		}()
 
 		sr := newStreamResult(info.StreamStatus)
+		handlerCompleted := false
 		for data := range dataChan {
+			if handlerCompleted {
+				pendingData.Add(-1)
+				continue
+			}
 			sr.reset()
 			func() {
 				defer pendingData.Add(-1)
@@ -417,7 +463,10 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 				defer writeMutex.Unlock()
 				ExtendWriteDeadline(c)
 				dataHandler(data, sr)
-				if sr.IsStopped() {
+				if sr.done {
+					finishProtocol()
+					handlerCompleted = true
+				} else if sr.IsStopped() {
 					// Publish the stop while holding the same lock as keepalive
 					// writes so a ready ping cannot commit a failed attempt.
 					stop()
@@ -426,7 +475,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			if options.dataHandled != nil {
 				options.dataHandled()
 			}
-			if sr.IsStopped() {
+			if sr.IsStopped() && !sr.done {
 				return
 			}
 		}
@@ -455,6 +504,9 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			case <-ctx.Done():
 				return
 			default:
+			}
+			if terminalSeen.Load() {
+				continue
 			}
 			select {
 			case <-c.Request.Context().Done():
@@ -505,20 +557,24 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 				}
 			} else {
 				info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
-				logger.LogDebug(c, "received [DONE], stopping scanner")
-				return
+				finishProtocol()
+				logger.LogDebug(c, "received [DONE], finishing upstream HTTP response")
 			}
 		}
 
 		if err := scanner.Err(); err != nil {
-			if err != io.EOF && !errors.Is(err, errStreamDrainLimit) {
+			if err != io.EOF && !errors.Is(err, errStreamDrainLimit) && !errors.Is(err, errStreamHTTPFinishLimit) {
 				scannerReadErr = err
 			}
+		} else {
+			scannerEOF = true
 		}
 	})
 
 	clientDone := c.Request.Context().Done()
 	streamingTimeoutDone := ticker.C
+	var protocolDone <-chan struct{} = terminalReady
+	var terminalTimeoutDone <-chan time.Time
 	var recoveryDone <-chan struct{}
 waitForStream:
 	for {
@@ -538,6 +594,18 @@ waitForStream:
 			}
 		}
 		select {
+		case <-protocolDone:
+			protocolDone = nil
+			streamingTimeoutDone = nil
+			firstTokenTimeoutDone = nil
+			terminalTimeoutDone = options.terminalTimeoutDone
+			if terminalTimeoutDone == nil {
+				terminalTimer = time.NewTimer(relaycommon.StreamHTTPFinishTimeout)
+				terminalTimeoutDone = terminalTimer.C
+			}
+		case <-terminalTimeoutDone:
+			httpFinishTimedOut = true
+			break waitForStream
 		case <-firstContentReady:
 			if firstTokenTimer != nil {
 				firstTokenTimer.Stop()
@@ -576,6 +644,18 @@ waitForStream:
 	}
 
 	cleanup()
+	if terminalSeen.Load() {
+		switch {
+		case httpFinishTimedOut:
+			info.StreamStatus.HTTPFinish = "timeout"
+		case errors.Is(scanner.Err(), errStreamHTTPFinishLimit):
+			info.StreamStatus.HTTPFinish = "size_limit"
+		case scannerEOF:
+			info.StreamStatus.HTTPFinish = "eof"
+		default:
+			info.StreamStatus.HTTPFinish = "closed_before_eof"
+		}
+	}
 	snapshot := info.GetStreamRecoverySnapshot()
 	terminalCompleted := snapshot.Enabled && snapshot.Detached && snapshot.UsageState == relaycommon.StreamUsageStateExact && snapshot.DrainResult == relaycommon.StreamDrainResultCompleted
 	info.StreamStatus.FinalizeAfterWorkers(c.Request.Context().Err(), scannerReadErr, terminalCompleted)

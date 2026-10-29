@@ -31,7 +31,11 @@ type StreamErrorEntry struct {
 type StreamStatus struct {
 	EndReason StreamEndReason
 	EndError  error
-	endOnce   sync.Once
+	// HTTPFinish records EOF or why post-terminal cleanup stopped. The fallback
+	// closed_before_eof also covers the detached recovery deadline winning before
+	// the scanner's own timer; it never claims a successful HTTP EOF.
+	HTTPFinish string
+	endOnce    sync.Once
 
 	mu         sync.Mutex
 	Errors     []StreamErrorEntry
@@ -128,6 +132,9 @@ func (s *StreamStatus) Summary() string {
 	}
 	b := &strings.Builder{}
 	fmt.Fprintf(b, "reason=%s", s.EndReason)
+	if s.HTTPFinish != "" {
+		fmt.Fprintf(b, " http_finish=%s", s.HTTPFinish)
+	}
 	if s.EndError != nil {
 		fmt.Fprintf(b, " end_error=%q", s.EndError.Error())
 	}

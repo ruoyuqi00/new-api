@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/QuantumNous/new-api/constant"
@@ -116,6 +117,8 @@ func TestStreamRecoveryPostAcceptCancellationKeepsUpstreamAlive(t *testing.T) {
 	assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
 	assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
 	assert.Equal(t, StreamBillingBasisPreconsume, snapshot.BillingBasis)
+	assert.NoError(t, upstream.Err(), "final usage should leave a bounded HTTP finish window")
+	info.FinishStreamRecovery()
 	assert.ErrorIs(t, upstream.Err(), context.Canceled)
 }
 
@@ -500,7 +503,7 @@ func TestStreamRecoveryIncompleteDrainPreservesAuthoritativePartialUsage(t *test
 	assert.ErrorIs(t, upstream.Err(), context.Canceled)
 }
 
-func TestStreamRecoveryTerminalUsageFromPendingMarksExactAndFinishes(t *testing.T) {
+func TestStreamRecoveryTerminalUsageFromPendingMarksExactAndReleasesCapacity(t *testing.T) {
 	configureStreamRecoveryTest(t)
 
 	info := newStreamRecoveryTestInfo(11)
@@ -513,10 +516,12 @@ func TestStreamRecoveryTerminalUsageFromPendingMarksExactAndFinishes(t *testing.
 	snapshot := info.GetStreamRecoverySnapshot()
 	assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
 	assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
-	assert.ErrorIs(t, upstream.Err(), context.Canceled)
+	assert.NoError(t, upstream.Err())
 	total, perChannel := streamRecoveryLimiterCounts()
 	assert.Zero(t, total)
 	assert.Empty(t, perChannel)
+	info.FinishStreamRecovery()
+	assert.ErrorIs(t, upstream.Err(), context.Canceled)
 }
 
 func TestStreamRecoveryAuthoritativeThenTerminalProgressesPartialToExact(t *testing.T) {
@@ -578,8 +583,8 @@ func TestStreamRecoveryDisconnectAfterTerminalUsageNeedsNoDrainCapacity(t *testi
 	info.MarkStreamTerminalUsage()
 	require.NoError(t, upstream.Err())
 
-	assert.False(t, info.TryDetachStream(), "usage is already exact; no background drain is needed")
-	assert.ErrorIs(t, upstream.Err(), context.Canceled)
+	assert.True(t, info.TryDetachStream(), "exact usage needs only a bounded HTTP finish window, without drain capacity")
+	assert.NoError(t, upstream.Err())
 	snapshot := info.GetStreamRecoverySnapshot()
 	assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
 	assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
@@ -612,6 +617,47 @@ func TestStreamRecoveryCleanupAfterFinalUsagePreservesExactBilling(t *testing.T)
 			snapshot := info.GetStreamRecoverySnapshot()
 			assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
 			assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
+		})
+	}
+}
+
+func TestStreamRecoveryRepeatedFinalUsageDoesNotExtendHTTPFinishDeadline(t *testing.T) {
+	for _, finalUsageBeforeDetach := range []bool{false, true} {
+		name := "final_usage_after_disconnect"
+		if finalUsageBeforeDetach {
+			name = "final_usage_before_disconnect"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				configureStreamRecoveryTest(t)
+				info := newStreamRecoveryTestInfo(11)
+				info.EnableStreamRecovery()
+				upstream := info.StartStreamRecoveryAttempt(context.Background())
+				info.MarkStreamAccepted()
+				defer info.FinishStreamRecovery()
+				if finalUsageBeforeDetach {
+					info.MarkStreamTerminalUsage()
+				}
+				require.True(t, info.TryDetachStream())
+				if !finalUsageBeforeDetach {
+					info.MarkStreamTerminalUsage()
+				}
+
+				// synctest advances virtual time; no wall-clock delay or scheduling
+				// race is needed to prove repeated usage cannot keep HTTP alive.
+				time.Sleep(time.Second)
+				info.MarkStreamTerminalUsage()
+				time.Sleep(time.Second)
+				synctest.Wait()
+
+				assert.ErrorIs(t, upstream.Err(), context.Canceled, "repeated final usage must preserve the original HTTP finish deadline")
+				snapshot := info.GetStreamRecoverySnapshot()
+				assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
+				assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
+				total, perChannel := streamRecoveryLimiterCounts()
+				assert.Zero(t, total)
+				assert.Empty(t, perChannel)
+			})
 		})
 	}
 }

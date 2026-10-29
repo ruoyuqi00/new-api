@@ -88,6 +88,22 @@ func TestGenerateTextOtherInfoDoesNotExposeRawStreamErrors(t *testing.T) {
 	assert.NotContains(t, streamInfo, "errors")
 }
 
+func TestGenerateTextOtherInfoDistinguishesProtocolCompletionFromHTTPFinish(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+	status := relaycommon.NewStreamStatus()
+	status.SetEndReason(relaycommon.StreamEndReasonDone, nil)
+	status.HTTPFinish = "timeout"
+	info := &relaycommon.RelayInfo{StartTime: time.Now(), FirstResponseTime: time.Now(), IsStream: true, StreamStatus: status, ChannelMeta: &relaycommon.ChannelMeta{}}
+
+	other := GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
+	streamInfo, ok := other["stream_status"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, "done", streamInfo["end_reason"])
+	assert.Equal(t, "timeout", streamInfo["http_finish"])
+	assert.Equal(t, "ok", streamInfo["status"], "HTTP cleanup must not rewrite a delivered protocol terminal as a generation failure")
+}
+
 func TestGenerateTextOtherInfoIncludesImageResolutionAuditWithoutUpstreamSecrets(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/v1/images/generations", nil)

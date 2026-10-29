@@ -2,6 +2,8 @@
 
 日期：2026-10-29。生产基线：`650182f63e615e0b95795f501de3de80cda089d0`。
 
+后续更新：本文件记录首次修复，已于 14:01 发布。用户反馈上游仍记为 client_gone 后，又复现了协议终止后 HTTP body 提前关闭的问题；当前补修行为、验证及发布状态见 [HTTP 收尾补修报告](STREAM_HTTP_FINISH_FOLLOWUP_2026-10-29.md)。下文“收到终止事件即可结束”不代表已经读到 HTTP EOF。
+
 修复分支：`codex/stream-terminal-lifecycle-20261029`。
 
 ## 问题与证据

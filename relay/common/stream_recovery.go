@@ -11,6 +11,10 @@ import (
 
 type StreamUsageState string
 
+// StreamHTTPFinishTimeout bounds transport cleanup after final usage or a
+// protocol terminator, so the provider can finish its HTTP response normally.
+const StreamHTTPFinishTimeout = 2 * time.Second
+
 const (
 	StreamUsageStatePending StreamUsageState = "pending"
 	StreamUsageStateExact   StreamUsageState = "exact"
@@ -222,10 +226,9 @@ func (recovery *StreamRecovery) tryDetach() bool {
 	// draining, and must not consume capacity or turn exact usage into unknown.
 	if recovery.usageState == StreamUsageStateExact {
 		recovery.detached = true
-		cleanup := recovery.finishLocked()
+		recovery.drainTimer = time.AfterFunc(StreamHTTPFinishTimeout, recovery.handleDrainTimeout)
 		recovery.mu.Unlock()
-		cleanup.run()
-		return false
+		return true
 	}
 	release := streamRecoveryAdmission.tryAcquire(recovery.channelID)
 	if release == nil {
@@ -329,21 +332,28 @@ func (info *RelayInfo) MarkStreamTerminalUsage() {
 		recovery.mu.Unlock()
 		return
 	}
+	wasExact := recovery.usageState == StreamUsageStateExact
 	recovery.usageState = StreamUsageStateExact
 	recovery.drainResult = StreamDrainResultCompleted
 	hook := recovery.testTransitionHook
-	// Usage completion is not protocol completion: Claude still sends
-	// message_stop, and Chat may still send its final chunk and [DONE]. Only
-	// an already disconnected stream can stop as soon as usage is recovered.
-	var cleanup streamRecoveryCleanup
-	if recovery.detached {
-		cleanup = recovery.finishLocked()
+	// Saving usage does not finish HTTP. Even an already disconnected stream
+	// gets a short bounded window for the provider to close normally.
+	var release func()
+	if recovery.detached && !wasExact {
+		if recovery.drainTimer != nil {
+			recovery.drainTimer.Stop()
+		}
+		recovery.drainTimer = time.AfterFunc(StreamHTTPFinishTimeout, recovery.handleDrainTimeout)
+		release = recovery.limiterRelease
+		recovery.limiterRelease = nil
 	}
 	recovery.mu.Unlock()
 	if hook != nil {
 		hook(streamRecoveryTransitionTerminal)
 	}
-	cleanup.run()
+	if release != nil {
+		release()
+	}
 }
 
 func (info *RelayInfo) MarkStreamUsageUnknown(result StreamDrainResult) {
