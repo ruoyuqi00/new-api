@@ -40,6 +40,7 @@ const (
 	MsgAuthInsufficientPrivilege = "auth.insufficient_privilege"
 	MsgAuthGroupAccessDenied     = "auth.group_access_denied"
 	MsgAuthGroupUnavailable      = "auth.group_unavailable"
+	MsgAuthTokenIPNotAllowed     = "auth.token_ip_not_allowed"
 )
 
 // Token related messages

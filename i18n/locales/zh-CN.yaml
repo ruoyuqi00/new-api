@@ -35,6 +35,7 @@ auth.user_banned: "用户已被封禁"
 auth.insufficient_privilege: "无权进行此操作，权限不足"
 auth.group_access_denied: "此 API 密钥无权访问所选服务。"
 auth.group_unavailable: "此 API 密钥所选服务已不可用，请更新密钥设置。"
+auth.token_ip_not_allowed: "您的 IP 不在此 API 密钥允许访问的列表中。"
 
 # Token messages
 token.name_too_long: "令牌名称过长"

@@ -3809,6 +3809,8 @@
     "并确认自行承担部署": "并确认自行承担部署",
     "运营和收费行为产生的法律责任": "运营和收费行为产生的法律责任",
     "，": "，",
-    "、": "、"
+    "、": "、",
+    "Allow querying account balance": "允许查询账户余额",
+    "Anyone with this API key can query your account balance and total usage when enabled.": "开启后，持有此 API 密钥的人可查询您的账户余额和累计消耗。"
   }
 }

@@ -3649,6 +3649,8 @@
     "并确认自行承担部署": "confirm that I bear legal responsibility arising from deployment",
     "运营和收费行为产生的法律责任": "operation and charging behavior",
     "，": ", ",
-    "、": ", "
+    "、": ", ",
+    "Allow querying account balance": "アカウント残高の照会を許可",
+    "Anyone with this API key can query your account balance and total usage when enabled.": "有効にすると、この API キーを持つ人がアカウント残高と累計使用量を照会できます。"
   }
 }

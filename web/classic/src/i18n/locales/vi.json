@@ -4214,6 +4214,8 @@
     "并确认自行承担部署": "confirm that I bear legal responsibility arising from deployment",
     "运营和收费行为产生的法律责任": "operation and charging behavior",
     "，": ", ",
-    "、": ", "
+    "、": ", ",
+    "Allow querying account balance": "Cho phép xem số dư tài khoản",
+    "Anyone with this API key can query your account balance and total usage when enabled.": "Khi bật, bất kỳ ai có khóa API này đều có thể xem số dư và tổng mức sử dụng tài khoản của bạn."
   }
 }

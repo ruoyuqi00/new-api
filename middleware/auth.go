@@ -328,9 +328,7 @@ func TokenOrUserAuth() func(c *gin.Context) {
 }
 
 // TokenAuthReadOnly 宽松版本的令牌认证中间件，用于只读查询接口。
-// 只验证令牌 key 是否存在，不检查令牌状态、过期时间和额度。
-// 即使令牌已过期、已耗尽或已禁用，也允许访问。
-// 仍然检查用户是否被封禁。
+// 过期或耗尽的令牌仍允许查询；禁用令牌、封禁用户及 IP 白名单外的请求被拒绝。
 func TokenAuthReadOnly() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		key := c.Request.Header.Get("Authorization")
@@ -376,6 +374,18 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			})
 			c.Abort()
 			return
+		}
+
+		if allowIps := token.GetIpLimits(); len(allowIps) > 0 {
+			ip := net.ParseIP(c.ClientIP())
+			if ip == nil || !common.IsIpInCIDRList(ip, allowIps) {
+				c.JSON(http.StatusForbidden, gin.H{
+					"success": false,
+					"message": common.TranslateMessage(c, i18n.MsgAuthTokenIPNotAllowed),
+				})
+				c.Abort()
+				return
+			}
 		}
 
 		userCache, err := model.GetUserCache(token.UserId)

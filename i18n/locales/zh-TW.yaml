@@ -37,6 +37,7 @@ auth.group_access_denied: "此 API 金鑰無權存取所選服務。"
 auth.group_unavailable: "此 API 金鑰所選服務已不可用，請更新金鑰設定。"
 
 # Token messages
+auth.token_ip_not_allowed: "您的 IP 不在此 API 金鑰允許存取的清單中。"
 token.name_too_long: "令牌名稱過長"
 token.quota_negative: "額度值不能為負數"
 token.quota_exceed_max: "額度值超出有效範圍，最大值為 {{.Max}}"

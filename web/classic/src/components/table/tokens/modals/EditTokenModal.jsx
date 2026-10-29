@@ -76,6 +76,7 @@ const EditTokenModal = (props) => {
     remain_amount: 0,
     expired_time: -1,
     unlimited_quota: true,
+    allow_user_quota_query: true,
     model_limits_enabled: false,
     model_limits: [],
     allow_ips: '',
@@ -172,6 +173,7 @@ const EditTokenModal = (props) => {
       data.remain_amount = Number(
         quotaToDisplayAmount(data.remain_quota || 0).toFixed(6),
       );
+      data.allow_user_quota_query = data.allow_user_quota_query === true;
       if (formApiRef.current) {
         formApiRef.current.setValues({ ...getInitValues(), ...data });
       }
@@ -552,7 +554,10 @@ const EditTokenModal = (props) => {
                         ? `▾ ${t('收起原生额度输入')}`
                         : `▸ ${t('使用原生额度输入')}`}
                     </div>
-                    <div style={{ display: showQuotaInput ? 'block' : 'none' }} className='mt-2'>
+                    <div
+                      style={{ display: showQuotaInput ? 'block' : 'none' }}
+                      className='mt-2'
+                    >
                       <Form.InputNumber
                         field='remain_quota'
                         label={t('额度')}
@@ -609,6 +614,15 @@ const EditTokenModal = (props) => {
                   </div>
                 </div>
                 <Row gutter={12}>
+                  <Col span={24}>
+                    <Form.Switch
+                      field='allow_user_quota_query'
+                      label={t('Allow querying account balance')}
+                      extraText={t(
+                        'Anyone with this API key can query your account balance and total usage when enabled.',
+                      )}
+                    />
+                  </Col>
                   <Col span={24}>
                     <Form.Select
                       field='model_limits'

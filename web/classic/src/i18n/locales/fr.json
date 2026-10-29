@@ -3680,6 +3680,8 @@
     "并确认自行承担部署": "confirm that I bear legal responsibility arising from deployment",
     "运营和收费行为产生的法律责任": "operation and charging behavior",
     "，": ", ",
-    "、": ", "
+    "、": ", ",
+    "Allow querying account balance": "Autoriser la consultation du solde du compte",
+    "Anyone with this API key can query your account balance and total usage when enabled.": "Si cette option est activée, toute personne possédant cette clé API peut consulter le solde et la consommation totale de votre compte."
   }
 }
