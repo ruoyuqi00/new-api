@@ -2,7 +2,7 @@
 
 日期：2026-10-29。分支：`codex/stream-http-finish-20261029`。
 
-基线：`497af3d93`，包含第一次修复与发布记录。线上二进制仍为 `4c66dbf3b-stream-lifecycle-20261029`；16:20 只读核查确认当前生产容器仍为 `yuapi-production-stream-lifecycle-4c66dbf3b`，healthy。本次补修尚未热切换。
+基线：`497af3d93`，包含第一次修复与发布记录。补修前线上二进制为 `4c66dbf3b-stream-lifecycle-20261029`；16:20 只读核查确认该容器 healthy。补修已于北京时间 16:28:12 发布为 `c2281de27-http-finish-20261029`，过程及后续观测见 [补修热切换记录](STREAM_HTTP_FINISH_CUTOVER_2026-10-29.md)。
 
 ## 问题与已确认的边界
 
@@ -41,7 +41,7 @@
 - 原始隔离 HTTP 探针再次运行，三种协议均正常 HTTP 收尾，终态和用量保留。
 - 独立只读审查发现的截止时间延长问题已修正并复审；无剩余 Critical / Important 问题。`closed_before_eof` 的范围按上述说明保留。
 
-本机没有可用 C 编译器，未运行 race detector。本次没有修改线上容器、DNS、渠道配置、用户数据或前端 UI。
+本机没有可用 C 编译器，未运行 race detector。本次按同一问题此前的热切换授权发布独立候选，未修改 DNS、渠道配置、用户数据或前端 UI。
 
 ## 发布后核查
 
