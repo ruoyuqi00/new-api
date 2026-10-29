@@ -328,6 +328,10 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 				return
 			}
 		}
+		switch streamResp.Type {
+		case "response.completed", "response.done", "response.incomplete":
+			sr.Done()
+		}
 	})
 
 	if streamErr != nil {
@@ -370,6 +374,13 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	for _, chunk := range relayconvert.FinalizeResponsesToChatStream(state) {
 		if !sendChatChunk(chunk) {
 			return nil, streamErr
+		}
+	}
+	// Claude defers message_stop when the converted finish chunk has no usage.
+	// Deliver the settled usage so that conversion can publish its terminator.
+	if info.RelayFormat == types.RelayFormatClaude && !info.ClaudeConvertInfo.Done {
+		if !sendChatChunk(*helper.GenerateFinalUsageResponse(state.ID, state.Created, state.Model, *usage)) {
+			return usage, streamErr
 		}
 	}
 	if info.RelayFormat == types.RelayFormatOpenAI && info.ShouldIncludeUsage && usage != nil && !info.IsStreamDetached() {

@@ -218,6 +218,15 @@ func (recovery *StreamRecovery) tryDetach() bool {
 		recovery.mu.Unlock()
 		return true
 	}
+	// Final usage is already saved. A disconnected client needs no further
+	// draining, and must not consume capacity or turn exact usage into unknown.
+	if recovery.usageState == StreamUsageStateExact {
+		recovery.detached = true
+		cleanup := recovery.finishLocked()
+		recovery.mu.Unlock()
+		cleanup.run()
+		return false
+	}
 	release := streamRecoveryAdmission.tryAcquire(recovery.channelID)
 	if release == nil {
 		recovery.usageState = StreamUsageStateUnknown
@@ -300,7 +309,7 @@ func (info *RelayInfo) MarkStreamAuthoritativeUsage() {
 	}
 	info.StreamRecovery.mu.Lock()
 	defer info.StreamRecovery.mu.Unlock()
-	if !info.StreamRecovery.finished {
+	if !info.StreamRecovery.finished && info.StreamRecovery.usageState != StreamUsageStateExact {
 		info.StreamRecovery.usageState = StreamUsageStatePartial
 	}
 }
@@ -323,7 +332,13 @@ func (info *RelayInfo) MarkStreamTerminalUsage() {
 	recovery.usageState = StreamUsageStateExact
 	recovery.drainResult = StreamDrainResultCompleted
 	hook := recovery.testTransitionHook
-	cleanup := recovery.finishLocked()
+	// Usage completion is not protocol completion: Claude still sends
+	// message_stop, and Chat may still send its final chunk and [DONE]. Only
+	// an already disconnected stream can stop as soon as usage is recovered.
+	var cleanup streamRecoveryCleanup
+	if recovery.detached {
+		cleanup = recovery.finishLocked()
+	}
 	recovery.mu.Unlock()
 	if hook != nil {
 		hook(streamRecoveryTransitionTerminal)
@@ -342,8 +357,10 @@ func (info *RelayInfo) MarkStreamUsageUnknown(result StreamDrainResult) {
 		recovery.mu.Unlock()
 		return
 	}
-	recovery.usageState = StreamUsageStateUnknown
-	recovery.drainResult = result
+	if recovery.usageState != StreamUsageStateExact {
+		recovery.usageState = StreamUsageStateUnknown
+		recovery.drainResult = result
+	}
 	hook := recovery.testTransitionHook
 	cleanup := recovery.finishLocked()
 	recovery.mu.Unlock()
@@ -364,10 +381,12 @@ func (info *RelayInfo) MarkStreamDrainIncomplete(result StreamDrainResult) {
 		recovery.mu.Unlock()
 		return
 	}
-	if recovery.usageState != StreamUsageStatePartial {
-		recovery.usageState = StreamUsageStateUnknown
+	if recovery.usageState != StreamUsageStateExact {
+		if recovery.usageState != StreamUsageStatePartial {
+			recovery.usageState = StreamUsageStateUnknown
+		}
+		recovery.drainResult = result
 	}
-	recovery.drainResult = result
 	hook := recovery.testTransitionHook
 	cleanup := recovery.finishLocked()
 	recovery.mu.Unlock()
@@ -438,8 +457,10 @@ func (recovery *StreamRecovery) handleDrainTimeout() {
 		recovery.mu.Unlock()
 		return
 	}
-	recovery.usageState = StreamUsageStateUnknown
-	recovery.drainResult = StreamDrainResultTimeout
+	if recovery.usageState != StreamUsageStateExact {
+		recovery.usageState = StreamUsageStateUnknown
+		recovery.drainResult = StreamDrainResultTimeout
+	}
 	hook := recovery.testTransitionHook
 	cleanup := recovery.finishLocked()
 	recovery.mu.Unlock()

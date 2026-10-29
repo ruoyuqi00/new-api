@@ -550,3 +550,68 @@ func TestStreamRecoveryAuthoritativeUsageCannotDowngradeExactTerminalState(t *te
 	assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
 	assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
 }
+
+func TestStreamRecoveryTerminalUsageKeepsForegroundUpstreamAlive(t *testing.T) {
+	configureStreamRecoveryTest(t)
+	info := newStreamRecoveryTestInfo(11)
+	info.EnableStreamRecovery()
+	upstream := info.StartStreamRecoveryAttempt(context.Background())
+	info.MarkStreamAccepted()
+	t.Cleanup(info.FinishStreamRecovery)
+
+	info.MarkStreamTerminalUsage()
+
+	assert.NoError(t, upstream.Err(), "final usage must not cancel a connected stream before its protocol terminator")
+	assert.Equal(t, StreamUsageStateExact, info.GetStreamRecoverySnapshot().UsageState)
+	info.FinishStreamRecovery()
+	assert.ErrorIs(t, upstream.Err(), context.Canceled)
+}
+
+func TestStreamRecoveryDisconnectAfterTerminalUsageNeedsNoDrainCapacity(t *testing.T) {
+	configureStreamRecoveryTest(t)
+	constant.StreamUsageDrainMaxConcurrency = 0
+	info := newStreamRecoveryTestInfo(11)
+	info.EnableStreamRecovery()
+	upstream := info.StartStreamRecoveryAttempt(context.Background())
+	info.MarkStreamAccepted()
+	t.Cleanup(info.FinishStreamRecovery)
+	info.MarkStreamTerminalUsage()
+	require.NoError(t, upstream.Err())
+
+	assert.False(t, info.TryDetachStream(), "usage is already exact; no background drain is needed")
+	assert.ErrorIs(t, upstream.Err(), context.Canceled)
+	snapshot := info.GetStreamRecoverySnapshot()
+	assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
+	assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
+	total, perChannel := streamRecoveryLimiterCounts()
+	assert.Zero(t, total)
+	assert.Empty(t, perChannel)
+}
+
+func TestStreamRecoveryCleanupAfterFinalUsagePreservesExactBilling(t *testing.T) {
+	configureStreamRecoveryTest(t)
+	for _, tc := range []struct {
+		name   string
+		finish func(*RelayInfo, StreamDrainResult)
+	}{
+		{"unknown", (*RelayInfo).MarkStreamUsageUnknown},
+		{"incomplete", (*RelayInfo).MarkStreamDrainIncomplete},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := newStreamRecoveryTestInfo(11)
+			info.EnableStreamRecovery()
+			upstream := info.StartStreamRecoveryAttempt(context.Background())
+			info.MarkStreamAccepted()
+			t.Cleanup(info.FinishStreamRecovery)
+			info.MarkStreamTerminalUsage()
+			require.NoError(t, upstream.Err())
+
+			tc.finish(info, StreamDrainResultUpstreamError)
+
+			assert.ErrorIs(t, upstream.Err(), context.Canceled)
+			snapshot := info.GetStreamRecoverySnapshot()
+			assert.Equal(t, StreamUsageStateExact, snapshot.UsageState)
+			assert.Equal(t, StreamDrainResultCompleted, snapshot.DrainResult)
+		})
+	}
+}

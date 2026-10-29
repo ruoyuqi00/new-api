@@ -512,7 +512,6 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 
 		if err := scanner.Err(); err != nil {
 			if err != io.EOF && !errors.Is(err, errStreamDrainLimit) {
-				logger.LogError(c, "scanner error: "+err.Error())
 				scannerReadErr = err
 			}
 		}
@@ -578,8 +577,11 @@ waitForStream:
 
 	cleanup()
 	snapshot := info.GetStreamRecoverySnapshot()
-	terminalCompleted := snapshot.Enabled && snapshot.UsageState == relaycommon.StreamUsageStateExact && snapshot.DrainResult == relaycommon.StreamDrainResultCompleted
+	terminalCompleted := snapshot.Enabled && snapshot.Detached && snapshot.UsageState == relaycommon.StreamUsageStateExact && snapshot.DrainResult == relaycommon.StreamDrainResultCompleted
 	info.StreamStatus.FinalizeAfterWorkers(c.Request.Context().Err(), scannerReadErr, terminalCompleted)
+	if info.StreamStatus.EndReason == relaycommon.StreamEndReasonScannerErr && scannerReadErr != nil {
+		logger.LogError(c, "scanner error: "+scannerReadErr.Error())
+	}
 	if drainLimit.Load() {
 		snapshot := info.GetStreamRecoverySnapshot()
 		if snapshot.UsageState != relaycommon.StreamUsageStateExact || snapshot.DrainResult != relaycommon.StreamDrainResultCompleted {

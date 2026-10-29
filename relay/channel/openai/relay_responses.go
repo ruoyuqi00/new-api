@@ -474,6 +474,9 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				}
 			}
 		}
+		if terminalReceived {
+			sr.Done()
+		}
 	})
 	retryEmptyStream := !terminalReceived && info.StreamStatus != nil &&
 		((info.StreamStatus.EndReason == relaycommon.StreamEndReasonEOF || info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone) && !info.StreamStatus.HasErrors() ||

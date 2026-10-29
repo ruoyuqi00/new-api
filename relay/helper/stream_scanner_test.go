@@ -133,12 +133,6 @@ type stagedCountingBody struct {
 	detachedBytes atomic.Int64
 }
 
-type terminalCancellationBody struct {
-	data []byte
-	done <-chan struct{}
-	err  error
-}
-
 type eagerTerminalErrorBody struct {
 	data        []byte
 	err         error
@@ -157,20 +151,6 @@ func (b *eagerTerminalErrorBody) Read(p []byte) (int, error) {
 }
 
 func (b *eagerTerminalErrorBody) Close() error {
-	return nil
-}
-
-func (b *terminalCancellationBody) Read(p []byte) (int, error) {
-	if len(b.data) > 0 {
-		n := copy(p, b.data)
-		b.data = b.data[n:]
-		return n, nil
-	}
-	<-b.done
-	return 0, b.err
-}
-
-func (b *terminalCancellationBody) Close() error {
 	return nil
 }
 
@@ -405,29 +385,31 @@ func TestStreamScannerHandler_EmptyBody(t *testing.T) {
 	assert.False(t, called.Load(), "handler should not be called for empty body")
 }
 
-func TestStreamScannerHandlerExactTerminalCancellationIsDone(t *testing.T) {
+func TestStreamScannerHandlerExactUsageWithoutTerminatorKeepsReadError(t *testing.T) {
 	configureStreamScannerRecoveryTest(t)
 
 	c, _, info := setupStreamTest(t, nil)
 	info.DisablePing = true
 	info.ChannelMeta.ChannelId = 32
 	info.EnableStreamRecovery()
-	upstream := info.StartStreamRecoveryAttempt(c.Request.Context())
+	info.StartStreamRecoveryAttempt(c.Request.Context())
 	info.MarkStreamAccepted()
 	t.Cleanup(info.FinishStreamRecovery)
 
-	body := &terminalCancellationBody{
-		data: []byte("data: terminal\n"),
-		done: upstream.Done(),
-		err:  errors.New("http2: response body closed"),
+	errReturned := make(chan struct{})
+	readErr := errors.New("http2: response body closed")
+	body := &eagerTerminalErrorBody{
+		data: []byte("data: usage\n"), err: readErr, errReturned: errReturned,
 	}
 	StreamScannerHandler(c, &http.Response{Body: body}, info, func(data string, _ *StreamResult) {
-		if data == "terminal" {
+		if data == "usage" {
+			<-errReturned
 			info.MarkStreamTerminalUsage()
 		}
 	})
 
-	assert.Equal(t, relaycommon.StreamEndReasonDone, info.StreamStatus.EndReason)
+	assert.Equal(t, relaycommon.StreamEndReasonScannerErr, info.StreamStatus.EndReason)
+	assert.ErrorIs(t, info.StreamStatus.EndError, readErr)
 	assert.False(t, info.StreamStatus.HasErrors())
 	snapshot := info.GetStreamRecoverySnapshot()
 	assert.Equal(t, relaycommon.StreamUsageStateExact, snapshot.UsageState)
@@ -451,10 +433,11 @@ func TestStreamScannerHandlerLateExactTerminalOverridesQueuedScannerError(t *tes
 		err:         errors.New("http2: response body closed"),
 		errReturned: errReturned,
 	}
-	StreamScannerHandler(c, &http.Response{Body: body}, info, func(data string, _ *StreamResult) {
+	StreamScannerHandler(c, &http.Response{Body: body}, info, func(data string, sr *StreamResult) {
 		if data == "terminal" {
 			<-errReturned
 			info.MarkStreamTerminalUsage()
+			sr.Done()
 		}
 	})
 
