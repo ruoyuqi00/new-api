@@ -51,3 +51,9 @@
 - `post-check-*.json`：不含提示词和密钥的流量汇总。
 
 如需回退，先启动并验证旧容器健康，再在本发布目录执行 `python3 deploy.py rollback`。不要直接运行更早发布目录中写死容器名的切换脚本。
+
+## 最终收尾结果
+
+旧容器入站连接为零并持续 333 秒后，确认旧节点活动任务和锁均为零，在调度表锁保护下停止旧容器。`drain-complete`、`completion-verified` 和 `result.json` 均已生成，最终三域名、前端、配置快照和普通用户隐私复验全部通过。
+
+现在只运行 `yuapi-production-stream-lifecycle-4c66dbf3b`；上一版 `yuapi-production-privacy-650182f63` 已停止并保留回退，更早的已停止容器 `yuapi-production-outcome-e19d56b93` 已移除，镜像及原始部署/inspect 备份仍保留，可以重新创建，没有删除用户数据。
