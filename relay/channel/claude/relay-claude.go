@@ -794,6 +794,10 @@ func FormatClaudeResponseInfo(claudeResponse *dto.ClaudeResponse, oaiResponse *d
 }
 
 func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo, data string) *types.NewAPIError {
+	diagnostic := service.GetClaudeThinkingDiagnostic(c)
+	if diagnostic != nil {
+		diagnostic.ObserveStream("upstream", data)
+	}
 	var claudeResponse dto.ClaudeResponse
 	err := common.UnmarshalJsonStr(data, &claudeResponse)
 	if err != nil {
@@ -837,6 +841,9 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 					return nil
 				}
 				return types.NewError(err, types.ErrorCodeBadResponseBody)
+			}
+			if diagnostic != nil {
+				diagnostic.ObserveStream("downstream", data)
 			}
 		}
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
@@ -946,6 +953,9 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 }
 
 func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo, httpResp *http.Response, data []byte) *types.NewAPIError {
+	if diagnostic := service.GetClaudeThinkingDiagnostic(c); diagnostic != nil {
+		diagnostic.ObserveResponse("upstream", data)
+	}
 	var claudeResponse dto.ClaudeResponse
 	err := common.Unmarshal(data, &claudeResponse)
 	if err != nil {
@@ -990,6 +1000,13 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	}
 
 	service.IOCopyBytesGracefully(c, httpResp, responseData)
+	// IOCopyBytesGracefully does not expose client delivery confirmation. The
+	// outgoing digest describes bytes submitted to the writer, not client receipt.
+	if info.RelayFormat == types.RelayFormatClaude {
+		if diagnostic := service.GetClaudeThinkingDiagnostic(c); diagnostic != nil {
+			diagnostic.ObserveResponse("downstream", responseData)
+		}
+	}
 	return nil
 }
 

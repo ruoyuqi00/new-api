@@ -24,6 +24,16 @@ import (
 func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 
 	info.InitChannelMeta(c)
+	diagnostic := service.BeginClaudeThinkingDiagnostic(c, info)
+	if diagnostic != nil {
+		defer func() { diagnostic.Finish(info, newAPIError) }()
+		if storage, storageErr := common.GetBodyStorage(c); storageErr == nil {
+			if reader, readerErr := storage.NewReader(); readerErr == nil {
+				diagnostic.ObserveRequest("incoming", reader)
+				_ = reader.Close()
+			}
+		}
+	}
 
 	claudeReq, ok := info.Request.(*dto.ClaudeRequest)
 
@@ -199,6 +209,14 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
+	if diagnostic != nil {
+		if replayable, ok := requestBody.(common.ReplayableBody); ok {
+			if reader, readerErr := replayable.NewReader(); readerErr == nil {
+				diagnostic.ObserveRequest("outgoing", reader)
+				_ = reader.Close()
+			}
+		}
+	}
 	var httpResp *http.Response
 	resp, err := adaptor.DoRequest(c, info, requestBody)
 	if err != nil {
@@ -207,6 +225,9 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 
 	if resp != nil {
 		httpResp = resp.(*http.Response)
+		if diagnostic != nil {
+			diagnostic.ObserveResponseHeaders(httpResp.Header)
+		}
 		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
 		if httpResp.StatusCode != http.StatusOK {
 			defer info.FinishStreamRecovery()
