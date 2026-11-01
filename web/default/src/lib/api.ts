@@ -72,6 +72,7 @@ export async function getUserGroups(): Promise<{
       ratio: number | string
       protocols?: string[]
       endpoint_paths?: string[]
+      model_families?: string[]
     }
   >
 }> {

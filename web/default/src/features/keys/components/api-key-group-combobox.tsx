@@ -45,9 +45,11 @@ import { cn } from '@/lib/utils'
 import {
   filterApiKeyGroupOptions,
   getApiKeyGroupProtocolNode,
-  getProtocolRouteLabel,
+  getApiKeyGroupSections,
+  getGroupFamilyLabel,
+  type ApiKeyGroupFamily,
   type ApiKeyGroupProtocol,
-  type ApiKeyGroupProtocolFilter,
+  type ApiKeyGroupFamilyFilter,
 } from '../lib/api-key-group-protocols'
 
 export type ApiKeyGroupOption = {
@@ -57,19 +59,21 @@ export type ApiKeyGroupOption = {
   ratio?: number | string
   protocols?: ApiKeyGroupProtocol[]
   endpointPaths?: string[]
+  modelFamilies?: ApiKeyGroupFamily[]
 }
 
-const protocolFilters: Array<{
-  value: ApiKeyGroupProtocolFilter
+const familyFilters: Array<{
+  value: ApiKeyGroupFamilyFilter
   label: string
   icon?: ReactNode
 }> = [
   { value: 'all', label: 'All', icon: <Network aria-hidden='true' /> },
-  { value: 'openai', label: 'OpenAI' },
+  { value: 'gpt', label: 'GPT' },
   { value: 'claude', label: 'Claude' },
   { value: 'gemini', label: 'Gemini' },
   { value: 'image', label: 'Image', icon: <ImageIcon aria-hidden='true' /> },
   { value: 'video', label: 'Video', icon: <Video aria-hidden='true' /> },
+  { value: 'other', label: 'Other' },
 ]
 
 type ApiKeyGroupComboboxProps = {
@@ -160,16 +164,20 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
-  const [protocolFilter, setProtocolFilter] =
-    useState<ApiKeyGroupProtocolFilter>('all')
+  const [familyFilter, setFamilyFilter] =
+    useState<ApiKeyGroupFamilyFilter>('all')
   const selectedOption = props.options.find(
     (option) => option.value === props.value
   )
   const filteredOptions = filterApiKeyGroupOptions(
     props.options,
-    protocolFilter,
+    familyFilter,
     searchValue
   )
+  const sections =
+    familyFilter === 'all'
+      ? getApiKeyGroupSections(filteredOptions)
+      : [{ family: familyFilter, options: filteredOptions }]
 
   const handleSelect = (selectedValue: string) => {
     props.onValueChange(selectedValue)
@@ -200,7 +208,7 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
                 t('Select a group')}
             </span>
             <span className='text-muted-foreground block truncate text-[11px]'>
-              {selectedOption?.desc || t('Filter available routes by protocol')}
+              {selectedOption?.desc || t('Filter groups by model family')}
             </span>
           </span>
           <span className='hidden sm:block'>
@@ -233,7 +241,7 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
         >
           <div className='border-border/70 bg-muted/35 border-b p-2.5 dark:bg-[#11171d]'>
             <div className='text-muted-foreground mb-2 flex items-center justify-between font-mono text-[9px] font-bold uppercase'>
-              <span>PROTOCOL ROUTE MATRIX</span>
+              <span>{t('Model family')}</span>
               <span className='flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400'>
                 <span className='size-1.5 rounded-full bg-current shadow-[0_0_7px_currentColor]' />
                 CATALOG ONLINE
@@ -248,16 +256,16 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
             <div
               className='mt-2 flex [scrollbar-width:none] gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden'
               role='group'
-              aria-label={t('Protocol routing')}
+              aria-label={t('Model family')}
             >
-              {protocolFilters.map((filter) => {
-                const active = protocolFilter === filter.value
+              {familyFilters.map((filter) => {
+                const active = familyFilter === filter.value
                 return (
                   <button
                     key={filter.value}
                     type='button'
                     aria-pressed={active}
-                    onClick={() => setProtocolFilter(filter.value)}
+                    onClick={() => setFamilyFilter(filter.value)}
                     className={cn(
                       'border-border/70 bg-muted/25 text-muted-foreground inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors hover:border-cyan-700/25 hover:text-foreground dark:hover:border-cyan-300/25 [&_svg]:size-3',
                       active &&
@@ -282,7 +290,7 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
 
           <div className='text-muted-foreground flex items-center justify-between px-3 py-2 font-mono text-[9px] uppercase'>
             <span className='text-foreground/70'>
-              {t(getProtocolRouteLabel(protocolFilter))}
+              {t(getGroupFamilyLabel(familyFilter))}
             </span>
             <span>
               {t('{{count}} available groups', {
@@ -293,73 +301,79 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
 
           <CommandList className='max-h-[min(18.5rem,34vh)] scroll-py-1 [scrollbar-width:thin] [scrollbar-color:color-mix(in_srgb,var(--muted-foreground)_45%,transparent)_transparent] overflow-y-auto px-1.5 pb-2 dark:[scrollbar-color:rgb(55_83_91)_rgb(16_23_28)]'>
             <CommandEmpty>{t('No group found.')}</CommandEmpty>
-            <CommandGroup className='p-0'>
-              {filteredOptions.map((option) => {
-                const selected = props.value === option.value
-                const endpoints = option.endpointPaths?.slice(0, 2) ?? []
-                const remainingEndpointCount = Math.max(
-                  0,
-                  (option.endpointPaths?.length ?? 0) - endpoints.length
-                )
+            {sections.map((section) => (
+              <CommandGroup
+                key={section.family}
+                heading={t(getGroupFamilyLabel(section.family))}
+                className='p-0'
+              >
+                {section.options.map((option) => {
+                  const selected = props.value === option.value
+                  const endpoints = option.endpointPaths?.slice(0, 2) ?? []
+                  const remainingEndpointCount = Math.max(
+                    0,
+                    (option.endpointPaths?.length ?? 0) - endpoints.length
+                  )
 
-                return (
-                  <CommandItem
-                    key={option.value}
-                    value={option.value}
-                    data-checked={selected}
-                    onSelect={() => handleSelect(option.value)}
-                    className={cn(
-                      'group/item relative min-h-18 items-start gap-2.5 overflow-hidden rounded-md border border-transparent px-2.5 py-2.5 transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-transparent',
-                      'data-[selected=true]:border-border/80 data-[selected=true]:bg-muted/45',
-                      selected &&
-                        'border-cyan-700/35 bg-cyan-500/8 before:bg-cyan-600 shadow-[inset_0_0_24px_rgb(14_116_144_/_5%)] dark:border-cyan-300/35 dark:bg-cyan-400/8 dark:before:bg-cyan-300 dark:shadow-[inset_0_0_24px_rgb(103_232_249_/_5%)]'
-                    )}
-                  >
-                    <ProtocolNode option={option} selected={selected} />
-                    <span className='min-w-0 flex-1'>
-                      <span className='flex min-w-0 items-center gap-1.5'>
-                        <span className='truncate text-sm font-semibold'>
-                          {option.label}
-                        </span>
-                        {(option.protocols?.length ?? 0) > 1 && (
-                          <MultiProtocolBadge />
-                        )}
-                      </span>
-                      {option.desc && (
-                        <span className='text-muted-foreground mt-0.5 block truncate text-[11px]'>
-                          {option.desc}
-                        </span>
+                  return (
+                    <CommandItem
+                      key={option.value}
+                      value={option.value}
+                      data-checked={selected}
+                      onSelect={() => handleSelect(option.value)}
+                      className={cn(
+                        'group/item relative min-h-18 items-start gap-2.5 overflow-hidden rounded-md border border-transparent px-2.5 py-2.5 transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-transparent',
+                        'data-[selected=true]:border-border/80 data-[selected=true]:bg-muted/45',
+                        selected &&
+                          'border-cyan-700/35 bg-cyan-500/8 before:bg-cyan-600 shadow-[inset_0_0_24px_rgb(14_116_144_/_5%)] dark:border-cyan-300/35 dark:bg-cyan-400/8 dark:before:bg-cyan-300 dark:shadow-[inset_0_0_24px_rgb(103_232_249_/_5%)]'
                       )}
-                      {endpoints.length > 0 && (
-                        <span className='mt-1.5 flex min-w-0 flex-wrap gap-1'>
-                          {endpoints.map((endpoint) => (
-                            <span
-                              key={endpoint}
-                              data-route-endpoint
-                              className='border-border/50 bg-background/55 text-muted-foreground max-w-52 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px]'
-                            >
-                              <span className='text-cyan-700/70 dark:text-cyan-300/70'>
-                                &gt;
-                              </span>{' '}
-                              {endpoint}
-                            </span>
-                          ))}
-                          {remainingEndpointCount > 0 && (
-                            <span className='text-muted-foreground px-1 py-0.5 font-mono text-[9px]'>
-                              +{remainingEndpointCount}
-                            </span>
+                    >
+                      <ProtocolNode option={option} selected={selected} />
+                      <span className='min-w-0 flex-1'>
+                        <span className='flex min-w-0 items-center gap-1.5'>
+                          <span className='truncate text-sm font-semibold'>
+                            {option.label}
+                          </span>
+                          {(option.protocols?.length ?? 0) > 1 && (
+                            <MultiProtocolBadge />
                           )}
                         </span>
-                      )}
-                    </span>
-                    <GroupRatioBadge
-                      ratio={option.ratio}
-                      className='self-center'
-                    />
-                  </CommandItem>
-                )
-              })}
-            </CommandGroup>
+                        {option.desc && (
+                          <span className='text-muted-foreground mt-0.5 block truncate text-[11px]'>
+                            {option.desc}
+                          </span>
+                        )}
+                        {endpoints.length > 0 && (
+                          <span className='mt-1.5 flex min-w-0 flex-wrap gap-1'>
+                            {endpoints.map((endpoint) => (
+                              <span
+                                key={endpoint}
+                                data-route-endpoint
+                                className='border-border/50 bg-background/55 text-muted-foreground max-w-52 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px]'
+                              >
+                                <span className='text-cyan-700/70 dark:text-cyan-300/70'>
+                                  &gt;
+                                </span>{' '}
+                                {endpoint}
+                              </span>
+                            ))}
+                            {remainingEndpointCount > 0 && (
+                              <span className='text-muted-foreground px-1 py-0.5 font-mono text-[9px]'>
+                                +{remainingEndpointCount}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                      <GroupRatioBadge
+                        ratio={option.ratio}
+                        className='self-center'
+                      />
+                    </CommandItem>
+                  )
+                })}
+              </CommandGroup>
+            ))}
           </CommandList>
         </Command>
       </PopoverContent>

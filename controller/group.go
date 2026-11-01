@@ -115,6 +115,9 @@ func GetUserGroups(c *gin.Context) {
 			if metadata.EndpointPaths == nil {
 				metadata.EndpointPaths = []string{}
 			}
+			if metadata.ModelFamilies == nil {
+				metadata.ModelFamilies = []string{}
+			}
 			usableGroups[groupName] = UserGroupInfo{
 				Ratio:                 service.GetUserGroupRatioForUser(userId, userGroup, groupName),
 				Desc:                  desc,

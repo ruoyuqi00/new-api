@@ -30,7 +30,10 @@ var groupProtocolOrder = []string{
 type GroupProtocolMetadata struct {
 	Protocols     []string `json:"protocols"`
 	EndpointPaths []string `json:"endpoint_paths"`
+	ModelFamilies []string `json:"model_families"`
 }
+
+var groupModelFamilyOrder = []string{"gpt", "claude", "gemini", "image", "video", "other"}
 
 type groupProtocolAccumulator map[string]map[string]struct{}
 
@@ -90,6 +93,7 @@ func (a groupProtocolAccumulator) metadata() GroupProtocolMetadata {
 
 func BuildGroupProtocolMetadata(abilities []model.AbilityWithChannel) map[string]GroupProtocolMetadata {
 	capabilitiesByGroup := make(map[string]groupProtocolAccumulator)
+	familiesByGroup := make(map[string]map[string]bool)
 	processedAdvancedChannels := make(map[string]map[int]struct{})
 	for _, ability := range abilities {
 		groupName := strings.TrimSpace(ability.Group)
@@ -98,7 +102,9 @@ func BuildGroupProtocolMetadata(abilities []model.AbilityWithChannel) map[string
 		}
 		if _, ok := capabilitiesByGroup[groupName]; !ok {
 			capabilitiesByGroup[groupName] = make(groupProtocolAccumulator)
+			familiesByGroup[groupName] = make(map[string]bool)
 		}
+		familiesByGroup[groupName][groupModelFamily(ability.ChannelType, ability.Model)] = true
 
 		if ability.ChannelType == constant.ChannelTypeAdvancedCustom {
 			if _, ok := processedAdvancedChannels[groupName]; !ok {
@@ -143,11 +149,50 @@ func BuildGroupProtocolMetadata(abilities []model.AbilityWithChannel) map[string
 	metadataByGroup := make(map[string]GroupProtocolMetadata, len(capabilitiesByGroup))
 	for groupName, accumulator := range capabilitiesByGroup {
 		metadata := accumulator.metadata()
-		if len(metadata.Protocols) > 0 || len(metadata.EndpointPaths) > 0 {
-			metadataByGroup[groupName] = metadata
+		metadata.ModelFamilies = make([]string, 0)
+		for _, family := range groupModelFamilyOrder {
+			if familiesByGroup[groupName][family] {
+				metadata.ModelFamilies = append(metadata.ModelFamilies, family)
+			}
 		}
+		metadataByGroup[groupName] = metadata
 	}
 	return metadataByGroup
+}
+
+// Model families describe the offered models, independently of compatible API protocols.
+func groupModelFamily(channelType int, modelName string) string {
+	if common.IsVideoGenerationModel(channelType, modelName) {
+		return groupProtocolVideo
+	}
+	if isGroupProtocolImageModel(modelName) {
+		return groupProtocolImage
+	}
+	modelName = strings.ToLower(strings.TrimSpace(modelName))
+	// Provider-qualified names also occur in OpenRouter and custom channels.
+	if pos := strings.LastIndex(modelName, "/"); pos >= 0 {
+		modelName = modelName[pos+1:]
+	}
+	for _, prefix := range []string{"us.", "eu.", "apac.", "global."} {
+		if strings.HasPrefix(modelName, prefix+"anthropic.claude") {
+			modelName = strings.TrimPrefix(modelName, prefix)
+			break
+		}
+	}
+	switch {
+	case strings.HasPrefix(modelName, "claude"), strings.HasPrefix(modelName, "anthropic.claude"):
+		return groupProtocolClaude
+	case strings.HasPrefix(modelName, "gemini-") && strings.Contains(modelName, "-image"):
+		return groupProtocolImage
+	case strings.HasPrefix(modelName, "gemini"):
+		return groupProtocolGemini
+	case strings.HasPrefix(modelName, "gpt-"), strings.HasPrefix(modelName, "chatgpt-"),
+		strings.HasPrefix(modelName, "codex"), modelName == "o1", modelName == "o3", modelName == "o4",
+		strings.HasPrefix(modelName, "o1-"), strings.HasPrefix(modelName, "o3-"), strings.HasPrefix(modelName, "o4-"):
+		return "gpt"
+	default:
+		return groupProtocolOther
+	}
 }
 
 func isGroupProtocolImageModel(modelName string) bool {
@@ -163,6 +208,7 @@ func isGroupProtocolImageModel(modelName string) bool {
 
 func MergeGroupProtocolMetadata(groupNames []string, metadataByGroup map[string]GroupProtocolMetadata) GroupProtocolMetadata {
 	merged := make(groupProtocolAccumulator)
+	families := make(map[string]bool)
 	for _, groupName := range groupNames {
 		metadata, ok := metadataByGroup[groupName]
 		if !ok {
@@ -178,8 +224,18 @@ func MergeGroupProtocolMetadata(groupNames []string, metadataByGroup map[string]
 		for _, protocol := range metadata.Protocols {
 			merged.add(protocol, "")
 		}
+		for _, family := range metadata.ModelFamilies {
+			families[family] = true
+		}
 	}
-	return merged.metadata()
+	metadata := merged.metadata()
+	metadata.ModelFamilies = make([]string, 0)
+	for _, family := range groupModelFamilyOrder {
+		if families[family] {
+			metadata.ModelFamilies = append(metadata.ModelFamilies, family)
+		}
+	}
+	return metadata
 }
 
 func groupProtocolForEndpointType(endpointType constant.EndpointType) string {

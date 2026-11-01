@@ -3,110 +3,119 @@ import { describe, test } from 'node:test'
 
 import {
   filterApiKeyGroupOptions,
-  getApiKeyGroupProtocolNode,
-  getProtocolRouteLabel,
+  getApiKeyGroupSections,
 } from './api-key-group-protocols.ts'
 
 const options = [
   {
     value: 'claude',
     label: 'Claude MAX',
-    desc: 'Native messages',
-    protocols: ['claude'] as const,
-    endpointPaths: ['/v1/messages'],
+    protocols: ['openai', 'claude'] as const,
+    modelFamilies: ['claude'] as const,
+    endpointPaths: ['/v1/messages', '/v1/chat/completions'],
   },
   {
-    value: 'multi',
+    value: 'gpt',
+    label: 'GPT PRO',
+    protocols: ['openai'] as const,
+    modelFamilies: ['gpt'] as const,
+  },
+  {
+    value: 'gemini',
+    label: 'Gemini',
+    protocols: ['openai', 'gemini'] as const,
+    modelFamilies: ['gemini'] as const,
+  },
+  {
+    value: 'mixed',
+    label: 'Mixed group',
+    protocols: ['openai'] as const,
+    modelFamilies: ['gpt', 'claude'] as const,
+  },
+  {
+    value: 'china',
     label: '国模按量',
-    desc: 'Token billing',
     ratio: 0.3,
-    protocols: ['openai', 'claude', 'gemini', 'image', 'video'] as const,
-    endpointPaths: ['/v1/chat/completions', '/v1/messages'],
+    protocols: ['openai', 'claude'] as const,
+    modelFamilies: ['other'] as const,
   },
-  {
-    value: 'legacy',
-    label: 'Legacy group',
-    desc: 'No capability metadata',
-  },
+  { value: 'legacy', label: 'Legacy group' },
 ]
 
-describe('API key group protocol filtering', () => {
-  test('keeps every group in the all view, including legacy metadata', () => {
+describe('API key group model family filtering', () => {
+  test('groups the all view without duplicating mixed or unclassified options', () => {
     assert.deepEqual(
-      filterApiKeyGroupOptions(options, 'all', '').map(
-        (option) => option.value
-      ),
-      ['claude', 'multi', 'legacy']
+      getApiKeyGroupSections(options).map((section) => ({
+        family: section.family,
+        values: section.options.map((o) => o.value),
+      })),
+      [
+        { family: 'gpt', values: ['gpt'] },
+        { family: 'claude', values: ['claude'] },
+        { family: 'gemini', values: ['gemini'] },
+        { family: 'other', values: ['china', 'legacy'] },
+        { family: 'mixed', values: ['mixed'] },
+      ]
+    )
+  })
+  test('keeps Claude and Gemini compatibility out of the GPT family', () => {
+    assert.deepEqual(
+      filterApiKeyGroupOptions(options, 'gpt', '').map((o) => o.value),
+      ['gpt', 'mixed']
+    )
+    assert.deepEqual(
+      filterApiKeyGroupOptions(options, 'claude', '').map((o) => o.value),
+      ['claude', 'mixed']
+    )
+    assert.deepEqual(
+      filterApiKeyGroupOptions(options, 'gemini', '').map((o) => o.value),
+      ['gemini']
     )
   })
 
-  test('shows multi-protocol groups in every supported protocol view', () => {
-    assert.deepEqual(
-      filterApiKeyGroupOptions(options, 'claude', '').map(
-        (option) => option.value
-      ),
-      ['claude', 'multi']
-    )
-    for (const protocol of ['openai', 'gemini', 'image', 'video'] as const) {
-      assert.deepEqual(
-        filterApiKeyGroupOptions(options, protocol, '').map(
-          (option) => option.value
-        ),
-        ['multi']
-      )
-    }
-  })
-
-  test('combines protocol filtering with the existing search behavior', () => {
+  test('searches endpoints and ratios within the selected family', () => {
     assert.deepEqual(
       filterApiKeyGroupOptions(options, 'claude', 'CHAT/COMPLETIONS').map(
-        (option) => option.value
+        (o) => o.value
       ),
-      ['multi']
+      ['claude']
     )
     assert.deepEqual(
-      filterApiKeyGroupOptions(options, 'openai', 'native messages'),
+      filterApiKeyGroupOptions(options, 'gpt', 'CHAT/COMPLETIONS'),
       []
     )
     assert.deepEqual(
-      filterApiKeyGroupOptions(options, 'all', '0.3').map(
-        (option) => option.value
-      ),
-      ['multi']
+      filterApiKeyGroupOptions(options, 'all', '0.3').map((o) => o.value),
+      ['china']
     )
   })
 
-  test('uses stable route labels and recognizable protocol nodes', () => {
-    assert.equal(getProtocolRouteLabel('all'), 'All protocol routes')
-    assert.equal(getProtocolRouteLabel('claude'), 'Claude messages routes')
-    assert.equal(getProtocolRouteLabel('video'), 'Video generation routes')
-
-    assert.equal(getApiKeyGroupProtocolNode(options[0]), 'CL')
-    assert.equal(getApiKeyGroupProtocolNode(options[1]), 'CN')
-    assert.equal(getApiKeyGroupProtocolNode(options[2]), 'RT')
-    assert.equal(
-      getApiKeyGroupProtocolNode({
-        value: 'media',
-        label: 'Image generation',
-        protocols: ['image'],
-      }),
-      'IM'
+  test('recognizes legacy named groups without assuming OpenAI compatibility means GPT', () => {
+    const legacy = [
+      {
+        value: 'gpt-image-2',
+        label: 'gpt-image-2',
+        protocols: ['openai', 'image'] as const,
+      },
+      { value: '专享GPT', label: '专享GPT', protocols: ['openai'] as const },
+      {
+        value: '专享Claude',
+        label: '专享Claude',
+        protocols: ['openai', 'claude'] as const,
+      },
+      { value: 'unknown', label: 'Unknown', protocols: ['openai'] as const },
+    ]
+    assert.deepEqual(
+      filterApiKeyGroupOptions(legacy, 'gpt', '').map((o) => o.value),
+      ['专享GPT']
     )
-    assert.equal(
-      getApiKeyGroupProtocolNode({
-        value: 'claude-max',
-        label: 'Claude-MAX',
-        protocols: ['openai', 'claude'],
-      }),
-      'CL'
+    assert.deepEqual(
+      filterApiKeyGroupOptions(legacy, 'image', '').map((o) => o.value),
+      ['gpt-image-2']
     )
-    assert.equal(
-      getApiKeyGroupProtocolNode({
-        value: 'gemini',
-        label: 'Gemini 按量',
-        protocols: ['openai', 'gemini'],
-      }),
-      'GM'
+    assert.deepEqual(
+      filterApiKeyGroupOptions(legacy, 'other', '').map((o) => o.value),
+      ['unknown']
     )
   })
 })

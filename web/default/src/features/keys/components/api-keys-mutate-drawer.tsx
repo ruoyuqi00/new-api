@@ -82,7 +82,10 @@ import {
   transformFormDataToPayload,
   transformApiKeyToFormDefaults,
 } from '../lib'
-import type { ApiKeyGroupProtocol } from '../lib/api-key-group-protocols'
+import type {
+  ApiKeyGroupFamily,
+  ApiKeyGroupProtocol,
+} from '../lib/api-key-group-protocols'
 import type { ApiKey } from '../types'
 import {
   ApiKeyGroupCombobox,
@@ -135,6 +138,7 @@ export function ApiKeysMutateDrawer({
       ratio: info.ratio,
       protocols: (info.protocols ?? []) as ApiKeyGroupProtocol[],
       endpointPaths: info.endpoint_paths ?? [],
+      modelFamilies: (info.model_families ?? []) as ApiKeyGroupFamily[],
     })
   )
   const backendHasAuto = groups.some((g) => g.value === 'auto')
