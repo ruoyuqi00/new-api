@@ -59,3 +59,7 @@ python3 /opt/newapi/diagnostics/user64-export-thinking-evidence-20261101.py
 发布包 SHA-256：`c5f1abf5a1b433399965dc2d4329fd3cdf6e4313374ad2248d82123c62eb7f1f`。前端 510 个文件哈希与上次发布一致。
 
 复用先启动验证、Caddy 无损切流、旧实例排空和后台收尾流程。最终完成状态须检查 `drain-complete`、`completion-verified`，不因收尾任务已启动而推断旧实例已停止。
+
+2026-11-01 北京时间约 12:13 已切至 `yuapi-production-thinking-11a8a6b36`（127.0.0.1:13192）。三域名源站及公网版本、普通用户日志隐私、分组分类均验证通过；其他服务及设置快照一致。采集仅对用户 64 开启，自动停止时间为 `2026-11-02 12:10:28 +08:00`。初次导出为零条新指纹记录，不能将开关生效称为已取得实际样本。
+
+旧实例 `yuapi-production-key-groups-481a7d56d` 仍在排空，安全停止和最终校验收尾进程已启动。收尾只移除更早的已停止 `yuapi-production-key-balance-b214c17f8` 容器，当前版本和 `481a7d56d` 回退实例保留。
