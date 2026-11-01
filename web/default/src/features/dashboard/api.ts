@@ -21,12 +21,31 @@ import { api, type ApiRequestConfig } from '@/lib/http-client'
 import type {
   FlowQuotaDataItem,
   QuotaDataItem,
+  TodayRechargeSummary,
   UptimeGroupResult,
 } from './types'
 
 // ============================================================================
 // Dashboard APIs
 // ============================================================================
+
+export async function getTodayRechargeSummary(signal?: AbortSignal) {
+  const res = await api.get<{
+    success: boolean
+    data?: TodayRechargeSummary
+    message?: string
+  }>('/api/user/topup/summary', {
+    signal,
+    // React Query owns deduplication and cancellation for this request.
+    disableDuplicate: true,
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+  if (!res.data.success || !res.data.data) {
+    throw new Error(res.data.message || 'Unable to load recharge totals')
+  }
+  return res.data.data
+}
 
 // ----------------------------------------------------------------------------
 // Quota & Usage Data

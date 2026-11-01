@@ -1187,6 +1187,20 @@ func GetUserSetting(id int, fromDB bool) (settingMap dto.UserSetting, err error)
 	return userBase.GetSetting(), nil
 }
 
+// OverrideUserQuota returns the balance immediately before the overwrite so
+// its audit delta cannot be computed from a stale controller-side user record.
+func OverrideUserQuota(id int, quota int) (previous int, err error) {
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var current User
+		if err := lockForUpdate(tx).Select("id", "quota").First(&current, id).Error; err != nil {
+			return err
+		}
+		previous = current.Quota
+		return tx.Model(&User{}).Where("id = ?", id).Update("quota", quota).Error
+	})
+	return previous, err
+}
+
 func IncreaseUserQuota(id int, quota int, db bool) (err error) {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")

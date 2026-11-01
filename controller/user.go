@@ -1191,7 +1191,8 @@ func ManageUser(c *gin.Context) {
 			}
 			model.RecordAffiliateRewardLog(reward)
 			recordManageAuditFor(c, user.Id, "user.quota_add", map[string]interface{}{
-				"quota": logger.LogQuota(req.Value),
+				"quota":       logger.LogQuota(req.Value),
+				"quota_delta": req.Value,
 			})
 		case "subtract":
 			if req.Value <= 0 {
@@ -1206,14 +1207,15 @@ func ManageUser(c *gin.Context) {
 				"quota": logger.LogQuota(req.Value),
 			})
 		case "override":
-			oldQuota := user.Quota
-			if err := model.DB.Model(&model.User{}).Where("id = ?", user.Id).Update("quota", req.Value).Error; err != nil {
+			oldQuota, err := model.OverrideUserQuota(user.Id, req.Value)
+			if err != nil {
 				common.ApiError(c, err)
 				return
 			}
 			recordManageAuditFor(c, user.Id, "user.quota_override", map[string]interface{}{
-				"from": logger.LogQuota(oldQuota),
-				"to":   logger.LogQuota(req.Value),
+				"from":        logger.LogQuota(oldQuota),
+				"to":          logger.LogQuota(req.Value),
+				"quota_delta": int64(req.Value) - int64(oldQuota),
 			})
 		default:
 			common.ApiErrorI18n(c, i18n.MsgInvalidParams)

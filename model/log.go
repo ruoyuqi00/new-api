@@ -277,7 +277,7 @@ func RecordOperationAuditLog(logUserId int, content string, ip string, action st
 	}
 }
 
-func RecordTopupLog(userId int, content string, callerIp string, paymentMethod string, callbackPaymentMethod string) {
+func RecordTopupLog(userId int, content string, callerIp string, paymentMethod string, callbackPaymentMethod string, creditedQuota ...int) {
 	username, _ := GetUsernameById(userId, false)
 	adminInfo := map[string]interface{}{
 		"server_ip":               common.GetIp(),
@@ -298,6 +298,9 @@ func RecordTopupLog(userId int, content string, callerIp string, paymentMethod s
 		Content:   content,
 		Ip:        callerIp,
 		Other:     common.MapToJsonStr(other),
+	}
+	if len(creditedQuota) > 0 && creditedQuota[0] > 0 {
+		log.Quota = creditedQuota[0]
 	}
 	err := createLog(log)
 	if err != nil {

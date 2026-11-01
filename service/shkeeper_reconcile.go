@@ -144,7 +144,7 @@ func ReconcileSHKeeperOrder(ctx context.Context, tradeNo string) (*model.SHKeepe
 		return nil, err
 	}
 	if result.CreditedQuotaDelta > 0 {
-		model.RecordTopupLog(result.UserID, fmt.Sprintf("SHKeeper top-up credited: marker=%s balance=%s", result.AuditMarker, result.CreditedBalanceDelta), "", model.PaymentMethodSHKeeper, model.PaymentProviderSHKeeper)
+		model.RecordTopupLog(result.UserID, fmt.Sprintf("SHKeeper top-up credited: marker=%s balance=%s", result.AuditMarker, result.CreditedBalanceDelta), "", model.PaymentMethodSHKeeper, model.PaymentProviderSHKeeper, int(result.CreditedQuotaDelta))
 	}
 	return result, nil
 }

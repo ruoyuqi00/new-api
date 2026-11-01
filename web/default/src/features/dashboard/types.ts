@@ -272,3 +272,14 @@ export interface FAQItem {
   question: string
   answer: string
 }
+export interface TodayRechargeSummary {
+  date: string
+  timezone: string
+  start_time: number
+  as_of: number
+  total_quota: number
+  online: { quota: number; count: number }
+  redemption: { quota: number; count: number }
+  admin: { quota: number; count: number }
+  unclassified_count: number
+}

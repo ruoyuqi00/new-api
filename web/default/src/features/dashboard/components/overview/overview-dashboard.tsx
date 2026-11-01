@@ -75,6 +75,7 @@ import {
   getOverviewPanelPlan,
   type OverviewPanelPlan,
 } from './overview-panel-plan'
+import { TodayRechargeCard } from './today-recharge-card'
 
 const LazyOverviewSecondaryPanels = lazy(() =>
   import('./overview-secondary-panels').then((module) => ({
@@ -721,6 +722,7 @@ export function OverviewDashboard() {
 
   return (
     <div className='yucore-dashboard-overview flex flex-col gap-4'>
+      {isAdmin && <TodayRechargeCard />}
       <CardStaggerContainer className='grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]'>
         <CardStaggerItem className='yucore-dashboard-hero relative overflow-hidden rounded-lg border border-white/10 bg-[#05070c]/92 p-5 text-white shadow-sm sm:p-6'>
           <div className='yucore-dashboard-hero-wash absolute inset-0 bg-[linear-gradient(118deg,rgba(34,211,238,0.18),transparent_34%),linear-gradient(242deg,rgba(167,139,250,0.14),transparent_32%),linear-gradient(135deg,#030406,#0d1221)]' />
