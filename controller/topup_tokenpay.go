@@ -86,6 +86,18 @@ func RequestTokenPay(c *gin.Context) {
 		common.ApiErrorMsg(c, "Unable to update TokenPay order")
 		return
 	}
+	cancelled, err := model.GetCancelledTokenPayOrders(userID, input.Network, service.TokenPayPaymentAmount(item.USDT), common.GetTimestamp())
+	if err != nil {
+		common.ApiErrorMsg(c, "Unable to load previous TokenPay orders")
+		return
+	}
+	for _, previous := range cancelled {
+		if err := service.CancelTokenPayInvoice(c.Request.Context(), &previous); err != nil {
+			logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay previous cancellation cleanup failed trade_no=%s error=%q", previous.TradeNo, err.Error()))
+			common.ApiErrorMsg(c, "Unable to release previous payment order; try again")
+			return
+		}
+	}
 	tradeNo := fmt.Sprintf("USR%dTP%s%d", userID, common.GetRandomString(8), time.Now().Unix())
 	now := time.Now().Unix()
 	balance, _ := decimal.NewFromString(item.Balance)
@@ -121,6 +133,17 @@ func RequestTokenPay(c *gin.Context) {
 	if err := model.SaveTokenPayInvoice(tradeNo, userID, invoice.ProviderOrderID, invoice.PayAmountUSDT,
 		invoice.ReceiveAddress, invoice.PaymentURL, invoice.ExpiresAt); err != nil {
 		logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay invoice save failed trade_no=%s error=%q", tradeNo, err.Error()))
+		fresh, loadErr := model.GetTokenPayOrder(userID, tradeNo)
+		if loadErr != nil {
+			common.ApiErrorMsg(c, "Unable to load TokenPay order")
+			return
+		}
+		if fresh.Status == model.TokenPayOrderStatusCancelled {
+			if cancelErr := service.CancelTokenPayInvoice(c.Request.Context(), fresh); cancelErr != nil {
+				logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay cancelled invoice cleanup failed trade_no=%s error=%q", tradeNo, cancelErr.Error()))
+			}
+		}
+		order = fresh
 		respondTokenPayOrder(c, order)
 		return
 	}
@@ -188,6 +211,11 @@ func GetTokenPayOrder(c *gin.Context) {
 			common.ApiErrorMsg(c, "TokenPay order not found")
 			return
 		}
+		if order.Status == model.TokenPayOrderStatusCancelled {
+			if cancelErr := service.CancelTokenPayInvoice(c.Request.Context(), order); cancelErr != nil {
+				logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay cancelled reconciliation cleanup failed trade_no=%s error=%q", order.TradeNo, cancelErr.Error()))
+			}
+		}
 	}
 	if order.Status == model.TokenPayOrderStatusUnpaid && order.ProviderOrderID != nil {
 		claimed, claimErr := model.ClaimTokenPayInvoiceReconciliation(order.ID, order.UserID, common.GetTimestamp())
@@ -204,6 +232,31 @@ func GetTokenPayOrder(c *gin.Context) {
 		if err != nil {
 			common.ApiErrorMsg(c, "TokenPay order not found")
 			return
+		}
+	}
+	respondTokenPayOrder(c, order)
+}
+
+func CancelTokenPayOrder(c *gin.Context) {
+	userID := c.GetInt("id")
+	order, err := model.GetTokenPayOrder(userID, c.Param("trade_no"))
+	if err != nil || userID <= 0 {
+		common.ApiErrorMsg(c, "TokenPay order not found")
+		return
+	}
+	if err := model.CancelTokenPayOrder(order.ID, userID); err != nil {
+		common.ApiErrorMsg(c, "Unable to cancel TokenPay order; refresh its payment status")
+		return
+	}
+	order, err = model.GetTokenPayOrder(userID, order.TradeNo)
+	if err != nil {
+		common.ApiErrorMsg(c, "Unable to load TokenPay order")
+		return
+	}
+	// Commit the local terminal state first so an in-flight callback cannot credit it.
+	if order.Status == model.TokenPayOrderStatusCancelled {
+		if cancelErr := service.CancelTokenPayInvoice(c.Request.Context(), order); cancelErr != nil {
+			logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay provider cancellation failed trade_no=%s error=%q", order.TradeNo, cancelErr.Error()))
 		}
 	}
 	respondTokenPayOrder(c, order)

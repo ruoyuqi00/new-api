@@ -24,7 +24,7 @@ func ReconcileTokenPayFailure(ctx context.Context, order *model.TokenPayTopUpOrd
 	if err != nil {
 		return err
 	}
-	if provider.Status != 2 && provider.Status != 3 {
+	if provider.Status != 2 && provider.Status != 3 && provider.Status != 4 {
 		return nil
 	}
 	amount, amountErr := decimal.NewFromString(provider.Amount)
@@ -37,4 +37,16 @@ func ReconcileTokenPayFailure(ctx context.Context, order *model.TokenPayTopUpOrd
 		return errors.New("TokenPay failure query identity mismatch")
 	}
 	return model.FailTokenPayOrder(order.ID, order.UserID)
+}
+
+func CancelTokenPayInvoice(ctx context.Context, order *model.TokenPayTopUpOrder) error {
+	settings := operation_setting.GetTokenPayPaymentSetting()
+	if settings.BaseURL != order.ProviderBaseURL || settings.APIToken == "" {
+		return errors.New("TokenPay provider configuration changed")
+	}
+	client, err := NewTokenPayClient(settings.BaseURL, settings.APIToken, settings.AllowPrivateURL, nil)
+	if err != nil {
+		return err
+	}
+	return client.CancelOrder(ctx, order)
 }

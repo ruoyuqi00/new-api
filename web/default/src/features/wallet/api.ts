@@ -325,6 +325,20 @@ export async function getTokenPayOrder(
   return res.data.data
 }
 
+export async function cancelTokenPayOrder(
+  tradeNo: string
+): Promise<TokenPayInvoice> {
+  const res = await api.post<ApiResponse<TokenPayInvoice>>(
+    `/api/user/tokenpay/order/${encodeURIComponent(tradeNo)}/cancel`,
+    undefined,
+    { skipBusinessError: true, skipErrorHandler: true }
+  )
+  if (res.data.success !== true || !res.data.data) {
+    throw new Error(res.data.message || 'Unable to cancel payment order')
+  }
+  return res.data.data
+}
+
 export async function submitTokenPayTransaction(
   tradeNo: string,
   transactionID: string

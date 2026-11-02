@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	TokenPayOrderStatusPending = "pending_provider"
-	TokenPayOrderStatusUnpaid  = "unpaid"
-	TokenPayOrderStatusPaid    = "paid"
-	TokenPayOrderStatusFailed  = "failed"
+	TokenPayOrderStatusPending   = "pending_provider"
+	TokenPayOrderStatusUnpaid    = "unpaid"
+	TokenPayOrderStatusPaid      = "paid"
+	TokenPayOrderStatusFailed    = "failed"
+	TokenPayOrderStatusCancelled = "cancelled"
 )
 
 type TokenPayTopUpOrder struct {
@@ -184,12 +185,23 @@ func FailTokenPayUnissuedInvoice(orderID int64, userID int) error {
 }
 
 func failTokenPayUnissuedInvoice(orderID int64, userID int, expiredAt *int64) error {
-	return closeTokenPayOrder(orderID, userID, expiredAt, true)
+	return closeTokenPayOrder(orderID, userID, expiredAt, true, TokenPayOrderStatusFailed)
 }
 
 // FailTokenPayOrder permanently closes an uncredited invoice; callbacks cannot reopen it.
 func FailTokenPayOrder(orderID int64, userID int) error {
-	return closeTokenPayOrder(orderID, userID, nil, false)
+	return closeTokenPayOrder(orderID, userID, nil, false, TokenPayOrderStatusFailed)
+}
+
+func CancelTokenPayOrder(orderID int64, userID int) error {
+	return closeTokenPayOrder(orderID, userID, nil, false, TokenPayOrderStatusCancelled)
+}
+
+func GetCancelledTokenPayOrders(userID int, network, amount string, now int64) ([]TokenPayTopUpOrder, error) {
+	var orders []TokenPayTopUpOrder
+	err := DB.Where("user_id = ? AND network = ? AND requested_usdt = ? AND status = ? AND expires_at > ?",
+		userID, network, amount, TokenPayOrderStatusCancelled, now).Find(&orders).Error
+	return orders, err
 }
 
 func ExpireTokenPayOrders(userID int, now int64) error {
@@ -202,20 +214,23 @@ func ExpireTokenPayOrders(userID int, now int64) error {
 		return err
 	}
 	for _, order := range orders {
-		if err := closeTokenPayOrder(order.ID, order.UserID, &now, false); err != nil {
+		if err := closeTokenPayOrder(order.ID, order.UserID, &now, false, TokenPayOrderStatusFailed); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func closeTokenPayOrder(orderID int64, userID int, expiredAt *int64, unissuedOnly bool) error {
+func closeTokenPayOrder(orderID int64, userID int, expiredAt *int64, unissuedOnly bool, status string) error {
 	return DB.Transaction(func(tx *gorm.DB) error {
 		var order TokenPayTopUpOrder
 		if err := lockForUpdate(tx).Where("id = ? AND user_id = ?", orderID, userID).First(&order).Error; err != nil {
 			return err
 		}
 		if order.Status != TokenPayOrderStatusPending && order.Status != TokenPayOrderStatusUnpaid {
+			if status == TokenPayOrderStatusCancelled && order.Status == TokenPayOrderStatusPaid {
+				return ErrTopUpStatusInvalid
+			}
 			return nil
 		}
 		if unissuedOnly && (order.Status != TokenPayOrderStatusPending || order.ProviderOrderID != nil) {
@@ -231,7 +246,7 @@ func closeTokenPayOrder(orderID int64, userID int, expiredAt *int64, unissuedOnl
 		if topUp.UserId != order.UserID || topUp.TradeNo != order.TradeNo || topUp.PaymentProvider != PaymentProviderTokenPay || topUp.Status != common.TopUpStatusPending {
 			return ErrTopUpStatusInvalid
 		}
-		if err := tx.Model(&order).Update("status", TokenPayOrderStatusFailed).Error; err != nil {
+		if err := tx.Model(&order).Update("status", status).Error; err != nil {
 			return err
 		}
 		return tx.Model(&topUp).Update("status", common.TopUpStatusFailed).Error

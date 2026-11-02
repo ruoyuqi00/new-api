@@ -85,6 +85,7 @@ func setupTokenPayController(t *testing.T, quoted string, failFirst ...int) (*gi
 	r.Use(func(c *gin.Context) { c.Set("id", user.Id); c.Next() })
 	r.POST("/pay", RequestTokenPay)
 	r.GET("/order/:trade_no", GetTokenPayOrder)
+	r.POST("/order/:trade_no/cancel", CancelTokenPayOrder)
 	r.POST("/order/:trade_no/transaction", SubmitTokenPayTransaction)
 	r.POST("/webhook", TokenPayWebhook)
 	r.GET("/status", GetTokenPayStatus)

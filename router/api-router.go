@@ -116,6 +116,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.POST("/shkeeper/order/:trade_no/transaction", middleware.CriticalRateLimit(), controller.SubmitSHKeeperTransaction)
 				selfRoute.POST("/tokenpay/pay", middleware.CriticalRateLimit(), controller.RequestTokenPay)
 				selfRoute.GET("/tokenpay/order/:trade_no", controller.GetTokenPayOrder)
+				selfRoute.POST("/tokenpay/order/:trade_no/cancel", middleware.CriticalRateLimit(), controller.CancelTokenPayOrder)
 				selfRoute.POST("/tokenpay/order/:trade_no/transaction", middleware.CriticalRateLimit(), controller.SubmitTokenPayTransaction)
 				selfRoute.POST("/waffo-pancake/amount", controller.RequestWaffoPancakeAmount)
 				selfRoute.POST("/waffo-pancake/pay", middleware.CriticalRateLimit(), controller.RequestWaffoPancakePay)

@@ -51,3 +51,32 @@ func TestTokenPayClosedInvoiceCannotReopenAndPaidInvoiceCannotBeFailed(t *testin
 		})
 	}
 }
+
+func TestTokenPayCancellationIsOwnedTerminalAndPreservesPaidCredit(t *testing.T) {
+	for _, paid := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unpaid", true: "paid"}[paid], func(t *testing.T) {
+			user, order := setupTokenPayOrder(t, "cancel", operation_setting.TokenPayNetworkTRON)
+			input := TokenPaySettlementInput{TradeNo: order.TradeNo, ProviderOrderID: *order.ProviderOrderID,
+				Network: order.Network, ReceiveAddress: order.ReceiveAddress, ReceivedUSDT: "10", TransactionID: "cancel-transfer"}
+			require.Error(t, CancelTokenPayOrder(order.ID, user.Id+1))
+			if paid {
+				_, err := SettleTokenPayTopUp(input)
+				require.NoError(t, err)
+				require.Error(t, CancelTokenPayOrder(order.ID, user.Id))
+			} else {
+				require.NoError(t, CancelTokenPayOrder(order.ID, user.Id))
+				require.NoError(t, CancelTokenPayOrder(order.ID, user.Id))
+				_, err := SettleTokenPayTopUp(input)
+				require.Error(t, err)
+			}
+			fresh, err := GetTokenPayOrder(user.Id, order.TradeNo)
+			require.NoError(t, err)
+			assert.Equal(t, map[bool]string{false: "cancelled", true: "paid"}[paid], fresh.Status)
+			require.NoError(t, DB.First(user, user.Id).Error)
+			assert.Equal(t, map[bool]int{false: 0, true: 6600}[paid], user.Quota)
+			var topup TopUp
+			require.NoError(t, DB.First(&topup, order.TopUpID).Error)
+			assert.Equal(t, map[bool]string{false: common.TopUpStatusFailed, true: common.TopUpStatusSuccess}[paid], topup.Status)
+		})
+	}
+}

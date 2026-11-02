@@ -24,6 +24,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CopyButton } from '@/components/copy-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -60,6 +61,7 @@ export function TokenPayPaymentDialog(props: {
   const [amount, setAmount] = useState<number | null>(null)
   const [network, setNetwork] = useState<TokenPayNetwork | null>(null)
   const [transactionID, setTransactionID] = useState('')
+  const [confirmCancellation, setConfirmCancellation] = useState(false)
   const payment = useTokenPayPayment(props.onCredited, props.tradeNo)
   const invoice = payment.invoice
   const [now, setNow] = useState(() => Date.now())
@@ -75,6 +77,8 @@ export function TokenPayPaymentDialog(props: {
   let description = t('Choose a fixed package and payment network.')
   if (invoice?.status === 'paid') {
     description = t('Paid')
+  } else if (invoice?.status === 'cancelled') {
+    description = t('Cancelled')
   } else if (invoice?.status === 'failed') {
     description = t('Payment failed')
   } else if (isExpired) {
@@ -89,18 +93,25 @@ export function TokenPayPaymentDialog(props: {
   )
   if (invoice?.status === 'paid') {
     paymentNotice = t('Payment completed. Do not send another transfer.')
+  } else if (invoice?.status === 'cancelled') {
+    paymentNotice = t(
+      'This order was cancelled. Do not transfer USDT. Create a new order if you still want to top up.'
+    )
   } else if (isExpired) {
     paymentNotice = t(
       'This payment invoice has expired. Do not send USDT to this address.'
     )
   } else if (invoice?.status === 'failed') {
-    paymentNotice = t('No payment address was issued for this order.')
+    paymentNotice = t(
+      'This order is closed. Do not transfer USDT. If you already paid, contact support with your transaction hash.'
+    )
   }
   const statusLabels = {
     pending_provider: t('Preparing invoice'),
     unpaid: isExpired ? t('Expired') : t('Awaiting payment'),
     paid: t('Paid'),
     failed: t('Payment failed'),
+    cancelled: t('Cancelled'),
   }
 
   const submitTransaction = async () => {
@@ -110,6 +121,19 @@ export function TokenPayPaymentDialog(props: {
       setTransactionID('')
     } catch {
       toast.error(t('Unable to submit transaction for review'))
+    }
+  }
+
+  const cancelOrder = async () => {
+    try {
+      const cancelled = await payment.cancelOrder()
+      setConfirmCancellation(false)
+      if (cancelled.status === 'cancelled') toast.success(t('Order cancelled'))
+    } catch {
+      toast.error(
+        t('Unable to cancel payment order. Refresh its status and try again.')
+      )
+      void payment.retryOrder()
     }
   }
 
@@ -132,12 +156,24 @@ export function TokenPayPaymentDialog(props: {
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
+        {(!invoice || hasPaymentAddress) && (
+          <Alert>
+            <AlertDescription>
+              {t(
+                'The receiving address must receive the exact order amount. Check the final received amount after exchange or withdrawal fees; pay any fees separately. An incorrect amount cannot be credited automatically.'
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
         {invoice && (
           <div className='space-y-4 py-2'>
             <div className='flex flex-wrap items-start justify-between gap-3'>
               <div className='space-y-1'>
                 <p className='text-muted-foreground text-sm'>
-                  {hasPaymentAddress ? t('Send exactly') : t('USDT amount')}
+                  {hasPaymentAddress
+                    ? t('Required received amount')
+                    : t('USDT amount')}
                 </p>
                 <p className='text-2xl font-semibold tabular-nums'>
                   {invoice.usdt_amount} USDT
@@ -379,6 +415,17 @@ export function TokenPayPaymentDialog(props: {
           <Button variant='outline' onClick={props.onClose}>
             {t('Close')}
           </Button>
+          {invoice &&
+            (invoice.status === 'unpaid' ||
+              invoice.status === 'pending_provider') && (
+              <Button
+                variant='destructive'
+                disabled={payment.cancelling}
+                onClick={() => setConfirmCancellation(true)}
+              >
+                {t('Cancel order')}
+              </Button>
+            )}
           {!invoice && !props.tradeNo && (
             <Button
               disabled={
@@ -399,6 +446,21 @@ export function TokenPayPaymentDialog(props: {
             </Button>
           )}
         </DialogFooter>
+        <ConfirmDialog
+          open={confirmCancellation}
+          onOpenChange={(open) => {
+            if (!payment.cancelling) setConfirmCancellation(open)
+          }}
+          title={t('Cancel this payment order?')}
+          desc={t(
+            'Cancel only if you have not sent USDT. Cancelling cannot reverse a transfer, and this order will no longer credit automatically. If you already paid, keep the order and contact support.'
+          )}
+          cancelBtnText={t('Keep order')}
+          confirmText={t('I have not paid; cancel order')}
+          destructive
+          isLoading={payment.cancelling}
+          handleConfirm={() => void cancelOrder()}
+        />
       </DialogContent>
     </Dialog>
   )

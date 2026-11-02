@@ -339,6 +339,7 @@ export type TokenPayOrderStatus =
   | 'unpaid'
   | 'paid'
   | 'failed'
+  | 'cancelled'
 export type TokenPayPackage = { usdt: number; balance: string; label?: string }
 export type TokenPayInvoice = {
   trade_no: string

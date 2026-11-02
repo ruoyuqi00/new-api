@@ -46,6 +46,10 @@ test('TokenPay never offers an address or checkout again after payment', () => {
     false
   )
   assert.equal(
+    canPayTokenPayInvoice({ ...invoice, status: 'cancelled' }, beforeExpiry),
+    false
+  )
+  assert.equal(
     canPayTokenPayInvoice(
       { ...invoice, status: 'pending_provider' },
       beforeExpiry
@@ -99,6 +103,7 @@ test('TokenPay refreshes balance once only after paid state', () => {
   const refreshed = new Set<string>()
   assert.equal(isTokenPayTerminal('unpaid'), false)
   assert.equal(isTokenPayTerminal('paid'), true)
+  assert.equal(isTokenPayTerminal('cancelled'), true)
   assert.equal(claimTokenPayCredit('order-1', 'unpaid', refreshed), false)
   assert.equal(claimTokenPayCredit('order-1', 'paid', refreshed), true)
   assert.equal(claimTokenPayCredit('order-1', 'paid', refreshed), false)

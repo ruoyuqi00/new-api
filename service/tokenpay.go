@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/shopspring/decimal"
 )
@@ -325,7 +326,7 @@ func (client *TokenPayClient) QueryOrder(ctx context.Context, providerID string)
 	var response struct {
 		Data TokenPayCallback `json:"data"`
 	}
-	if common.Unmarshal(body, &response) != nil || response.Data.ID != providerID || response.Data.Status < 0 || response.Data.Status > 3 {
+	if common.Unmarshal(body, &response) != nil || response.Data.ID != providerID || response.Data.Status < 0 || response.Data.Status > 4 {
 		return result, errors.New("invalid TokenPay order query")
 	}
 	return response.Data, nil
@@ -333,6 +334,16 @@ func (client *TokenPayClient) QueryOrder(ctx context.Context, providerID string)
 
 func TokenPayOrderUserKey(tradeNo, network string) string {
 	return tradeNo + "-" + network
+}
+
+// CancelOrder identifies an invoice even when its creation response was lost.
+func (client *TokenPayClient) CancelOrder(ctx context.Context, order *model.TokenPayTopUpOrder) error {
+	fields := map[string]string{"OutOrderId": order.TradeNo, "OrderUserKey": order.OrderUserKey, "Currency": order.Network}
+	if order.ProviderOrderID != nil {
+		fields["Id"] = *order.ProviderOrderID
+	}
+	_, err := client.request(ctx, http.MethodPost, "/CancelOrder", fields)
+	return err
 }
 
 func TokenPayPaymentAmount(usdt int64) string {

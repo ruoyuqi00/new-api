@@ -140,3 +140,75 @@ test('USDT recharge fills its row and opens the package dialog', async ({
   await entry.click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })
+
+test('USDT payment shows net receipt fees and cancels only after confirmation', async ({
+  page,
+}, testInfo) => {
+  let cancelled = false
+  let cancellationRequests = 0
+  const invoice = {
+    trade_no: 'cancel-fixture',
+    network: 'USDT_TRC20',
+    usdt_amount: '10',
+    balance_amount: '66',
+    address: 'TKGTx4pCKiKQbk8evXHTborfZn754TGViP',
+    payment_url: 'https://pay.example.test/Pay?Id=cancel-fixture',
+    status: 'unpaid',
+    expires_at: Math.floor(Date.now() / 1000) + 600,
+    recovery_submitted: false,
+  }
+  await page.route('**/api/user/tokenpay/**', async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/cancel')) {
+      expect(route.request().method()).toBe('POST')
+      cancellationRequests += 1
+      cancelled = true
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: { ...invoice, status: cancelled ? 'cancelled' : 'unpaid' },
+      }),
+    })
+  })
+  await page.goto('/wallet')
+  await page.getByRole('button', { name: 'USDT 充值' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/最终到账金额/)).toBeVisible()
+  await dialog.getByRole('radio', { name: /10 USDT/ }).check()
+  await dialog.getByRole('radio', { name: /TRON/ }).check()
+  await dialog.getByRole('button', { name: '创建付款订单' }).click()
+  await expect(dialog.getByText('实际需到账金额')).toBeVisible()
+  await expect(dialog.getByText(invoice.address, { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '取消订单', exact: true }).click()
+  await expect(page.getByRole('alertdialog')).toContainText(
+    '取消订单无法撤回链上转账'
+  )
+  expect(cancellationRequests).toBe(0)
+  await page.getByRole('button', { name: '保留订单', exact: true }).click()
+  expect(cancellationRequests).toBe(0)
+  await dialog.getByRole('button', { name: '取消订单', exact: true }).click()
+  await page
+    .getByRole('button', { name: '尚未付款，确认取消', exact: true })
+    .click()
+  await expect(
+    dialog.getByText('此订单已取消，请勿转账。如需充值，请创建新订单。')
+  ).toBeVisible()
+  expect(cancellationRequests).toBe(1)
+  await expect(
+    dialog.getByRole('button', { name: '取消订单', exact: true })
+  ).toHaveCount(0)
+  await expect(dialog.getByText(invoice.address, { exact: true })).toHaveCount(
+    0
+  )
+  await page.screenshot({
+    path: testInfo.outputPath('usdt-cancelled.png'),
+    fullPage: true,
+  })
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.getByRole('button', { name: 'USDT 充值' }).click()
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: '创建付款订单' })
+  ).toBeVisible()
+})

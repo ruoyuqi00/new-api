@@ -16,12 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { KEEP_CURRENT_PAGE_ON_QUERY_ERROR } from '@/lib/query-error-policy'
 
 import {
+  cancelTokenPayOrder,
   getTokenPayOrder,
   requestTokenPayPayment,
   submitTokenPayTransaction,
@@ -52,6 +58,7 @@ export function useTokenPayPayment(
   onCredited: () => void | Promise<void>,
   initialTradeNo = ''
 ) {
+  const queryClient = useQueryClient()
   const attempted = useRef(false)
   const refreshed = useRef(new Set<string>())
   const create = useMutation({
@@ -66,6 +73,20 @@ export function useTokenPayPayment(
     initialData: create.data,
   })
   const invoice = order.data ?? create.data
+  const cancellation = useMutation({
+    mutationFn: () => cancelTokenPayOrder(tradeNo),
+    retry: false,
+    meta: KEEP_CURRENT_PAGE_ON_QUERY_ERROR,
+    onError: () => {},
+    onMutate: () =>
+      queryClient.cancelQueries({ queryKey: ['wallet', 'tokenpay', tradeNo] }),
+    onSuccess: async (cancelled) => {
+      await queryClient.cancelQueries({
+        queryKey: ['wallet', 'tokenpay', tradeNo],
+      })
+      queryClient.setQueryData(['wallet', 'tokenpay', tradeNo], cancelled)
+    },
+  })
   const recovery = useMutation({
     mutationFn: (transactionID: string) =>
       submitTokenPayTransaction(tradeNo, transactionID),
@@ -99,5 +120,7 @@ export function useTokenPayPayment(
     fetching: order.isFetching,
     submitTransaction: recovery.mutateAsync,
     recovering: recovery.isPending,
+    cancelOrder: cancellation.mutateAsync,
+    cancelling: cancellation.isPending,
   }
 }

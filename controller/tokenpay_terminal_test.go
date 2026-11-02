@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,4 +104,61 @@ func TestTokenPayDefinitiveInvoiceRejectionDoesNotTrapUserInPreparingState(t *te
 	var topup model.TopUp
 	require.NoError(t, model.DB.First(&topup, order.TopUpID).Error)
 	assert.Equal(t, common.TopUpStatusFailed, topup.Status)
+}
+
+func TestTokenPayCancelClosesOrderEvenWhenProviderUnavailable(t *testing.T) {
+	router, user := setupTokenPayController(t, "10")
+	created := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "POST", "/pay", `{"usdt_amount":10,"network":"USDT_TRC20"}`))
+	require.Equal(t, true, created["success"])
+	trade := created["data"].(map[string]any)["trade_no"].(string)
+	missing := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "POST", "/order/not-owned/cancel", ""))
+	assert.Equal(t, false, missing["success"])
+	response := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "POST", "/order/"+trade+"/cancel", ""))
+	require.Equal(t, true, response["success"])
+	assert.Equal(t, "cancelled", response["data"].(map[string]any)["status"])
+	reloaded := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "GET", "/order/"+trade, ""))
+	assert.Equal(t, "cancelled", reloaded["data"].(map[string]any)["status"])
+	require.NoError(t, model.DB.First(user, user.Id).Error)
+	assert.Zero(t, user.Quota)
+}
+
+func TestTokenPayNewOrderRetriesCancelledReservationWhenProviderRecovers(t *testing.T) {
+	router, user := setupTokenPayController(t, "10")
+	created := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "POST", "/pay", `{"usdt_amount":10,"network":"USDT_TRC20"}`))
+	trade := created["data"].(map[string]any)["trade_no"].(string)
+	closed := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "POST", "/order/"+trade+"/cancel", ""))
+	require.Equal(t, true, closed["success"])
+	cancelledSynced := false
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var fields map[string]string
+		require.NoError(t, common.DecodeJson(r.Body, &fields))
+		signature := fields["Signature"]
+		assert.Equal(t, service.SignTokenPayParameters("test-secret", fields), signature)
+		if r.URL.Path == "/CancelOrder" {
+			assert.Equal(t, trade, fields["OutOrderId"])
+			cancelledSynced = true
+			_, err := w.Write([]byte(`{"success":true}`))
+			require.NoError(t, err)
+			return
+		}
+		require.Equal(t, "/CreateOrder", r.URL.Path)
+		assert.True(t, cancelledSynced, "release the old exact-amount reservation before creating the new one")
+		body, err := common.Marshal(map[string]any{"success": true, "data": "https://" + r.Host + "/Pay?Id=replacement",
+			"info": map[string]any{"Id": "replacement", "OutOrderId": fields["OutOrderId"], "OrderUserKey": fields["OrderUserKey"],
+				"Amount": "10", "ActualAmount": "10", "BaseCurrency": "USD", "BlockChainName": "TRON", "CurrencyName": "USDT",
+				"ToAddress": "TKGTx4pCKiKQbk8evXHTborfZn754TGViP", "ExpireTimeUnix": time.Now().Add(30 * time.Minute).Unix()}})
+		require.NoError(t, err)
+		_, err = w.Write(body)
+		require.NoError(t, err)
+	}))
+	defer server.Close()
+	http.DefaultTransport = server.Client().Transport
+	operation_setting.GetTokenPayPaymentSetting().BaseURL = server.URL
+	require.NoError(t, model.DB.Model(&model.TokenPayTopUpOrder{}).Where("trade_no = ?", trade).Update("provider_base_url", server.URL).Error)
+	replacement := decodeTokenPayControllerResponse(t, callTokenPayController(t, router, "POST", "/pay", `{"usdt_amount":10,"network":"USDT_TRC20"}`))
+	require.Equal(t, true, replacement["success"])
+	assert.True(t, cancelledSynced)
+	assert.Equal(t, "unpaid", replacement["data"].(map[string]any)["status"])
+	require.NoError(t, model.DB.First(user, user.Id).Error)
+	assert.Zero(t, user.Quota)
 }

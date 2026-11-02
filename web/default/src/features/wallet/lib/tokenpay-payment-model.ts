@@ -69,7 +69,7 @@ export function tokenPayNetworkLabel(network: TokenPayNetwork): string {
 }
 
 export function isTokenPayTerminal(status: TokenPayOrderStatus): boolean {
-  return status === 'paid' || status === 'failed'
+  return status === 'paid' || status === 'failed' || status === 'cancelled'
 }
 
 export function claimTokenPayCredit(
