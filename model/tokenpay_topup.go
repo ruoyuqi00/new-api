@@ -169,8 +169,8 @@ func GetTokenPayOrder(userID int, tradeNo string) (*TokenPayTopUpOrder, error) {
 
 func ClaimTokenPayInvoiceReconciliation(orderID int64, userID int, now int64) (bool, error) {
 	result := DB.Model(&TokenPayTopUpOrder{}).
-		Where("id = ? AND user_id = ? AND status = ? AND provider_order_id IS NULL AND expires_at > ? AND last_reconcile_at <= ?",
-			orderID, userID, TokenPayOrderStatusPending, now, now-15).
+		Where("id = ? AND user_id = ? AND status IN ? AND expires_at > ? AND last_reconcile_at <= ?",
+			orderID, userID, []string{TokenPayOrderStatusPending, TokenPayOrderStatusUnpaid}, now, now-15).
 		Update("last_reconcile_at", now)
 	return result.RowsAffected == 1, result.Error
 }
@@ -184,29 +184,57 @@ func FailTokenPayUnissuedInvoice(orderID int64, userID int) error {
 }
 
 func failTokenPayUnissuedInvoice(orderID int64, userID int, expiredAt *int64) error {
+	return closeTokenPayOrder(orderID, userID, expiredAt, true)
+}
+
+// FailTokenPayOrder permanently closes an uncredited invoice; callbacks cannot reopen it.
+func FailTokenPayOrder(orderID int64, userID int) error {
+	return closeTokenPayOrder(orderID, userID, nil, false)
+}
+
+func ExpireTokenPayOrders(userID int, now int64) error {
+	var orders []TokenPayTopUpOrder
+	query := DB.Where("status IN ? AND expires_at > 0 AND expires_at <= ?", []string{TokenPayOrderStatusPending, TokenPayOrderStatusUnpaid}, now)
+	if userID > 0 {
+		query = query.Where("user_id = ?", userID)
+	}
+	if err := query.Find(&orders).Error; err != nil {
+		return err
+	}
+	for _, order := range orders {
+		if err := closeTokenPayOrder(order.ID, order.UserID, &now, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func closeTokenPayOrder(orderID int64, userID int, expiredAt *int64, unissuedOnly bool) error {
 	return DB.Transaction(func(tx *gorm.DB) error {
 		var order TokenPayTopUpOrder
 		if err := lockForUpdate(tx).Where("id = ? AND user_id = ?", orderID, userID).First(&order).Error; err != nil {
 			return err
 		}
-		if order.Status != TokenPayOrderStatusPending || order.ProviderOrderID != nil ||
-			expiredAt != nil && order.ExpiresAt > *expiredAt {
+		if order.Status != TokenPayOrderStatusPending && order.Status != TokenPayOrderStatusUnpaid {
 			return nil
 		}
-		updated := tx.Model(&TokenPayTopUpOrder{}).
-			Where("id = ? AND status = ? AND provider_order_id IS NULL", order.ID, TokenPayOrderStatusPending)
-		if expiredAt != nil {
-			updated = updated.Where("expires_at <= ?", *expiredAt)
-		}
-		updated = updated.Update("status", TokenPayOrderStatusFailed)
-		if updated.Error != nil {
-			return updated.Error
-		}
-		if updated.RowsAffected == 0 {
+		if unissuedOnly && (order.Status != TokenPayOrderStatusPending || order.ProviderOrderID != nil) {
 			return nil
 		}
-		return tx.Model(&TopUp{}).Where("id = ? AND status = ?", order.TopUpID, common.TopUpStatusPending).
-			Update("status", common.TopUpStatusFailed).Error
+		if expiredAt != nil && (order.ExpiresAt <= 0 || order.ExpiresAt > *expiredAt) {
+			return nil
+		}
+		var topUp TopUp
+		if err := lockForUpdate(tx).First(&topUp, order.TopUpID).Error; err != nil {
+			return err
+		}
+		if topUp.UserId != order.UserID || topUp.TradeNo != order.TradeNo || topUp.PaymentProvider != PaymentProviderTokenPay || topUp.Status != common.TopUpStatusPending {
+			return ErrTopUpStatusInvalid
+		}
+		if err := tx.Model(&order).Update("status", TokenPayOrderStatusFailed).Error; err != nil {
+			return err
+		}
+		return tx.Model(&topUp).Update("status", common.TopUpStatusFailed).Error
 	})
 }
 
@@ -302,6 +330,7 @@ func SettleTokenPayTopUp(input TokenPaySettlementInput) (*TokenPaySettlementResu
 	}
 	result := &TokenPaySettlementResult{}
 	var reward *AffiliateReward
+	expired := false
 	err = DB.Transaction(func(tx *gorm.DB) error {
 		var order TokenPayTopUpOrder
 		if err := lockForUpdate(tx).Where("trade_no = ?", input.TradeNo).First(&order).Error; err != nil {
@@ -335,6 +364,13 @@ func SettleTokenPayTopUp(input TokenPaySettlementInput) (*TokenPaySettlementResu
 		if order.Status != TokenPayOrderStatusUnpaid || topUp.Status != common.TopUpStatusPending || order.PackageQuota <= 0 {
 			return ErrTopUpStatusInvalid
 		}
+		if order.ExpiresAt > 0 && common.GetTimestamp() >= order.ExpiresAt {
+			if err := tx.Model(&order).Update("status", TokenPayOrderStatusFailed).Error; err != nil {
+				return err
+			}
+			expired = true
+			return tx.Model(&topUp).Update("status", common.TopUpStatusFailed).Error
+		}
 		ledger := TokenPayCreditedTransaction{OrderID: order.ID, Network: order.Network, TxID: input.TransactionID,
 			AmountUSDT: received.String(), ProcessedAt: common.GetTimestamp()}
 		insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&ledger)
@@ -365,6 +401,9 @@ func SettleTokenPayTopUp(input TokenPaySettlementInput) (*TokenPaySettlementResu
 	})
 	if err != nil {
 		return nil, err
+	}
+	if expired {
+		return nil, ErrTopUpStatusInvalid
 	}
 	if result.CreditedQuotaDelta > 0 {
 		RecordTopupLog(result.UserID, fmt.Sprintf("TokenPay fixed package %s USDT credited %s balance", received.String(), input.TradeNo), input.CallerIP, PaymentMethodTokenPay, PaymentProviderTokenPay)

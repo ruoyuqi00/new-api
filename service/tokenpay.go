@@ -231,8 +231,11 @@ func (client *TokenPayClient) request(ctx context.Context, method, path string, 
 	var envelope struct {
 		Success bool `json:"success"`
 	}
-	if err := common.Unmarshal(body, &envelope); err != nil || !envelope.Success {
-		return nil, errors.New("TokenPay returned an unsuccessful response")
+	if err := common.Unmarshal(body, &envelope); err != nil {
+		return nil, errors.New("invalid TokenPay response")
+	}
+	if !envelope.Success {
+		return nil, fmt.Errorf("%w: provider rejected the request", ErrTokenPayInvoiceInvalid)
 	}
 	return body, nil
 }
@@ -322,7 +325,7 @@ func (client *TokenPayClient) QueryOrder(ctx context.Context, providerID string)
 	var response struct {
 		Data TokenPayCallback `json:"data"`
 	}
-	if common.Unmarshal(body, &response) != nil || response.Data.ID != providerID {
+	if common.Unmarshal(body, &response) != nil || response.Data.ID != providerID || response.Data.Status < 0 || response.Data.Status > 3 {
 		return result, errors.New("invalid TokenPay order query")
 	}
 	return response.Data, nil

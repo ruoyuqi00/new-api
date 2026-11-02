@@ -22,7 +22,7 @@ import (
 func setupSHKeeperController(t *testing.T, handler http.HandlerFunc) (*gin.Engine, *model.User) {
 	t.Helper()
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.TopUp{}, &model.SHKeeperTopUpOrder{}, &model.SHKeeperCreditedTransaction{}, &model.SHKeeperTransactionAuthorization{}, &model.AffiliateReward{}, &model.Log{}, &model.Option{}, &model.SystemTask{}, &model.SystemTaskLock{}))
+	require.NoError(t, db.AutoMigrate(&model.TopUp{}, &model.TokenPayTopUpOrder{}, &model.SHKeeperTopUpOrder{}, &model.SHKeeperCreditedTransaction{}, &model.SHKeeperTransactionAuthorization{}, &model.AffiliateReward{}, &model.Log{}, &model.Option{}, &model.SystemTask{}, &model.SystemTaskLock{}))
 	confirmPaymentComplianceForTest(t)
 	oldQuota := common.QuotaPerUnit
 	common.QuotaPerUnit = 100

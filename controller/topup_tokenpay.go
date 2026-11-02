@@ -82,6 +82,10 @@ func RequestTokenPay(c *gin.Context) {
 		return
 	}
 	userID := c.GetInt("id")
+	if err := model.ExpireTokenPayOrders(userID, common.GetTimestamp()); err != nil {
+		common.ApiErrorMsg(c, "Unable to update TokenPay order")
+		return
+	}
 	tradeNo := fmt.Sprintf("USR%dTP%s%d", userID, common.GetRandomString(8), time.Now().Unix())
 	now := time.Now().Unix()
 	balance, _ := decimal.NewFromString(item.Balance)
@@ -130,6 +134,10 @@ func RequestTokenPay(c *gin.Context) {
 }
 
 func GetTokenPayOrder(c *gin.Context) {
+	if err := model.ExpireTokenPayOrders(c.GetInt("id"), common.GetTimestamp()); err != nil {
+		common.ApiErrorMsg(c, "Unable to update TokenPay order")
+		return
+	}
 	order, err := model.GetTokenPayOrder(c.GetInt("id"), c.Param("trade_no"))
 	if err != nil {
 		common.ApiErrorMsg(c, "TokenPay order not found")
@@ -173,6 +181,23 @@ func GetTokenPayOrder(c *gin.Context) {
 						}
 					}
 				}
+			}
+		}
+		order, err = model.GetTokenPayOrder(c.GetInt("id"), c.Param("trade_no"))
+		if err != nil {
+			common.ApiErrorMsg(c, "TokenPay order not found")
+			return
+		}
+	}
+	if order.Status == model.TokenPayOrderStatusUnpaid && order.ProviderOrderID != nil {
+		claimed, claimErr := model.ClaimTokenPayInvoiceReconciliation(order.ID, order.UserID, common.GetTimestamp())
+		if claimErr != nil {
+			common.ApiErrorMsg(c, "Unable to update TokenPay order")
+			return
+		}
+		if claimed {
+			if err := service.ReconcileTokenPayFailure(c.Request.Context(), order); err != nil {
+				logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay failure reconciliation failed trade_no=%s error=%q", order.TradeNo, err.Error()))
 			}
 		}
 		order, err = model.GetTokenPayOrder(c.GetInt("id"), c.Param("trade_no"))
@@ -263,6 +288,9 @@ func TokenPayWebhook(c *gin.Context) {
 	})
 	if err != nil {
 		logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay settlement failed trade_no=%s error=%q", order.TradeNo, err.Error()))
+		if closeErr := model.FailTokenPayOrder(order.ID, order.UserID); closeErr != nil {
+			logger.LogError(c.Request.Context(), fmt.Sprintf("TokenPay failed order close failed trade_no=%s error=%q", order.TradeNo, closeErr.Error()))
+		}
 		c.String(http.StatusInternalServerError, "fail")
 		return
 	}
