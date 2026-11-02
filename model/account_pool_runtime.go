@@ -327,18 +327,37 @@ func InitAccountPoolCache() {
 }
 
 func CooldownProviderAccount(accountId int, seconds int, reason string) {
-	if accountId <= 0 || seconds <= 0 {
+	setProviderAccountCooldown(accountId, time.Duration(seconds)*time.Second, reason, false)
+}
+
+// ExtendProviderAccountCooldown retains subsecond precision without shortening
+// an existing cooldown from another in-flight request.
+func ExtendProviderAccountCooldown(accountId int, duration time.Duration, reason string) {
+	setProviderAccountCooldown(accountId, duration, reason, true)
+}
+
+func setProviderAccountCooldown(accountId int, duration time.Duration, reason string, extendOnly bool) {
+	if accountId <= 0 || duration <= 0 {
 		return
 	}
 	if common.RedisEnabled && common.RDB != nil {
 		key := providerAccountCooldownKey(accountId)
-		if err := common.RDB.Set(context.Background(), key, reason, time.Duration(seconds)*time.Second).Err(); err != nil {
+		var err error
+		if extendOnly {
+			err = common.RDB.Eval(context.Background(), extendCooldownScript, []string{key}, reason, max(int64(1), duration.Milliseconds())).Err()
+		} else {
+			err = common.RDB.Set(context.Background(), key, reason, duration).Err()
+		}
+		if err != nil {
 			common.SysError(fmt.Sprintf("provider account cooldown failed: account_id=%d err=%v", accountId, err))
 		}
 		return
 	}
 	providerAccountRuntimeMu.Lock()
-	providerAccountMemoryCooldown[accountId] = time.Now().Add(time.Duration(seconds) * time.Second)
+	until := time.Now().Add(duration)
+	if !extendOnly || until.After(providerAccountMemoryCooldown[accountId]) {
+		providerAccountMemoryCooldown[accountId] = until
+	}
 	providerAccountRuntimeMu.Unlock()
 }
 

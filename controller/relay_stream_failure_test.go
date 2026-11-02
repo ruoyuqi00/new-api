@@ -11,16 +11,76 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestResponsesStreamFailureCooldownExpiresAfterHalfSecond(t *testing.T) {
+	for _, test := range []struct {
+		name                              string
+		providerAccount, existingCooldown bool
+	}{
+		{name: "channel"},
+		{name: "provider account", providerAccount: true},
+		{name: "existing channel cooldown", existingCooldown: true},
+		{name: "existing provider cooldown", providerAccount: true, existingCooldown: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := miniredis.RunT(t)
+			client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+			t.Cleanup(func() { require.NoError(t, client.Close()) })
+			previousRedis, previousEnabled := common.RDB, common.RedisEnabled
+			common.RDB, common.RedisEnabled = client, true
+			t.Cleanup(func() { common.RDB, common.RedisEnabled = previousRedis, previousEnabled })
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			common.SetContextKey(c, constant.ContextKeyChannelId, 114001)
+			common.SetContextKey(c, constant.ContextKeyUsingGroup, "default")
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, "gpt-4.1-mini")
+			common.SetContextKey(c, constant.ContextKeyChannelOtherSetting, dto.ChannelOtherSettings{})
+			if test.providerAccount {
+				common.SetContextKey(c, constant.ContextKeyProviderAccountId, 114002)
+				common.SetContextKey(c, constant.ContextKeyProviderAccountCooldown, 30)
+			}
+			if test.existingCooldown {
+				if test.providerAccount {
+					model.CooldownProviderAccount(114002, 30, "existing HTTP failure")
+				} else {
+					model.CooldownChannelPool(114001, "default", "gpt-4.1-mini", 30, "existing HTTP failure")
+				}
+			}
+			info := &relaycommon.RelayInfo{OriginModelName: "gpt-4.1-mini", IsStream: true,
+				ResponsesDiagnostics: &relaycommon.ResponsesStreamDiagnostics{UpstreamEvent: "response.failed", FailureClass: "upstream_error"}}
+			require.True(t, handleResponsesStreamFailure(c, info))
+			keys := server.Keys()
+			require.Len(t, keys, 1)
+			if test.existingCooldown {
+				assert.Equal(t, 30*time.Second, server.TTL(keys[0]), "a short stream cooldown must not shorten an existing HTTP cooldown")
+				return
+			}
+			assert.Equal(t, 500*time.Millisecond, server.TTL(keys[0]))
+			server.FastForward(499 * time.Millisecond)
+			assert.True(t, server.Exists(keys[0]))
+			server.FastForward(time.Millisecond)
+			assert.False(t, server.Exists(keys[0]), "another request can use the route after 500ms")
+			if !test.providerAccount {
+				assert.True(t, model.ChannelPoolCandidateStatusFor(&model.Channel{Id: 114001}, "default", "gpt-4.1-mini").Available)
+			}
+		})
+	}
+}
 
 func TestRelayPublishedStreamFailureAffectsNextRequestWithoutReplay(t *testing.T) {
 	service.InitTokenEncoders()

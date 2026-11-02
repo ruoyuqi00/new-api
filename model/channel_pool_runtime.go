@@ -20,6 +20,14 @@ const (
 	channelPoolCooldownNamespace    = "new-api:channel_pool:cooldown:v1"
 	channelPoolConcurrencyNamespace = "new-api:channel_pool:concurrency:v1"
 	channelPoolLeaseTTL             = 6 * time.Hour
+	extendCooldownScript            = `
+local ttl = redis.call('PTTL', KEYS[1])
+local duration = tonumber(ARGV[2])
+if ttl == -2 or (ttl >= 0 and ttl < duration) then
+  redis.call('PSETEX', KEYS[1], duration, ARGV[1])
+end
+return 1
+`
 )
 
 var (
@@ -384,19 +392,37 @@ func channelPoolPathAllowed(channelID int, channel *Channel, requestPath string)
 }
 
 func CooldownChannelPool(channelID int, group string, modelName string, seconds int, reason string) {
-	if channelID <= 0 || seconds <= 0 {
+	setChannelPoolCooldown(channelID, group, modelName, time.Duration(seconds)*time.Second, reason, false)
+}
+
+// ExtendChannelPoolCooldown retains subsecond precision without shortening an
+// existing cooldown from another in-flight request.
+func ExtendChannelPoolCooldown(channelID int, group string, modelName string, expiration time.Duration, reason string) {
+	setChannelPoolCooldown(channelID, group, modelName, expiration, reason, true)
+}
+
+func setChannelPoolCooldown(channelID int, group string, modelName string, expiration time.Duration, reason string, extendOnly bool) {
+	if channelID <= 0 || expiration <= 0 {
 		return
 	}
 	key := channelPoolCooldownKey(channelID, group, modelName)
-	expiration := time.Duration(seconds) * time.Second
 	if channelPoolRedisAvailable() {
-		if err := common.RDB.Set(context.Background(), key, reason, expiration).Err(); err != nil {
+		var err error
+		if extendOnly {
+			err = common.RDB.Eval(context.Background(), extendCooldownScript, []string{key}, reason, max(int64(1), expiration.Milliseconds())).Err()
+		} else {
+			err = common.RDB.Set(context.Background(), key, reason, expiration).Err()
+		}
+		if err != nil {
 			common.SysError(fmt.Sprintf("channel pool cooldown set failed: channel_id=%d, err=%v", channelID, err))
 		}
 		return
 	}
 	channelPoolMemoryMu.Lock()
-	channelPoolMemoryCooldown[key] = time.Now().Add(expiration)
+	until := time.Now().Add(expiration)
+	if !extendOnly || until.After(channelPoolMemoryCooldown[key]) {
+		channelPoolMemoryCooldown[key] = until
+	}
 	channelPoolMemoryMu.Unlock()
 }
 

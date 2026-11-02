@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -109,6 +110,12 @@ func NewChannelPoolFullError(channel *model.Channel) *types.NewAPIError {
 }
 
 func MaybeCooldownSelectedChannelPool(c *gin.Context, err *types.NewAPIError) {
+	MaybeCooldownSelectedChannelPoolWithLimit(c, err, 0)
+}
+
+// MaybeCooldownSelectedChannelPoolWithLimit caps an otherwise eligible cooldown.
+// A nonpositive maximum retains the configured policy, including opt-outs.
+func MaybeCooldownSelectedChannelPoolWithLimit(c *gin.Context, err *types.NewAPIError, maximum time.Duration) {
 	if c == nil || !shouldCooldownSelectedChannelPool(c, err) {
 		return
 	}
@@ -141,8 +148,16 @@ func MaybeCooldownSelectedChannelPool(c *gin.Context, err *types.NewAPIError) {
 		return
 	}
 	reason := fmt.Sprintf("status=%d code=%s", err.StatusCode, err.GetErrorCode())
-	model.CooldownChannelPool(channelID, group, modelName, cooldownSeconds, reason)
-	logger.LogWarn(c, fmt.Sprintf("channel pool cooldown set: channel #%d group=%s model=%s seconds=%d reason=%s", channelID, group, modelName, cooldownSeconds, reason))
+	duration := time.Duration(cooldownSeconds) * time.Second
+	if maximum > 0 && duration > maximum {
+		duration = maximum
+	}
+	if maximum > 0 {
+		model.ExtendChannelPoolCooldown(channelID, group, modelName, duration, reason)
+	} else {
+		model.CooldownChannelPool(channelID, group, modelName, cooldownSeconds, reason)
+	}
+	logger.LogWarn(c, fmt.Sprintf("channel pool cooldown set: channel #%d group=%s model=%s seconds=%g reason=%s", channelID, group, modelName, duration.Seconds(), reason))
 }
 
 func shouldCooldownSelectedChannelPool(c *gin.Context, err *types.NewAPIError) bool {

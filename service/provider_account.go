@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -105,6 +106,12 @@ func ReleaseCurrentProviderAccountLease(c *gin.Context) {
 }
 
 func MaybeCooldownSelectedProviderAccount(c *gin.Context, err *types.NewAPIError) {
+	MaybeCooldownSelectedProviderAccountWithLimit(c, err, 0)
+}
+
+// MaybeCooldownSelectedProviderAccountWithLimit caps an eligible account cooldown
+// without changing same-request account exclusion or configured opt-outs.
+func MaybeCooldownSelectedProviderAccountWithLimit(c *gin.Context, err *types.NewAPIError, maximum time.Duration) {
 	if c == nil || err == nil {
 		return
 	}
@@ -138,5 +145,14 @@ func MaybeCooldownSelectedProviderAccount(c *gin.Context, err *types.NewAPIError
 	if seconds <= 0 {
 		return
 	}
-	model.CooldownProviderAccount(accountId, seconds, fmt.Sprintf("status=%d code=%s", err.StatusCode, err.GetErrorCode()))
+	duration := time.Duration(seconds) * time.Second
+	if maximum > 0 && duration > maximum {
+		duration = maximum
+	}
+	reason := fmt.Sprintf("status=%d code=%s", err.StatusCode, err.GetErrorCode())
+	if maximum > 0 {
+		model.ExtendProviderAccountCooldown(accountId, duration, reason)
+	} else {
+		model.CooldownProviderAccount(accountId, seconds, reason)
+	}
 }

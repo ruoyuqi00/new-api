@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
@@ -47,8 +48,8 @@ func handleResponsesStreamFailure(c *gin.Context, info *relaycommon.RelayInfo) b
 		return true
 	}
 	failure := types.NewErrorWithStatusCode(errors.New("upstream response stream did not complete"), types.ErrorCodeBadResponse, status)
-	service.MaybeCooldownSelectedChannelPool(c, failure)
-	service.MaybeCooldownSelectedProviderAccount(c, failure)
+	service.MaybeCooldownSelectedChannelPoolWithLimit(c, failure, 500*time.Millisecond)
+	service.MaybeCooldownSelectedProviderAccountWithLimit(c, failure, 500*time.Millisecond)
 	// Preserve provider response-chain and conversation bindings. Stateless
 	// requests carry their own context and can choose a healthy route next time.
 	if !info.ResponsesProviderStateful {
