@@ -263,6 +263,9 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			reason = streamResp.Response.IncompleteDetails.Reason
 		}
 		info.ObserveResponsesTerminal(streamResp.Type, reason)
+		if streamResp.Type == "error" || streamResp.Type == "response.failed" || streamResp.Type == "response.error" || streamResp.Type == "response.incomplete" {
+			info.ObserveResponsesFailure(data)
+		}
 		if info.ResponsesDiagnostics.UpstreamEvent == streamResp.Type && streamResp.Response != nil && streamResp.Response.Usage != nil {
 			info.ResponsesDiagnostics.UsageConfirmed = service.ValidGPTTextUsage(relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage))
 		}

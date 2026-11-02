@@ -57,6 +57,8 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		passThrough        bool
 		disableRetries     bool
 		viaResponses       bool
+		usageDrainDisabled bool
+		withoutAcceptance  bool
 		remoteCompaction   bool
 		memoryCache        bool
 		disableOrigin      bool
@@ -130,6 +132,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		{name: "override_audio_uses_legacy_fallback", requestPath: "/v1/chat/completions", nonStream: true, paramOverride: `{"modalities":["text","audio"],"audio":{"voice":"alloy","format":"wav"}}`, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
 		{name: "builtin_search_uses_legacy_fallback", requestPath: "/v1/chat/completions", nonStream: true, extraJSON: `,"web_search_options":{}`, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
 		{name: "chat_converted_to_responses_rotates", requestPath: "/v1/chat/completions", nonStream: true, viaResponses: true, status: 502, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "converted_stream_rejection_without_drain_retries", requestPath: "/v1/chat/completions", viaResponses: true, streamFailure: true, usageDrainDisabled: true, withoutAcceptance: true, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
 		{name: "disabled_origin_is_not_forced_enabled", status: 502, disableOrigin: true, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -161,7 +164,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 				common.RetryTimes = 0
 			}
 			previousRecovery, previousTimeout := constant.StreamUsageDrainEnabled, constant.StreamingTimeout
-			constant.StreamUsageDrainEnabled, constant.StreamingTimeout = true, 30
+			constant.StreamUsageDrainEnabled, constant.StreamingTimeout = !test.usageDrainDisabled, 30
 			t.Cleanup(func() {
 				constant.StreamUsageDrainEnabled, constant.StreamingTimeout = previousRecovery, previousTimeout
 			})
@@ -244,7 +247,9 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
 				if !success {
-					fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_failed_private\"}}\n\n")
+					if !test.withoutAcceptance {
+						fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_failed_private\"}}\n\n")
+					}
 					if test.waitHeartbeat && name == "origin" && originCalls == 1 {
 						w.(http.Flusher).Flush()
 						timer := time.NewTimer(15 * time.Second)
@@ -344,7 +349,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 				c.Request.Header.Set("X-Codex-Beta-Features", "remote_compaction_v2")
 			}
 			var relayFormat types.RelayFormat = types.RelayFormatOpenAIResponses
-			if test.nonStream {
+			if test.nonStream || test.requestPath != "" {
 				path := test.requestPath
 				if path == "" {
 					path = "/v1/responses"
@@ -353,6 +358,9 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 				if path == "/v1/chat/completions" {
 					body = `{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"retry the same request"}],"stream":false}`
 					relayFormat = types.RelayFormatOpenAI
+				}
+				if !test.nonStream {
+					body = strings.ReplaceAll(body, `"stream":false`, `"stream":true`)
 				}
 				body = strings.ReplaceAll(body, "gpt-4.1-mini", modelName)
 				body = strings.TrimSuffix(body, "}") + test.extraJSON + "}"
@@ -388,6 +396,9 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 				assert.Equal(t, http.StatusOK, recorder.Code)
 				if test.nonStream {
 					assert.Contains(t, recorder.Body.String(), "success")
+				} else if test.viaResponses {
+					assert.Contains(t, recorder.Body.String(), `"finish_reason":"stop"`)
+					assert.Contains(t, recorder.Body.String(), "[DONE]")
 				} else {
 					assert.Contains(t, recorder.Body.String(), "response.completed")
 				}

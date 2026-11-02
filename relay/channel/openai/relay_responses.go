@@ -245,6 +245,9 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			reason = streamResponse.Response.IncompleteDetails.Reason
 		}
 		info.ObserveResponsesTerminal(originalEventType, reason)
+		if originalEventType == "error" || originalEventType == "response.failed" || originalEventType == "response.error" || originalEventType == "response.incomplete" {
+			info.ObserveResponsesFailure(data)
+		}
 		if gate.enabled && !gate.opened && !hasResponsesOutputContent(gjson.Get(data, "response.output")) &&
 			retryableResponsesTerminal(originalEventType, data) {
 			retryFailure = true

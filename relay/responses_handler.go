@@ -83,6 +83,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	var requestBody io.Reader
 	continuationRestartAllowed := false
 	info.ResponsesStreamRetryDisabled = true
+	info.ResponsesProviderStateful = request.PreviousResponseID != "" || len(request.Conversation) > 0 && strings.TrimSpace(string(request.Conversation)) != "null"
 	promptCacheKey, injectPromptCacheKeyEnabled := service.GetChannelAffinityPromptCacheKey(c)
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
 		storage, err := common.GetBodyStorage(c)
@@ -99,12 +100,13 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 				}
 				info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
+				info.ResponsesProviderStateful = responsesProviderStateful(jsonData)
 			} else if info.CodexRemoteCompaction {
 				reader, err := storage.NewReader()
 				if err != nil {
 					return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 				}
-				info.ResponsesStreamRetryDisabled = !replayableGPTTextReader(reader)
+				info.ResponsesStreamRetryDisabled = !replayableGPTTextReader(reader, info)
 				_ = reader.Close()
 			}
 			requestBody = common.NewReplayableBodyReader(storage)
@@ -124,6 +126,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 				}
 			}
 			info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
+			info.ResponsesProviderStateful = responsesProviderStateful(jsonData)
 			body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 			if err != nil {
 				return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -167,6 +170,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 			gjson.GetBytes(jsonData, "previous_response_id").String() == responsesReq.PreviousResponseID &&
 			restartableResponsesContinuationBody(jsonData)
 		info.ResponsesStreamRetryDisabled = !replayableGPTTextBody(jsonData)
+		info.ResponsesProviderStateful = responsesProviderStateful(jsonData)
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -246,7 +250,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 // replayableGPTTextReader checks disk-backed passthrough bodies without retaining
 // another copy of the input or instructions. The capability header never
 // overrides the final body's stateful or side-effecting replay restrictions.
-func replayableGPTTextReader(reader io.Reader) bool {
+func replayableGPTTextReader(reader io.Reader, info *relaycommon.RelayInfo) bool {
 	var envelope struct {
 		Model              json.RawMessage `json:"model,omitempty"`
 		PreviousResponseID json.RawMessage `json:"previous_response_id,omitempty"`
@@ -261,7 +265,16 @@ func replayableGPTTextReader(reader io.Reader) bool {
 		return false
 	}
 	data, err := common.Marshal(envelope)
-	return err == nil && replayableGPTTextBody(data)
+	if err != nil {
+		return false
+	}
+	info.ResponsesProviderStateful = responsesProviderStateful(data)
+	return replayableGPTTextBody(data)
+}
+
+func responsesProviderStateful(data []byte) bool {
+	conversation := gjson.GetBytes(data, "conversation")
+	return gjson.GetBytes(data, "previous_response_id").String() != "" || conversation.Exists() && conversation.Type != gjson.Null
 }
 
 // replayableGPTTextBody checks the final body, including passthrough and channel

@@ -107,3 +107,43 @@ func TestResponsesImageEOFRecordsSynthesizedFailure(t *testing.T) {
 	assert.Equal(t, "response.failed", info.ResponsesDiagnostics.PublicEvent)
 	assert.True(t, info.ResponsesDiagnostics.GatewayFallback)
 }
+
+func TestResponsesFailureDiagnosticsKeepOnlyRecognizedErrorCodes(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	for _, test := range []struct {
+		name, terminal, code, category string
+	}{
+		{name: "nested server error", terminal: `{"type":"response.failed","response":{"error":{"code":"server_error","message":"Bearer private-secret https://private.example"}}}`, code: "server_error", category: "upstream_error"},
+		{name: "top level rate limit", terminal: `{"type":"error","code":"rate_limit_exceeded","message":"Bearer private-secret https://private.example"}`, code: "rate_limit_exceeded", category: "rate_limit"},
+		{name: "nested overload type", terminal: `{"type":"error","error":{"type":"overloaded_error","message":"private-secret"}}`, category: "overloaded"},
+		{name: "context limit", terminal: `{"type":"error","error":{"code":"context_length_exceeded","type":"invalid_request_error","message":"private-secret"}}`, code: "context_length_exceeded", category: "invalid_request"},
+		{name: "unrecognized code is private", terminal: `{"type":"error","code":"private-secret","error":{"type":"private-secret"}}`, code: "other", category: "unknown"},
+		{name: "output limit", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`, category: "output_limit"},
+		{name: "content filter", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"content_filter"}}}`, category: "content_filter"},
+		{name: "successful completion", terminal: `{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c, recorder := clientResponseTestContext()
+			c.Request.URL.Path = "/v1/responses"
+			info := mappedResponsesClientResponseInfo()
+			info.IsStream = true
+			info.OriginModelName = "gpt-test"
+			info.RelayMode = relayconstant.RelayModeResponses
+			info.SetEstimatePromptTokens(10)
+			body := "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n" + "data: " + test.terminal + "\n\n"
+			usage, failure := OaiResponsesStreamHandler(c, info, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))})
+			require.Nil(t, failure)
+			require.NotNil(t, usage)
+			metadata, err := common.Marshal(service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1))
+			require.NoError(t, err)
+			assert.Equal(t, test.code, gjson.GetBytes(metadata, "admin_info.responses_stream.error_code").String())
+			assert.Equal(t, test.category, gjson.GetBytes(metadata, "admin_info.responses_stream.failure_class").String())
+			assert.NotContains(t, string(metadata), "private-secret")
+			assert.NotContains(t, string(metadata), "private.example")
+			assert.NotContains(t, recorder.Body.String(), "private-secret")
+			assert.NotContains(t, recorder.Body.String(), "private.example")
+		})
+	}
+}

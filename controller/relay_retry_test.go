@@ -220,6 +220,31 @@ func TestShouldCommitChannelAffinityRequiresNormalRelayCompletion(t *testing.T) 
 			wantCommit: true,
 		},
 		{
+			name: "converted responses stream completed",
+			relayInfo: &relaycommon.RelayInfo{
+				IsStream:             true,
+				StreamStatus:         relayStreamStatusForAffinityTest(relaycommon.StreamEndReasonDone, false),
+				ResponsesDiagnostics: &relaycommon.ResponsesStreamDiagnostics{UpstreamEvent: "response.completed"},
+			},
+			wantCommit: true,
+		},
+		{
+			name: "converted responses stream incomplete",
+			relayInfo: &relaycommon.RelayInfo{
+				IsStream:             true,
+				StreamStatus:         relayStreamStatusForAffinityTest(relaycommon.StreamEndReasonDone, false),
+				ResponsesDiagnostics: &relaycommon.ResponsesStreamDiagnostics{UpstreamEvent: "response.incomplete", FailureClass: "unknown"},
+			},
+		},
+		{
+			name: "converted responses stream lacks terminal event",
+			relayInfo: &relaycommon.RelayInfo{
+				IsStream:             true,
+				StreamStatus:         relayStreamStatusForAffinityTest(relaycommon.StreamEndReasonEOF, false),
+				ResponsesDiagnostics: &relaycommon.ResponsesStreamDiagnostics{Reason: "missing_terminal"},
+			},
+		},
+		{
 			name: "stream client gone",
 			relayInfo: &relaycommon.RelayInfo{
 				IsStream:     true,

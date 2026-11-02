@@ -300,6 +300,7 @@ type RelayInfo struct {
 	StreamIncompleteReason            string
 	ResponsesDiagnostics              *ResponsesStreamDiagnostics
 	ResponsesStreamRetryDisabled      bool
+	ResponsesProviderStateful         bool // Final Responses body references provider response/conversation state.
 	ResponsesContinuationRestarted    bool // One fresh submission after an explicit unavailable-parent rejection.
 	CodexRemoteCompaction             bool // Codex remote compaction capability; never bypasses request replay guards.
 	GPTGatewayRetryDisabled           bool // Final Chat/Completions body is outside safe GPT text replay.
@@ -332,6 +333,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.StreamIncompleteReason = ""
 	info.ResponsesDiagnostics = nil
 	info.ResponsesStreamRetryDisabled = false
+	info.ResponsesProviderStateful = false
 	remoteCompactionHeader := ""
 	if c != nil && c.Request != nil {
 		remoteCompactionHeader = c.GetHeader("X-Codex-Beta-Features")

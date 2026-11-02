@@ -313,6 +313,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if newAPIError == nil {
 			relayInfo.LastError = nil
 			commitChannelAffinityOutcome(c, relayInfo, channel.Id)
+			handleResponsesStreamFailure(c, relayInfo)
 			service.ReleaseCurrentChannelPoolLease(c)
 			return
 		}
@@ -327,9 +328,21 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				logger.LogError(c, "failed to emit estimated billing terminal: "+terminalErr.Error())
 			}
 		} else {
-			processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError)
-			service.MaybeCooldownSelectedChannelPool(c, newAPIError)
-			service.MaybeCooldownSelectedProviderAccount(c, newAPIError)
+			streamFailureHandled := handleResponsesStreamFailure(c, relayInfo)
+			channelFailure := newAPIError
+			if streamFailureHandled {
+				// Stream diagnostics classify business failures independently of the
+				// adapter's generic HTTP error. Keep its audit, without auto-banning
+				// a channel for a client error or an already-published stream.
+				failureCopy := *newAPIError
+				channelFailure = &failureCopy
+				types.ErrOptionWithSkipRetry()(channelFailure)
+			}
+			processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), channelFailure)
+			if !streamFailureHandled {
+				service.MaybeCooldownSelectedChannelPool(c, newAPIError)
+				service.MaybeCooldownSelectedProviderAccount(c, newAPIError)
+			}
 		}
 		service.ReleaseCurrentChannelPoolLease(c)
 
@@ -563,6 +576,9 @@ func shouldCommitChannelAffinity(c *gin.Context, relayInfo *relaycommon.RelayInf
 		return true
 	}
 	if relayInfo.StreamStatus == nil {
+		return false
+	}
+	if diagnostic := relayInfo.ResponsesDiagnostics; diagnostic != nil && diagnostic.UpstreamEvent != "response.completed" && diagnostic.UpstreamEvent != "response.done" {
 		return false
 	}
 	if relayInfo.StreamTerminalMarkersRequired && !relayInfo.StreamTerminalSuccess {
