@@ -238,6 +238,7 @@ func (g *GeminiInlineData) UnmarshalJSON(data []byte) error {
 }
 
 type FunctionCall struct {
+	ID           string `json:"id,omitempty"`
 	FunctionName string `json:"name"`
 	Arguments    any    `json:"args"`
 }
@@ -326,6 +327,27 @@ type GeminiChatTool struct {
 	URLContext            any `json:"urlContext,omitempty"`
 }
 
+func (t *GeminiChatTool) UnmarshalJSON(data []byte) error {
+	type Alias GeminiChatTool
+	var aux struct {
+		Alias
+		FunctionDeclarations      json.RawMessage `json:"functionDeclarations"`
+		FunctionDeclarationsSnake json.RawMessage `json:"function_declarations"`
+	}
+	if err := common.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*t = GeminiChatTool(aux.Alias)
+	declarations := aux.FunctionDeclarations
+	if len(aux.FunctionDeclarationsSnake) > 0 && string(aux.FunctionDeclarationsSnake) != "null" {
+		declarations = aux.FunctionDeclarationsSnake
+	}
+	if len(declarations) > 0 && string(declarations) != "null" {
+		t.FunctionDeclarations = declarations
+	}
+	return nil
+}
+
 type GeminiChatGenerationConfig struct {
 	Temperature                *float64              `json:"temperature,omitempty"`
 	TopP                       *float64              `json:"topP,omitempty"`
@@ -354,13 +376,14 @@ func (c *GeminiChatGenerationConfig) UnmarshalJSON(data []byte) error {
 	type Alias GeminiChatGenerationConfig
 	var aux struct {
 		Alias
+		ResponseSchemaRaw               json.RawMessage       `json:"responseSchema,omitempty"`
 		TopPSnake                       *float64              `json:"top_p,omitempty"`
 		TopKSnake                       *float64              `json:"top_k,omitempty"`
 		MaxOutputTokensSnake            *uint                 `json:"max_output_tokens,omitempty"`
 		CandidateCountSnake             *int                  `json:"candidate_count,omitempty"`
 		StopSequencesSnake              []string              `json:"stop_sequences,omitempty"`
 		ResponseMimeTypeSnake           string                `json:"response_mime_type,omitempty"`
-		ResponseSchemaSnake             any                   `json:"response_schema,omitempty"`
+		ResponseSchemaSnake             json.RawMessage       `json:"response_schema,omitempty"`
 		ResponseJsonSchemaSnake         json.RawMessage       `json:"response_json_schema,omitempty"`
 		PresencePenaltySnake            *float32              `json:"presence_penalty,omitempty"`
 		FrequencyPenaltySnake           *float32              `json:"frequency_penalty,omitempty"`
@@ -378,6 +401,9 @@ func (c *GeminiChatGenerationConfig) UnmarshalJSON(data []byte) error {
 	}
 
 	*c = GeminiChatGenerationConfig(aux.Alias)
+	if len(aux.ResponseSchemaRaw) > 0 && string(aux.ResponseSchemaRaw) != "null" {
+		c.ResponseSchema = aux.ResponseSchemaRaw
+	}
 
 	// Prioritize snake_case if present
 	if aux.TopPSnake != nil {
@@ -398,7 +424,7 @@ func (c *GeminiChatGenerationConfig) UnmarshalJSON(data []byte) error {
 	if aux.ResponseMimeTypeSnake != "" {
 		c.ResponseMimeType = aux.ResponseMimeTypeSnake
 	}
-	if aux.ResponseSchemaSnake != nil {
+	if len(aux.ResponseSchemaSnake) > 0 && string(aux.ResponseSchemaSnake) != "null" {
 		c.ResponseSchema = aux.ResponseSchemaSnake
 	}
 	if len(aux.ResponseJsonSchemaSnake) > 0 {

@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -630,6 +631,10 @@ func updateOptionMap(key string, value string) (err error) {
 
 func validateOptionValue(key, value string) error {
 	switch key {
+	case "gemini.safety_settings":
+		return model_setting.ValidateGeminiSafetySettings(value)
+	case "claude.default_max_tokens":
+		return model_setting.ValidateClaudeDefaultMaxTokens(value)
 	case "gpt_retry_setting.max_retries", "gpt_retry_setting.retry_window_seconds":
 		return operation_setting.ValidateGPTRetryOption(key, value)
 	case "prompt_routing_setting.enabled":

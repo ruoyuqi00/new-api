@@ -40,12 +40,13 @@ func convertChatResponseFormatToResponsesText(reqFormat *dto.ResponseFormat) jso
 		return nil
 	}
 
-	format := map[string]any{
-		"type": reqFormat.Type,
+	typeRaw, _ := common.Marshal(reqFormat.Type)
+	format := map[string]json.RawMessage{
+		"type": typeRaw,
 	}
 
 	if reqFormat.Type == "json_schema" && len(reqFormat.JsonSchema) > 0 {
-		var chatSchema map[string]any
+		var chatSchema map[string]json.RawMessage
 		if err := common.Unmarshal(reqFormat.JsonSchema, &chatSchema); err == nil {
 			for key, value := range chatSchema {
 				if key == "type" {
@@ -54,7 +55,8 @@ func convertChatResponseFormatToResponsesText(reqFormat *dto.ResponseFormat) jso
 				format[key] = value
 			}
 
-			if nested, ok := format["json_schema"].(map[string]any); ok {
+			var nested map[string]json.RawMessage
+			if common.GetJsonType(format["json_schema"]) == "object" && common.Unmarshal(format["json_schema"], &nested) == nil {
 				for key, value := range nested {
 					if _, exists := format[key]; !exists {
 						format[key] = value
@@ -287,24 +289,29 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 
 	var toolsRaw json.RawMessage
 	if req.Tools != nil {
-		tools := make([]map[string]any, 0, len(req.Tools))
+		tools := make([]any, 0, len(req.Tools))
 		for _, tool := range req.Tools {
 			switch tool.Type {
 			case "function":
-				tools = append(tools, map[string]any{
+				function := map[string]any{
 					"type":        "function",
 					"name":        tool.Function.Name,
 					"description": tool.Function.Description,
 					"parameters":  tool.Function.Parameters,
-				})
+				}
+				if tool.Function.Strict != nil {
+					function["strict"] = *tool.Function.Strict
+				}
+				tools = append(tools, function)
 			default:
 				// Best-effort: keep original tool shape for unknown types.
-				var m map[string]any
+				var m map[string]json.RawMessage
 				if b, err := common.Marshal(tool); err == nil {
 					_ = common.Unmarshal(b, &m)
 				}
 				if len(m) == 0 {
-					m = map[string]any{"type": tool.Type}
+					typeRaw, _ := common.Marshal(tool.Type)
+					m = map[string]json.RawMessage{"type": typeRaw}
 				}
 				tools = append(tools, m)
 			}

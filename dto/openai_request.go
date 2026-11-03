@@ -184,7 +184,12 @@ func (r *GeneralOpenAIRequest) GetTokenCountMeta() *types.TokenCountMeta {
 				texts = append(texts, tool.Function.Description)
 			}
 			if tool.Function.Parameters != nil {
-				texts = append(texts, fmt.Sprintf("%v", tool.Function.Parameters))
+				parameters := tool.Function.Parameters
+				// Retain the existing token estimate for schemas now kept as raw JSON on the wire.
+				if raw, ok := parameters.(json.RawMessage); ok {
+					_ = common.Unmarshal(raw, &parameters)
+				}
+				texts = append(texts, fmt.Sprintf("%v", parameters))
 			}
 		}
 		//toolTokens := CountTokenInput(countStr, request.Model)
@@ -251,6 +256,7 @@ type FunctionRequest struct {
 	Name        string `json:"name"`
 	Parameters  any    `json:"parameters,omitempty"`
 	Arguments   string `json:"arguments,omitempty"`
+	Strict      *bool  `json:"strict,omitempty"`
 }
 
 type StreamOptions struct {

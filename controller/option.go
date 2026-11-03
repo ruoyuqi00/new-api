@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/console_setting"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
@@ -286,6 +287,16 @@ func UpdateOption(c *gin.Context) {
 				"success": false,
 				"message": err.Error(),
 			})
+			return
+		}
+	case "gemini.safety_settings":
+		if err := model_setting.ValidateGeminiSafetySettings(option.Value.(string)); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	case "claude.default_max_tokens":
+		if err := model_setting.ValidateClaudeDefaultMaxTokens(option.Value.(string)); err != nil {
+			common.ApiError(c, err)
 			return
 		}
 	case "group_ratio_setting.user_group_ratio":

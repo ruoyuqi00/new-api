@@ -82,6 +82,7 @@ func ClaudeToOpenAIRequest(claudeRequest dto.ClaudeRequest, info *relaycommon.Re
 				Name:        claudeTool.Name,
 				Description: claudeTool.Description,
 				Parameters:  claudeTool.InputSchema,
+				Strict:      claudeTool.Strict,
 			},
 		}
 		openAITools = append(openAITools, openAITool)
@@ -659,7 +660,7 @@ func stopReasonOpenAI2Claude(reason string) string {
 }
 
 func toJSONString(v interface{}) string {
-	b, err := json.Marshal(v)
+	b, err := common.Marshal(v)
 	if err != nil {
 		return "{}"
 	}
@@ -671,6 +672,40 @@ func GeminiToOpenAIRequest(geminiRequest *dto.GeminiChatRequest, info *relaycomm
 		Model:  info.UpstreamModelName,
 		Stream: lo.ToPtr(info.IsStream),
 	}
+
+	// Reserve all explicit IDs before allocating legacy IDs, including IDs
+	// supplied by responses and calls in later turns.
+	reservedIDs := make(map[string]struct{})
+	for _, content := range geminiRequest.Contents {
+		for _, part := range content.Parts {
+			if part.FunctionCall != nil && part.FunctionCall.ID != "" {
+				reservedIDs[part.FunctionCall.ID] = struct{}{}
+			}
+			if part.FunctionResponse != nil {
+				var id string
+				if common.Unmarshal(part.FunctionResponse.ID, &id) == nil && id != "" {
+					reservedIDs[id] = struct{}{}
+				}
+			}
+		}
+	}
+	nextID := 1
+	nextFallbackID := func() string {
+		for {
+			id := fmt.Sprintf("call_%d", nextID)
+			nextID++
+			if _, reserved := reservedIDs[id]; reserved {
+				continue
+			}
+			reservedIDs[id] = struct{}{}
+			return id
+		}
+	}
+	type pendingFunctionCall struct {
+		id   string
+		name string
+	}
+	var pendingCalls []pendingFunctionCall
 
 	// 转换 messages
 	var messages []dto.Message
@@ -711,8 +746,13 @@ func GeminiToOpenAIRequest(geminiRequest *dto.GeminiChatRequest, info *relaycomm
 				mediaContents = append(mediaContents, mediaContent)
 			} else if part.FunctionCall != nil {
 				// 处理 Gemini 的工具调用
+				id := part.FunctionCall.ID
+				if id == "" {
+					id = nextFallbackID()
+				}
+				pendingCalls = append(pendingCalls, pendingFunctionCall{id: id, name: part.FunctionCall.FunctionName})
 				toolCall := dto.ToolCallRequest{
-					ID:   fmt.Sprintf("call_%d", len(toolCalls)+1), // 生成唯一ID
+					ID:   id,
 					Type: "function",
 					Function: dto.FunctionRequest{
 						Name:      part.FunctionCall.FunctionName,
@@ -722,9 +762,27 @@ func GeminiToOpenAIRequest(geminiRequest *dto.GeminiChatRequest, info *relaycomm
 				toolCalls = append(toolCalls, toolCall)
 			} else if part.FunctionResponse != nil {
 				// 处理 Gemini 的工具响应，创建单独的 tool 消息
+				var id string
+				_ = common.Unmarshal(part.FunctionResponse.ID, &id)
+				for i, call := range pendingCalls {
+					if id != "" {
+						if call.id != id {
+							continue
+						}
+					} else if part.FunctionResponse.Name != "" && call.name != part.FunctionResponse.Name {
+						continue
+					}
+					// Without an explicit ID, same-name calls use their original order.
+					id = call.id
+					pendingCalls = append(pendingCalls[:i], pendingCalls[i+1:]...)
+					break
+				}
+				if id == "" {
+					id = nextFallbackID()
+				}
 				toolMessage := dto.Message{
 					Role:       "tool",
-					ToolCallId: fmt.Sprintf("call_%d", len(toolCalls)), // 使用对应的调用ID
+					ToolCallId: id,
 				}
 				toolMessage.SetStringContent(toJSONString(part.FunctionResponse.Response))
 				messages = append(messages, toolMessage)
@@ -754,20 +812,21 @@ func GeminiToOpenAIRequest(geminiRequest *dto.GeminiChatRequest, info *relaycomm
 	if geminiRequest.GenerationConfig.Temperature != nil {
 		openaiRequest.Temperature = geminiRequest.GenerationConfig.Temperature
 	}
-	if geminiRequest.GenerationConfig.TopP != nil && *geminiRequest.GenerationConfig.TopP > 0 {
+	if geminiRequest.GenerationConfig.TopP != nil {
 		openaiRequest.TopP = lo.ToPtr(*geminiRequest.GenerationConfig.TopP)
 	}
-	if geminiRequest.GenerationConfig.TopK != nil && *geminiRequest.GenerationConfig.TopK > 0 {
+	if geminiRequest.GenerationConfig.TopK != nil {
 		openaiRequest.TopK = lo.ToPtr(int(*geminiRequest.GenerationConfig.TopK))
 	}
-	if geminiRequest.GenerationConfig.MaxOutputTokens != nil && *geminiRequest.GenerationConfig.MaxOutputTokens > 0 {
+	if geminiRequest.GenerationConfig.MaxOutputTokens != nil {
 		openaiRequest.MaxTokens = lo.ToPtr(*geminiRequest.GenerationConfig.MaxOutputTokens)
 	}
 	// gemini stop sequences 最多 5 个，openai stop 最多 4 个
 	if len(geminiRequest.GenerationConfig.StopSequences) > 0 {
-		openaiRequest.Stop = geminiRequest.GenerationConfig.StopSequences[:4]
+		stops := geminiRequest.GenerationConfig.StopSequences
+		openaiRequest.Stop = append([]string(nil), stops[:min(len(stops), 4)]...)
 	}
-	if geminiRequest.GenerationConfig.CandidateCount != nil && *geminiRequest.GenerationConfig.CandidateCount > 0 {
+	if geminiRequest.GenerationConfig.CandidateCount != nil {
 		openaiRequest.N = lo.ToPtr(*geminiRequest.GenerationConfig.CandidateCount)
 	}
 

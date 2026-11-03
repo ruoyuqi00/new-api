@@ -1,8 +1,13 @@
 package model_setting
 
 import (
+	"fmt"
+
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/config"
 )
+
+const defaultGeminiSafetySetting = "OFF"
 
 // GeminiSettings defines Gemini model configuration. 注意bool要以enabled结尾才可以生效编辑
 type GeminiSettings struct {
@@ -18,7 +23,7 @@ type GeminiSettings struct {
 // 默认配置
 var defaultGeminiSettings = GeminiSettings{
 	SafetySettings: map[string]string{
-		"default": "OFF",
+		"default": defaultGeminiSafetySetting,
 	},
 	VersionSettings: map[string]string{
 		"default":        "v1beta",
@@ -52,10 +57,36 @@ func GetGeminiSettings() *GeminiSettings {
 
 // GetGeminiSafetySetting 获取安全设置
 func GetGeminiSafetySetting(key string) string {
-	if value, ok := geminiSettings.SafetySettings[key]; ok {
+	if value := geminiSettings.SafetySettings[key]; value != "" {
 		return value
 	}
-	return geminiSettings.SafetySettings["default"]
+	if value := geminiSettings.SafetySettings["default"]; value != "" {
+		return value
+	}
+	return defaultGeminiSafetySetting
+}
+
+// ValidateGeminiSafetySettings accepts supported thresholds and empty values,
+// which inherit the configured default or the existing built-in OFF setting.
+func ValidateGeminiSafetySettings(value string) error {
+	var settings map[string]*string
+	if err := common.UnmarshalJsonStr(value, &settings); err != nil {
+		return fmt.Errorf("Gemini safety settings must be a JSON string map: %w", err)
+	}
+	if settings == nil {
+		return fmt.Errorf("Gemini safety settings must be a JSON string map")
+	}
+	for category, threshold := range settings {
+		if threshold == nil {
+			return fmt.Errorf("Gemini safety threshold for %q must be a string", category)
+		}
+		switch *threshold {
+		case "", "OFF", "BLOCK_NONE", "BLOCK_ONLY_HIGH", "BLOCK_MEDIUM_AND_ABOVE", "BLOCK_LOW_AND_ABOVE", "HARM_BLOCK_THRESHOLD_UNSPECIFIED":
+		default:
+			return fmt.Errorf("invalid Gemini safety threshold %q for %q", *threshold, category)
+		}
+	}
+	return nil
 }
 
 // GetGeminiVersionSetting 获取版本设置

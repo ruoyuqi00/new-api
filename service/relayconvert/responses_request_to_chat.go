@@ -311,33 +311,34 @@ func responsesRequestToolsToChat(raw json.RawMessage) ([]dto.ToolCallRequest, er
 		return nil, nil
 	}
 
-	var tools []map[string]any
+	var tools []json.RawMessage
 	if err := common.Unmarshal(raw, &tools); err != nil {
 		return nil, fmt.Errorf("invalid tools: %w", err)
 	}
 
 	out := make([]dto.ToolCallRequest, 0, len(tools))
 	for _, tool := range tools {
-		toolType := strings.TrimSpace(common.Interface2String(tool["type"]))
+		var fields map[string]json.RawMessage
+		if err := common.Unmarshal(tool, &fields); err != nil {
+			return nil, fmt.Errorf("invalid tool: %w", err)
+		}
+		toolType := strings.TrimSpace(common.JsonRawMessageToString(fields["type"]))
 		if toolType == "function" {
+			var function dto.FunctionRequest
+			if err := common.Unmarshal(tool, &function); err != nil {
+				return nil, fmt.Errorf("invalid function tool: %w", err)
+			}
+			function.Name = strings.TrimSpace(function.Name)
 			out = append(out, dto.ToolCallRequest{
-				Type: "function",
-				Function: dto.FunctionRequest{
-					Name:        strings.TrimSpace(common.Interface2String(tool["name"])),
-					Description: common.Interface2String(tool["description"]),
-					Parameters:  tool["parameters"],
-				},
+				Type:     "function",
+				Function: function,
 			})
 			continue
 		}
 
-		rawTool, err := common.Marshal(tool)
-		if err != nil {
-			return nil, err
-		}
 		out = append(out, dto.ToolCallRequest{
 			Type:   toolType,
-			Custom: rawTool,
+			Custom: tool,
 		})
 	}
 	return out, nil
@@ -378,27 +379,26 @@ func responsesRequestTextToChatResponseFormat(raw json.RawMessage) (*dto.Respons
 		return nil, nil
 	}
 
-	var textConfig map[string]any
+	var textConfig map[string]json.RawMessage
 	if err := common.Unmarshal(raw, &textConfig); err != nil {
 		return nil, fmt.Errorf("invalid text config: %w", err)
 	}
-	format, ok := textConfig["format"].(map[string]any)
-	if !ok {
+	formatRaw := textConfig["format"]
+	if common.GetJsonType(formatRaw) != "object" {
 		return nil, nil
 	}
-
-	formatType := strings.TrimSpace(common.Interface2String(format["type"]))
+	var format map[string]json.RawMessage
+	if err := common.Unmarshal(formatRaw, &format); err != nil {
+		return nil, fmt.Errorf("invalid text format: %w", err)
+	}
+	formatType := strings.TrimSpace(common.JsonRawMessageToString(format["type"]))
 	if formatType == "" {
 		return nil, nil
 	}
 
 	out := &dto.ResponseFormat{Type: formatType}
 	if formatType == "json_schema" {
-		schemaRaw, err := common.Marshal(format)
-		if err != nil {
-			return nil, err
-		}
-		out.JsonSchema = schemaRaw
+		out.JsonSchema = formatRaw
 	}
 	return out, nil
 }

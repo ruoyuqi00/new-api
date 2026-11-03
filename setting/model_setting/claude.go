@@ -1,9 +1,11 @@
 package model_setting
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/config"
 )
 
@@ -42,6 +44,9 @@ func init() {
 // GetClaudeSettings 获取Claude配置
 func GetClaudeSettings() *ClaudeSettings {
 	// check default max tokens must have default key
+	if claudeSettings.DefaultMaxTokens == nil {
+		claudeSettings.DefaultMaxTokens = make(map[string]int)
+	}
 	if _, ok := claudeSettings.DefaultMaxTokens["default"]; !ok {
 		claudeSettings.DefaultMaxTokens["default"] = 8192
 	}
@@ -82,8 +87,32 @@ func normalizeHeaderListValues(values []string) []string {
 }
 
 func (c *ClaudeSettings) GetDefaultMaxTokens(model string) int {
-	if maxTokens, ok := c.DefaultMaxTokens[model]; ok {
+	if maxTokens, ok := c.DefaultMaxTokens[model]; ok && maxTokens >= 0 {
 		return maxTokens
 	}
-	return c.DefaultMaxTokens["default"]
+	if maxTokens, ok := c.DefaultMaxTokens["default"]; ok && maxTokens >= 0 {
+		return maxTokens
+	}
+	return 8192
+}
+
+// ValidateClaudeDefaultMaxTokens rejects values that cannot be safely relayed.
+// Explicit zero remains valid; it must not be replaced by a positive default.
+func ValidateClaudeDefaultMaxTokens(value string) error {
+	var settings map[string]*int
+	if err := common.UnmarshalJsonStr(value, &settings); err != nil {
+		return fmt.Errorf("Claude default max tokens must be a JSON map of model to integer: %w", err)
+	}
+	if settings == nil {
+		return fmt.Errorf("Claude default max tokens must be a JSON map of model to integer")
+	}
+	for model, maxTokens := range settings {
+		if maxTokens == nil {
+			return fmt.Errorf("Claude default max tokens for %q must be an integer", model)
+		}
+		if *maxTokens < 0 {
+			return fmt.Errorf("negative Claude default max_tokens %d for %q", *maxTokens, model)
+		}
+	}
+	return nil
 }

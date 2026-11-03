@@ -31,6 +31,12 @@ var paramOverrideSensitivePathPrefixes = []string{
 	"original_model",
 	"upstream_model",
 	"service_tier",
+	"reasoning_effort",
+	"reasoning",
+	"thinking",
+	"output_config",
+	"generationConfig",
+	"generation_config",
 	"inference_geo",
 	"speed",
 	"messages",
@@ -191,6 +197,7 @@ func ApplyParamOverrideWithRelayInfo(jsonData []byte, info *RelayInfo) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
+	syncReasoningEffortAfterParamOverride(info, jsonData, result)
 	syncRuntimeHeaderOverrideFromContext(info, overrideCtx)
 	if info != nil {
 		if recorder != nil {
@@ -200,6 +207,133 @@ func ApplyParamOverrideWithRelayInfo(jsonData []byte, info *RelayInfo) ([]byte, 
 		}
 	}
 	return result, nil
+}
+
+func syncReasoningEffortAfterParamOverride(info *RelayInfo, before, after []byte) {
+	if info == nil {
+		return
+	}
+	format := info.GetFinalRequestRelayFormat()
+	if format == types.RelayFormatClaude {
+		// Match ObserveClaudeThinkingConfig's type observation without replacing
+		// converter-derived effort when the override only changes unrelated data.
+		info.ClaudeThinkingType = ""
+		if thinkingType := gjson.GetBytes(after, "thinking.type"); thinkingType.Type == gjson.String {
+			info.ClaudeThinkingType = thinkingType.String()
+		}
+	}
+	previousEffort, previousPath, _ := extractReasoningEffortFromJSON(format, before)
+	effort, path, preserve := extractReasoningEffortFromJSON(format, after)
+	if preserve {
+		// A token budget has no model-independent effort tier locally. Keep
+		// converter metadata only while the observed reasoning value is unchanged.
+		if previousEffort != "" || previousPath != path ||
+			gjson.GetBytes(before, path).Raw != gjson.GetBytes(after, path).Raw {
+			info.ReasoningEffort = ""
+		}
+		return
+	}
+	if path != "" || previousPath != "" {
+		info.ReasoningEffort = effort
+	}
+}
+
+// The path identifies the observed field, including an invalid value. The final
+// boolean preserves converter metadata for valid settings without an effort tier.
+func extractReasoningEffortFromJSON(format types.RelayFormat, data []byte) (effort, path string, preserve bool) {
+	var effortPaths, budgetPaths []string
+	var enabledPath string
+	switch format {
+	case types.RelayFormatOpenAI:
+		if value := gjson.GetBytes(data, "reasoning_effort"); value.Exists() {
+			if value.Type != gjson.String {
+				return "", "reasoning_effort", false
+			}
+			return strings.TrimSpace(value.String()), "reasoning_effort", false
+		}
+		if value := gjson.GetBytes(data, "reasoning.enabled"); value.Exists() {
+			switch value.Type {
+			case gjson.False:
+				return "none", "reasoning.enabled", false
+			case gjson.True:
+				enabledPath = "reasoning.enabled"
+			default:
+				return "", "reasoning.enabled", false
+			}
+		}
+		effortPaths = []string{"reasoning.effort"}
+		budgetPaths = []string{"reasoning.max_tokens"}
+	case types.RelayFormatOpenAIResponses:
+		effortPaths = []string{"reasoning.effort"}
+	case types.RelayFormatClaude:
+		if value := gjson.GetBytes(data, "output_config.effort"); value.Exists() {
+			if value.Type != gjson.String {
+				return "", "output_config.effort", false
+			}
+			return strings.TrimSpace(value.String()), "output_config.effort", false
+		}
+		if value := gjson.GetBytes(data, "thinking.type"); value.Exists() {
+			if value.Type != gjson.String {
+				return "", "thinking.type", false
+			}
+			switch value.String() {
+			case "disabled":
+				return "none", "thinking.type", false
+			case "enabled", "adaptive":
+				enabledPath = "thinking.type"
+			default:
+				return "", "thinking.type", false
+			}
+		}
+		budgetPaths = []string{"thinking.budget_tokens"}
+	case types.RelayFormatGemini:
+		effortPaths = []string{
+			"generationConfig.thinkingConfig.thinkingLevel",
+			"generation_config.thinking_config.thinking_level",
+			"generationConfig.thinkingConfig.thinking_level",
+			"generationConfig.thinking_config.thinkingLevel",
+			"generationConfig.thinking_config.thinking_level",
+			"generation_config.thinkingConfig.thinkingLevel",
+			"generation_config.thinkingConfig.thinking_level",
+			"generation_config.thinking_config.thinkingLevel",
+		}
+		budgetPaths = []string{
+			"generationConfig.thinkingConfig.thinkingBudget",
+			"generation_config.thinking_config.thinking_budget",
+			"generationConfig.thinkingConfig.thinking_budget",
+			"generationConfig.thinking_config.thinkingBudget",
+			"generationConfig.thinking_config.thinking_budget",
+			"generation_config.thinkingConfig.thinkingBudget",
+			"generation_config.thinkingConfig.thinking_budget",
+			"generation_config.thinking_config.thinkingBudget",
+		}
+	default:
+		return "", "", false
+	}
+	for _, path := range effortPaths {
+		value := gjson.GetBytes(data, path)
+		if !value.Exists() {
+			continue
+		}
+		if value.Type != gjson.String {
+			return "", path, false
+		}
+		return strings.TrimSpace(value.String()), path, false
+	}
+	for _, path := range budgetPaths {
+		value := gjson.GetBytes(data, path)
+		if !value.Exists() {
+			continue
+		}
+		if value.Type != gjson.Number {
+			return "", path, false
+		}
+		if value.Float() == 0 {
+			return "none", path, false
+		}
+		return "", path, true
+	}
+	return "", enabledPath, enabledPath != ""
 }
 
 func shouldEnableParamOverrideAudit(paramOverride map[string]interface{}) bool {

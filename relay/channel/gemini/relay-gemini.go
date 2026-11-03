@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
+	"github.com/tidwall/gjson"
 )
 
 // https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference?hl=zh-cn#blob
@@ -384,20 +386,10 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 				urlContext = true
 				continue
 			}
-			if tool.Function.Parameters != nil {
-
-				params, ok := tool.Function.Parameters.(map[string]interface{})
-				if ok {
-					if props, hasProps := params["properties"].(map[string]interface{}); hasProps {
-						if len(props) == 0 {
-							tool.Function.Parameters = nil
-						}
-					}
-				}
-			}
 			// Clean the parameters before appending
 			cleanedParams := cleanFunctionParameters(tool.Function.Parameters)
 			tool.Function.Parameters = cleanedParams
+			tool.Function.Strict = nil
 			functions = append(functions, tool.Function)
 		}
 		geminiTools := geminiRequest.GetTools()
@@ -729,7 +721,93 @@ const geminiFunctionSchemaMaxDepth = 64
 
 // cleanFunctionParameters recursively removes unsupported fields from Gemini function parameters.
 func cleanFunctionParameters(params interface{}) interface{} {
+	if raw, ok := params.(json.RawMessage); ok {
+		var decoded any
+		if err := common.Unmarshal(raw, &decoded); err != nil {
+			return nil
+		}
+		cleaned := cleanFunctionParameters(decoded)
+		if cleaned == nil {
+			return nil
+		}
+		return marshalGeminiSchemaInSourceOrder(gjson.ParseBytes(raw), cleaned, 0)
+	}
+	if schema, ok := params.(map[string]interface{}); ok {
+		if properties, ok := schema["properties"].(map[string]interface{}); ok && len(properties) == 0 {
+			return nil
+		}
+	}
 	return cleanFunctionParametersWithDepth(params, 0)
+}
+
+// Keep source object order after the existing sanitizers have removed or
+// normalized schema fields. Values here originate from decoded JSON.
+func marshalGeminiSchemaInSourceOrder(source gjson.Result, schema any, depth int) json.RawMessage {
+	// A schema recursion adds at most two JSON container levels (properties or
+	// anyOf plus its child). Beyond all possible sanitizer edits, preserve the
+	// untouched subtree directly, including response schemas retained after depth 5.
+	if depth >= geminiFunctionSchemaMaxDepth*2+2 {
+		if source.Raw != "" {
+			return json.RawMessage(source.Raw)
+		}
+		encoded, _ := common.Marshal(schema)
+		return encoded
+	}
+	switch value := schema.(type) {
+	case map[string]interface{}:
+		// The function sanitizer converts tuple items to its first schema.
+		if source.IsArray() {
+			source = source.Get("0")
+		}
+		members := make(map[string]gjson.Result, len(value))
+		keys := make([]string, 0, len(value))
+		source.ForEach(func(key, member gjson.Result) bool {
+			name := key.String()
+			if _, exists := value[name]; exists {
+				if _, seen := members[name]; !seen {
+					keys = append(keys, name)
+				}
+				members[name] = member
+			}
+			return true
+		})
+		var addedKeys []string
+		for key := range value {
+			if _, exists := members[key]; !exists {
+				addedKeys = append(addedKeys, key)
+			}
+		}
+		sort.Strings(addedKeys)
+		keys = append(keys, addedKeys...)
+		result := []byte{'{'}
+		for i, key := range keys {
+			if i > 0 {
+				result = append(result, ',')
+			}
+			encodedKey, _ := common.Marshal(key)
+			result = append(result, encodedKey...)
+			result = append(result, ':')
+			result = append(result, marshalGeminiSchemaInSourceOrder(members[key], value[key], depth+1)...)
+		}
+		return append(result, '}')
+	case []interface{}:
+		members := source.Array()
+		result := []byte{'['}
+		for i, item := range value {
+			if i > 0 {
+				result = append(result, ',')
+			}
+			var member gjson.Result
+			if i < len(members) {
+				member = members[i]
+			}
+			result = append(result, marshalGeminiSchemaInSourceOrder(member, item, depth+1)...)
+		}
+		return append(result, ']')
+	default:
+		encoded, _ := common.Marshal(schema)
+		return encoded
+	}
 }
 
 func cleanFunctionParametersWithDepth(params interface{}, depth int) interface{} {
@@ -882,6 +960,13 @@ func normalizeGeminiSchemaTypeAndNullable(schema map[string]interface{}) {
 }
 
 func removeAdditionalPropertiesWithDepth(schema interface{}, depth int) interface{} {
+	if raw, ok := schema.(json.RawMessage); ok {
+		var decoded any
+		if err := common.Unmarshal(raw, &decoded); err != nil {
+			return nil
+		}
+		return marshalGeminiSchemaInSourceOrder(gjson.ParseBytes(raw), removeAdditionalPropertiesWithDepth(decoded, depth), 0)
+	}
 	if depth >= 5 {
 		return schema
 	}

@@ -171,9 +171,10 @@ func (c *ClaudeMessage) ParseContent() ([]ClaudeMediaMessage, error) {
 }
 
 type Tool struct {
-	Name        string                 `json:"name"`
-	Description string                 `json:"description,omitempty"`
-	InputSchema map[string]interface{} `json:"input_schema"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	InputSchema any    `json:"input_schema"`
+	Strict      *bool  `json:"strict,omitempty"`
 }
 
 type InputSchema struct {
@@ -385,17 +386,7 @@ func (c *ClaudeRequest) SearchToolNameByToolCallId(toolCallId string) string {
 
 // AddTool 添加工具到请求中
 func (c *ClaudeRequest) AddTool(tool any) {
-	if c.Tools == nil {
-		c.Tools = make([]any, 0)
-	}
-
-	switch tools := c.Tools.(type) {
-	case []any:
-		c.Tools = append(tools, tool)
-	default:
-		// 如果Tools不是[]any类型，重新初始化为[]any
-		c.Tools = []any{tool}
-	}
+	c.Tools = append(c.GetTools(), tool)
 }
 
 // GetTools 获取工具列表
@@ -407,6 +398,16 @@ func (c *ClaudeRequest) GetTools() []any {
 	switch tools := c.Tools.(type) {
 	case []any:
 		return tools
+	case json.RawMessage:
+		var rawTools []json.RawMessage
+		if err := common.Unmarshal(tools, &rawTools); err != nil {
+			return nil
+		}
+		result := make([]any, len(rawTools))
+		for i, tool := range rawTools {
+			result[i] = tool
+		}
+		return result
 	default:
 		return nil
 	}
