@@ -48,6 +48,7 @@ import { useUpdateOption } from '../hooks/use-update-option'
 import {
   formatJsonForTextarea,
   normalizeJsonString,
+  validateClaudeDefaultMaxTokens,
   validateJsonString,
 } from './utils'
 
@@ -63,7 +64,7 @@ const schema = z.object({
       }
     }),
     default_max_tokens: z.string().superRefine((value, ctx) => {
-      const result = validateJsonString(value)
+      const result = validateClaudeDefaultMaxTokens(value)
       if (!result.valid) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -133,6 +134,8 @@ export function ClaudeSettingsCard({ defaultValues }: ClaudeSettingsCardProps) {
   >({
     resolver: zodResolver(schema),
     defaultValues: buildFormDefaults(defaultValues),
+    mode: 'onBlur',
+    reValidateMode: 'onBlur',
   })
 
   useEffect(() => {
@@ -218,6 +221,9 @@ export function ClaudeSettingsCard({ defaultValues }: ClaudeSettingsCardProps) {
                   <Textarea rows={8} {...field} />
                 </FormControl>
                 <FormDescription>
+                  {t(
+                    'Values must be nonnegative safe integers. Zero is allowed; {} uses the default limit of 8192.'
+                  )}{' '}
                   {t('Example')}{' '}
                   {`{ "default": 8192, "claude-3-haiku-20240307": 4096, "claude-3-opus-20240229": 4096, "claude-3-7-sonnet-20250219-thinking": 8192 }`}
                 </FormDescription>

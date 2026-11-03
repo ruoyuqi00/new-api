@@ -46,15 +46,17 @@ import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 import {
+  GEMINI_SAFETY_THRESHOLDS,
   formatJsonForTextarea,
   normalizeJsonString,
+  validateGeminiSafetySettings,
   validateJsonString,
 } from './utils'
 
 const schema = z.object({
   gemini: z.object({
     safety_settings: z.string().superRefine((value, ctx) => {
-      const result = validateJsonString(value)
+      const result = validateGeminiSafetySettings(value)
       if (!result.valid) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -162,6 +164,8 @@ export function GeminiSettingsCard({ defaultValues }: GeminiSettingsCardProps) {
   >({
     resolver: zodResolver(schema),
     defaultValues: buildFormDefaults(defaultValues),
+    mode: 'onBlur',
+    reValidateMode: 'onBlur',
   })
 
   useEffect(() => {
@@ -253,6 +257,10 @@ export function GeminiSettingsCard({ defaultValues }: GeminiSettingsCardProps) {
                 <FormDescription>
                   {t(
                     'Provide per-category safety overrides as JSON. Use `default` for fallback values.'
+                  )}{' '}
+                  {t(
+                    'Allowed thresholds: {{thresholds}}. Empty strings inherit the default; {} uses OFF.',
+                    { thresholds: GEMINI_SAFETY_THRESHOLDS.join(', ') }
                   )}
                 </FormDescription>
                 <FormMessage />

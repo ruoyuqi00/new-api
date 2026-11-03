@@ -72,7 +72,7 @@ function extractErrorPosition(
     const lines = jsonString.substring(0, position).split('\n')
     return {
       line: lines.length,
-      column: lines[lines.length - 1].length + 1,
+      column: (lines.at(-1)?.length ?? 0) + 1,
       position,
     }
   }
@@ -181,4 +181,56 @@ export function validateJsonString(
       error: buildSyntaxError(error, trimmed),
     }
   }
+}
+
+export function validateClaudeDefaultMaxTokens(
+  value: string
+): ReturnType<typeof validateJsonString> {
+  const message =
+    'Enter a JSON object mapping model names to nonnegative safe integers.'
+  const result = validateJsonString(value, {
+    allowEmpty: false,
+    predicateMessage: message,
+    predicate: (parsed) =>
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      Object.values(parsed).every(
+        (tokens: unknown) =>
+          typeof tokens === 'number' &&
+          Number.isSafeInteger(tokens) &&
+          tokens >= 0
+      ),
+  })
+  return result.valid ? result : { ...result, message }
+}
+
+export const GEMINI_SAFETY_THRESHOLDS: readonly string[] = [
+  'OFF',
+  'BLOCK_NONE',
+  'BLOCK_ONLY_HIGH',
+  'BLOCK_MEDIUM_AND_ABOVE',
+  'BLOCK_LOW_AND_ABOVE',
+  'HARM_BLOCK_THRESHOLD_UNSPECIFIED',
+]
+
+export function validateGeminiSafetySettings(
+  value: string
+): ReturnType<typeof validateJsonString> {
+  const message =
+    'Enter a JSON object mapping safety categories to supported threshold strings.'
+  const result = validateJsonString(value, {
+    allowEmpty: false,
+    predicateMessage: message,
+    predicate: (parsed) =>
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      Object.values(parsed).every(
+        (threshold: unknown) =>
+          typeof threshold === 'string' &&
+          (threshold === '' || GEMINI_SAFETY_THRESHOLDS.includes(threshold))
+      ),
+  })
+  return result.valid ? result : { ...result, message }
 }
