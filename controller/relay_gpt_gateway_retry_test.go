@@ -86,6 +86,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		{name: "pool_401_tries_another_account", status: 401, singleChannel: true, originAccountPool: true, poolAccountSuccess: true, wantCalls: []string{"origin/bad", "origin/healthy"}, wantSuccess: true},
 		{name: "pool_401_prefers_other_channels_before_another_account", status: 401, originAccountPool: true, poolAccountSuccess: true, wantCalls: []string{"origin/bad", "fallback", "must-not-call", "origin/healthy"}, wantSuccess: true},
 		{name: "pool_401_does_not_repeat_failed_accounts", status: 401, singleChannel: true, originAccountPool: true, wantCalls: []string{"origin/bad", "origin/healthy"}},
+		{name: "pool_stream_failure_tries_another_account", streamFailure: true, singleChannel: true, originAccountPool: true, poolAccountSuccess: true, wantCalls: []string{"origin/bad", "origin/healthy"}, wantSuccess: true},
 		{name: "disabled_single_origin_is_not_retried", status: 502, singleChannel: true, disableOrigin: true, wantCalls: []string{"origin"}},
 		{name: "client_400_is_not_retried", status: 400, wantCalls: []string{"origin"}, wantStatus: 400},
 		{name: "gateway_timeout_is_not_blindly_replayed", status: 504, wantCalls: []string{"origin"}, wantStatus: 504},

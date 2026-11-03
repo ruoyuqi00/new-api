@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestResponsesStreamFailureCooldownExpiresAfterHalfSecond(t *testing.T) {
+func TestResponsesStreamFailureDoesNotCreateOrExtendCooldown(t *testing.T) {
 	for _, test := range []struct {
 		name                              string
 		providerAccount, existingCooldown bool
@@ -60,21 +60,20 @@ func TestResponsesStreamFailureCooldownExpiresAfterHalfSecond(t *testing.T) {
 				} else {
 					model.CooldownChannelPool(114001, "default", "gpt-4.1-mini", 30, "existing HTTP failure")
 				}
+				// An ordinary HTTP cooldown is about to expire. A stream failure
+				// must neither refresh it nor replace its original deadline.
+				server.FastForward(30*time.Second - 200*time.Millisecond)
 			}
 			info := &relaycommon.RelayInfo{OriginModelName: "gpt-4.1-mini", IsStream: true,
 				ResponsesDiagnostics: &relaycommon.ResponsesStreamDiagnostics{UpstreamEvent: "response.failed", FailureClass: "upstream_error"}}
 			require.True(t, handleResponsesStreamFailure(c, info))
 			keys := server.Keys()
-			require.Len(t, keys, 1)
 			if test.existingCooldown {
-				assert.Equal(t, 30*time.Second, server.TTL(keys[0]), "a short stream cooldown must not shorten an existing HTTP cooldown")
+				require.Len(t, keys, 1)
+				assert.Equal(t, 200*time.Millisecond, server.TTL(keys[0]), "stream failures must preserve the existing HTTP cooldown deadline")
 				return
 			}
-			assert.Equal(t, 500*time.Millisecond, server.TTL(keys[0]))
-			server.FastForward(499 * time.Millisecond)
-			assert.True(t, server.Exists(keys[0]))
-			server.FastForward(time.Millisecond)
-			assert.False(t, server.Exists(keys[0]), "another request can use the route after 500ms")
+			assert.Empty(t, keys, "stream failures must leave routes immediately available to other requests")
 			if !test.providerAccount {
 				assert.True(t, model.ChannelPoolCandidateStatusFor(&model.Channel{Id: 114001}, "default", "gpt-4.1-mini").Available)
 			}
@@ -85,19 +84,19 @@ func TestResponsesStreamFailureCooldownExpiresAfterHalfSecond(t *testing.T) {
 func TestRelayPublishedStreamFailureAffectsNextRequestWithoutReplay(t *testing.T) {
 	service.InitTokenEncoders()
 	for index, test := range []struct {
-		name, terminal, extraJSON, paramOverride   string
-		cooldown, stateful, chat, recoveryDisabled bool
+		name, terminal, extraJSON, paramOverride          string
+		releaseAffinity, stateful, chat, recoveryDisabled bool
 	}{
-		{name: "server error", terminal: `{"type":"error","code":"server_error"}`, cooldown: true},
-		{name: "rate limited", terminal: `{"type":"error","error":{"code":"rate_limit_exceeded"}}`, cooldown: true},
-		{name: "unknown failure", terminal: `{"type":"response.failed","response":{"error":{"code":"private-provider-code"}}}`, cooldown: true},
-		{name: "provider response chain failure", terminal: `{"type":"error","code":"server_error"}`, cooldown: true, stateful: true, extraJSON: `,"previous_response_id":"resp_existing"`},
-		{name: "provider conversation failure", terminal: `{"type":"error","code":"server_error"}`, cooldown: true, stateful: true, extraJSON: `,"conversation":"conv_existing"`},
-		{name: "provider state injected by channel", terminal: `{"type":"error","code":"server_error"}`, cooldown: true, stateful: true, paramOverride: `{"previous_response_id":"resp_existing"}`},
-		{name: "stateless built in tool failure", terminal: `{"type":"error","code":"server_error"}`, cooldown: true, extraJSON: `,"tools":[{"type":"web_search"}]`},
-		{name: "converted chat terminal failure", terminal: `{"type":"response.failed","response":{"error":{"code":"server_error","type":"server_error"}}}`, cooldown: true, chat: true},
-		{name: "converted chat incomplete", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"unknown"}}}`, cooldown: true, chat: true},
-		{name: "converted chat failure without drain", terminal: `{"type":"response.failed","response":{"error":{"code":"server_error","type":"server_error"}}}`, cooldown: true, chat: true, recoveryDisabled: true},
+		{name: "server error", terminal: `{"type":"error","code":"server_error"}`, releaseAffinity: true},
+		{name: "rate limited", terminal: `{"type":"error","error":{"code":"rate_limit_exceeded"}}`, releaseAffinity: true},
+		{name: "unknown failure", terminal: `{"type":"response.failed","response":{"error":{"code":"private-provider-code"}}}`, releaseAffinity: true},
+		{name: "provider response chain failure", terminal: `{"type":"error","code":"server_error"}`, releaseAffinity: true, stateful: true, extraJSON: `,"previous_response_id":"resp_existing"`},
+		{name: "provider conversation failure", terminal: `{"type":"error","code":"server_error"}`, releaseAffinity: true, stateful: true, extraJSON: `,"conversation":"conv_existing"`},
+		{name: "provider state injected by channel", terminal: `{"type":"error","code":"server_error"}`, releaseAffinity: true, stateful: true, paramOverride: `{"previous_response_id":"resp_existing"}`},
+		{name: "stateless built in tool failure", terminal: `{"type":"error","code":"server_error"}`, releaseAffinity: true, extraJSON: `,"tools":[{"type":"web_search"}]`},
+		{name: "converted chat terminal failure", terminal: `{"type":"response.failed","response":{"error":{"code":"server_error","type":"server_error"}}}`, releaseAffinity: true, chat: true},
+		{name: "converted chat incomplete", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"unknown"}}}`, releaseAffinity: true, chat: true},
+		{name: "converted chat failure without drain", terminal: `{"type":"response.failed","response":{"error":{"code":"server_error","type":"server_error"}}}`, releaseAffinity: true, chat: true, recoveryDisabled: true},
 		{name: "converted invalid request without drain", terminal: `{"type":"response.failed","response":{"error":{"code":"context_length_exceeded","type":"invalid_request_error"}}}`, chat: true, recoveryDisabled: true},
 		{name: "invalid request", terminal: `{"type":"error","error":{"code":"context_length_exceeded","type":"invalid_request_error"}}`},
 		{name: "output limit", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`},
@@ -199,10 +198,10 @@ func TestRelayPublishedStreamFailureAffectsNextRequestWithoutReplay(t *testing.T
 			assert.EqualValues(t, 1, originCalls.Load(), "a published attempt must never be replayed")
 			assert.Zero(t, fallbackCalls.Load(), "failover applies to the next request")
 			assert.Contains(t, recorder.Body.String(), `"hello"`)
-			assert.Equal(t, test.cooldown, model.ChannelPoolCandidateStatusFor(&origin, "default", "gpt-4.1-mini").CoolingDown)
+			assert.True(t, model.ChannelPoolCandidateStatusFor(&origin, "default", "gpt-4.1-mini").Available, "a published stream failure must not disable the route for other requests")
 			_, found = service.GetPreferredChannelByAffinity(c, "gpt-4.1-mini", "default")
-			assert.Equal(t, !test.cooldown || test.stateful, found, "provider state bindings survive while failed stateless affinity is released")
-			if test.cooldown && !test.chat {
+			assert.Equal(t, !test.releaseAffinity || test.stateful, found, "provider state bindings survive while failed stateless affinity is released")
+			if test.releaseAffinity && !test.chat {
 				next, _ := newRelayInputModerationContext(t, userID, tokenID, quota, false)
 				next.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-4.1-mini","previous_response_id":"resp_stream_fixture_%d","input":"continue"}`, index)))
 				next.Request.Header.Set("Content-Type", "application/json")
@@ -217,11 +216,7 @@ func TestRelayPublishedStreamFailureAffectsNextRequestWithoutReplay(t *testing.T
 			selected, _, err := service.CacheGetRandomSatisfiedChannel(&service.RetryParam{Ctx: c, TokenGroup: "default", ModelName: "gpt-4.1-mini", RequestPath: "/v1/responses"})
 			require.NoError(t, err)
 			require.NotNil(t, selected)
-			if test.cooldown {
-				assert.Equal(t, fallback.Id, selected.Id)
-			} else {
-				assert.Equal(t, origin.Id, selected.Id)
-			}
+			assert.Equal(t, origin.Id, selected.Id, "the highest priority route remains available immediately after a stream failure")
 		})
 	}
 }

@@ -1,18 +1,14 @@
 package controller
 
 import (
-	"errors"
-	"net/http"
 	"strings"
-	"time"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
-	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 )
 
-// Published failures cannot be replayed, but must still affect later selection.
+// Published failures cannot be replayed or put shared routes on cooldown.
 // The return value distinguishes diagnosed GPT streams from ordinary failures.
 func handleResponsesStreamFailure(c *gin.Context, info *relaycommon.RelayInfo) bool {
 	if c == nil || c.Request == nil || info == nil || !info.IsStream || info.ResponsesDiagnostics == nil {
@@ -26,30 +22,21 @@ func handleResponsesStreamFailure(c *gin.Context, info *relaycommon.RelayInfo) b
 		return true
 	}
 	diagnostic := info.ResponsesDiagnostics
-	status := 0
+	releaseAffinity := false
 	switch diagnostic.FailureClass {
-	case "rate_limit", "provider_quota":
-		status = http.StatusTooManyRequests
-	case "overloaded":
-		status = http.StatusServiceUnavailable
-	case "timeout":
-		status = http.StatusGatewayTimeout
-	case "upstream_error", "unknown":
-		status = http.StatusBadGateway
+	case "rate_limit", "provider_quota", "overloaded", "timeout", "upstream_error", "unknown":
+		releaseAffinity = true
 	default:
 		if diagnostic.Reason == "missing_terminal" && diagnostic.UpstreamEvent == "" && info.StreamStatus != nil {
 			switch info.StreamStatus.EndReason {
 			case relaycommon.StreamEndReasonEOF, relaycommon.StreamEndReasonDone, relaycommon.StreamEndReasonTimeout, relaycommon.StreamEndReasonScannerErr:
-				status = http.StatusBadGateway
+				releaseAffinity = true
 			}
 		}
 	}
-	if status == 0 {
+	if !releaseAffinity {
 		return true
 	}
-	failure := types.NewErrorWithStatusCode(errors.New("upstream response stream did not complete"), types.ErrorCodeBadResponse, status)
-	service.MaybeCooldownSelectedChannelPoolWithLimit(c, failure, 500*time.Millisecond)
-	service.MaybeCooldownSelectedProviderAccountWithLimit(c, failure, 500*time.Millisecond)
 	// Preserve provider response-chain and conversation bindings. Stateless
 	// requests carry their own context and can choose a healthy route next time.
 	if !info.ResponsesProviderStateful {
