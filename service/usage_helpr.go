@@ -34,6 +34,52 @@ func ValidUsage(usage *dto.Usage) bool {
 
 const maxGPTTextUsageTokens = 10_000_000
 
+// ValidClaudeTextUsage validates the separate uncached/cache input counters
+// reported by Anthropic without applying OpenAI's cache-is-a-subset rule.
+func ValidClaudeTextUsage(usage *dto.Usage) bool {
+	if usage == nil {
+		return false
+	}
+	input := usage.PromptTokens
+	cacheRead := max(usage.PromptCacheHitTokens, usage.PromptTokensDetails.CachedTokens)
+	cacheWrite := usage.PromptTokensDetails.CacheCreationTokensTotal()
+	if usage.InputTokensDetails != nil {
+		cacheRead = max(cacheRead, usage.InputTokensDetails.CachedTokens)
+		cacheWrite = max(cacheWrite, usage.InputTokensDetails.CacheCreationTokensTotal())
+	}
+	for _, tokens := range []int{input, cacheRead, cacheWrite, usage.CompletionTokens,
+		usage.ClaudeCacheCreation5mTokens, usage.ClaudeCacheCreation1hTokens} {
+		if tokens < 0 || tokens > maxGPTTextUsageTokens {
+			return false
+		}
+	}
+	if usage.ClaudeCacheCreation5mTokens > maxGPTTextUsageTokens-usage.ClaudeCacheCreation1hTokens {
+		return false
+	}
+	cacheWrite = max(cacheWrite, usage.ClaudeCacheCreation5mTokens+usage.ClaudeCacheCreation1hTokens)
+	if input > maxGPTTextUsageTokens-cacheRead || input+cacheRead > maxGPTTextUsageTokens-cacheWrite {
+		return false
+	}
+	if usage.InputTokens != 0 && usage.InputTokens != input {
+		return false
+	}
+	input += cacheRead + cacheWrite
+	if input > maxGPTTextUsageTokens-usage.CompletionTokens {
+		return false
+	}
+	if usage.TotalTokens != 0 && usage.TotalTokens != usage.PromptTokens+usage.CompletionTokens &&
+		usage.TotalTokens != input+usage.CompletionTokens {
+		return false
+	}
+	// Normalize a validation copy only. Settlement retains the provider's
+	// original exclusive counters and expression-pricing semantics.
+	normalized := *usage
+	normalized.PromptTokens = input
+	normalized.InputTokens = input
+	normalized.TotalTokens = input + usage.CompletionTokens
+	return ValidGPTTextUsage(&normalized)
+}
+
 // ValidGPTTextUsage accepts only a structurally complete, bounded usage report
 // for GPT text settlement. It is intentionally separate from ValidUsage so
 // media/provider-specific usage handling keeps its existing semantics.

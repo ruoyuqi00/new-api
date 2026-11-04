@@ -59,7 +59,7 @@ func OaiResponsesToChatHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	if !usageValid {
 		info.PreservePreConsumedQuota = true
 		text := service.ExtractOutputTextFromResponses(&responsesResp)
-		usage = service.NormalizeEstimatedGPTTextUsage(service.ResponseText2Usage(c, text, info.UpstreamModelName, info.GetEstimatePromptTokens()))
+		usage = service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, text, info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		chatResp.Usage = *usage
 	}
 
@@ -170,7 +170,7 @@ func OaiResponsesToChatBufferedStreamHandler(c *gin.Context, info *relaycommon.R
 	if !usageValid {
 		info.PreservePreConsumedQuota = true
 		text := service.ExtractOutputTextFromResponses(finalResponse)
-		usage = service.NormalizeEstimatedGPTTextUsage(service.ResponseText2Usage(c, text, info.UpstreamModelName, info.GetEstimatePromptTokens()))
+		usage = service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, text, info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		chatResp.Usage = *usage
 	}
 
@@ -344,7 +344,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			usageValid = usage != nil && usage.TotalTokens != 0
 		}
 		if !usageValid {
-			usage = service.ResponseText2Usage(c, state.UsageText(), info.UpstreamModelName, info.GetEstimatePromptTokens())
+			usage = service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, state.UsageText(), info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		}
 		return usage, streamErr
 	}
@@ -355,7 +355,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		usageValid = usage != nil && usage.TotalTokens != 0
 	}
 	if !usageValid {
-		usage = service.ResponseText2Usage(c, state.UsageText(), info.UpstreamModelName, info.GetEstimatePromptTokens())
+		usage = service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, state.UsageText(), info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		state.Usage = usage
 		usage.UsageSource = "estimated"
 	}
@@ -363,7 +363,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	if info.RelayFormat == types.RelayFormatClaude && info.ClaudeConvertInfo != nil {
 		info.ClaudeConvertInfo.Usage = usage
 	}
-	if !imageGeneration && !info.StreamTerminalUsageSeen && info.RelayFormat == types.RelayFormatOpenAI && !info.IsStreamDetached() {
+	if !imageGeneration && !service.IsClaudeTextSettlementRequest(c, info) && !info.StreamTerminalUsageSeen && info.RelayFormat == types.RelayFormatOpenAI && !info.IsStreamDetached() {
 		savedRelayMode := info.RelayMode
 		info.RelayMode = relayconstant.RelayModeChatCompletions
 		err := EmitEstimatedGPTStreamTerminal(c, info, usage, state.ID, state.Created, info.ClientResponseModelName(), "", 0)

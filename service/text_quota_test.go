@@ -120,36 +120,38 @@ func TestClaudeMessagesUnconfirmedUsageDoesNotCharge(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			truncate(t)
-			seedUser(t, 101, 0)
-			seedChannel(t, 201)
-			billing := &recordingTaskBillingSettler{preConsumed: 1250}
-			relayInfo := &relaycommon.RelayInfo{
-				UserId: 101, TokenId: 301, UsingGroup: "default", OriginModelName: "claude-test",
-				RequestURLPath: "/v1/messages", FinalRequestRelayFormat: types.RelayFormatClaude,
-				StartTime: time.Now(), Billing: billing,
-				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201},
-				PriceData: types.PriceData{
-					ModelRatio: 1, CompletionRatio: 2, QuotaToPreConsume: 1250,
-					GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1},
-				},
-			}
-			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
-			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	for _, path := range []string{"/v1/messages", "/v1/chat/completions", "/v1/responses"} {
+		for _, tt := range tests {
+			t.Run(path+"/"+tt.name, func(t *testing.T) {
+				truncate(t)
+				seedUser(t, 101, 0)
+				seedChannel(t, 201)
+				billing := &recordingTaskBillingSettler{preConsumed: 1250}
+				relayInfo := &relaycommon.RelayInfo{
+					UserId: 101, TokenId: 301, UsingGroup: "default", OriginModelName: "claude-test",
+					RequestURLPath: path, FinalRequestRelayFormat: types.RelayFormatClaude,
+					StartTime: time.Now(), Billing: billing,
+					ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201},
+					PriceData: types.PriceData{
+						ModelRatio: 1, CompletionRatio: 2, QuotaToPreConsume: 1250,
+						GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1},
+					},
+				}
+				ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+				ctx.Request = httptest.NewRequest(http.MethodPost, path, nil)
 
-			require.NoError(t, tt.settle(ctx, relayInfo))
-			require.Equal(t, []int{0}, billing.settled)
+				require.NoError(t, tt.settle(ctx, relayInfo))
+				require.Equal(t, []int{0}, billing.settled)
 
-			var logs []model.Log
-			require.NoError(t, model.LOG_DB.Where("user_id = ?", relayInfo.UserId).Find(&logs).Error)
-			require.Len(t, logs, 1)
-			require.Zero(t, logs[0].Quota)
-			require.Contains(t, logs[0].Other, `"usage_unconfirmed":true`)
-			require.Contains(t, logs[0].Other, `"unconfirmed_usage_charge_refunded":true`)
-			require.Contains(t, logs[0].Content, "unconfirmed Claude Messages usage; pre-consumed quota refunded")
-		})
+				var logs []model.Log
+				require.NoError(t, model.LOG_DB.Where("user_id = ?", relayInfo.UserId).Find(&logs).Error)
+				require.Len(t, logs, 1)
+				require.Zero(t, logs[0].Quota)
+				require.Contains(t, logs[0].Other, `"usage_unconfirmed":true`)
+				require.Contains(t, logs[0].Other, `"unconfirmed_usage_charge_refunded":true`)
+				require.Contains(t, logs[0].Content, "unconfirmed Claude Messages usage; pre-consumed quota refunded")
+			})
+		}
 	}
 }
 

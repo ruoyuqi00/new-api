@@ -799,6 +799,11 @@ func TestResponsesAndClaudeAcceptedMalformedStreamsSettleByUsageConfidence(t *te
 			want:    0,
 			prompt:  0,
 		},
+		{
+			name: "claude compatible chat", path: "/v1/chat/completions", channel: constant.ChannelTypeAnthropic,
+			request: &dto.GeneralOpenAIRequest{Model: "claude-opus-4-6", Stream: common.GetPointer(true), MaxTokens: common.GetPointer(uint(128))},
+			invoke:  TextHelper, wantErr: true, want: 0, prompt: 0,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

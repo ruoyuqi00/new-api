@@ -255,6 +255,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		if !containStreamUsage {
 			usage = service.ResponseText2Usage(c, responseTextBuilder.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
 			usage.CompletionTokens += toolCount * 7
+			usage = service.NormalizeEstimatedTextUsage(c, info, usage)
 		}
 		applyUsagePostProcessing(info, usage, nil)
 		if !containStreamUsage && info.IsStream && !info.StreamEstimatedTerminalSent {
@@ -325,11 +326,12 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	if !containStreamUsage {
 		usage = service.ResponseText2Usage(c, responseTextBuilder.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
 		usage.CompletionTokens += toolCount * 7
+		usage = service.NormalizeEstimatedTextUsage(c, info, usage)
 	}
 
 	applyUsagePostProcessing(info, usage, common.StringToByteSlice(lastStreamData))
 
-	if !containStreamUsage && !info.IsStreamDetached() && info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions && !info.StreamEstimatedTerminalSent {
+	if !containStreamUsage && !service.IsClaudeTextSettlementRequest(c, info) && !info.IsStreamDetached() && info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions && !info.StreamEstimatedTerminalSent {
 		if err := EmitEstimatedGPTStreamTerminal(c, info, usage, publishedResponseID, createAt, info.ClientResponseModelName(), systemFingerprint, 0); err != nil {
 			logger.LogError(c, "failed to emit estimated GPT stream terminal: "+err.Error())
 		}
@@ -407,7 +409,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			TotalTokens:      info.GetEstimatePromptTokens() + completionTokens,
 			UsageSource:      "estimated",
 		}
-		simpleResponse.Usage = *service.NormalizeEstimatedGPTTextUsage(&simpleResponse.Usage)
+		simpleResponse.Usage = *service.NormalizeEstimatedTextUsage(c, info, &simpleResponse.Usage)
 		info.PreservePreConsumedQuota = true
 		usageModified = true
 	}

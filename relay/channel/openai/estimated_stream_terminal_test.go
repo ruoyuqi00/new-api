@@ -57,6 +57,29 @@ func TestEmitEstimatedGPTStreamTerminalChatUsesLengthAndUsage(t *testing.T) {
 	require.NotContains(t, body, "upstream-secret")
 }
 
+func TestEstimatedGPTTerminalDoesNotMaskClaudeFailure(t *testing.T) {
+	for _, test := range []struct {
+		name, model string
+		format      types.RelayFormat
+	}{
+		{name: "Claude model on compatible channel", model: "claude-opus-4-6", format: types.RelayFormatOpenAI},
+		{name: "alias routed to Claude", model: "enterprise-alias", format: types.RelayFormatClaude},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c, recorder := estimatedGPTStreamContext(t, "/v1/chat/completions")
+			info := mappedClientResponseInfo()
+			info.IsStream = true
+			info.OriginModelName = test.model
+			info.FinalRequestRelayFormat = test.format
+			info.RelayFormat = types.RelayFormatOpenAI
+			info.RelayMode = relayconstant.RelayModeChatCompletions
+			require.NoError(t, EmitEstimatedGPTStreamTerminal(c, info, estimatedGPTUsageForTest(), "", 0, test.model, "", 0))
+			require.Empty(t, recorder.Body.String(), "the caller must propagate the Claude error without a synthetic success/usage terminal")
+			require.False(t, info.StreamEstimatedTerminalSent)
+		})
+	}
+}
+
 func TestEmitEstimatedGPTStreamTerminalResponsesUsesIncompleteUsage(t *testing.T) {
 	c, recorder := estimatedGPTStreamContext(t, "/v1/responses")
 	info := mappedClientResponseInfo()

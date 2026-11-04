@@ -276,7 +276,8 @@ func settleAcceptedStreamError(c *gin.Context, info *relaycommon.RelayInfo, usag
 	isGPTTextStream := info.RelayMode == relayconstant.RelayModeChatCompletions ||
 		info.RelayMode == relayconstant.RelayModeResponses ||
 		info.RelayMode == relayconstant.RelayModeResponsesCompact
-	if info.IsStream && isGPTTextStream && !info.StreamTerminalUsageSeen {
+	if info.IsStream && isGPTTextStream && !service.IsClaudeTextSettlementRequest(c, info) &&
+		textUsage.UsageSemantic != "anthropic" && !info.StreamTerminalUsageSeen {
 		if !service.ValidGPTTextUsage(textUsage) {
 			textUsage = service.ResponseText2Usage(c, "", info.UpstreamModelName, info.GetEstimatePromptTokens())
 		}

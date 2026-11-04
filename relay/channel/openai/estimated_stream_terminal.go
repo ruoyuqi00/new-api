@@ -25,6 +25,9 @@ func EmitEstimatedGPTStreamTerminal(c *gin.Context, info *relaycommon.RelayInfo,
 	if c == nil || c.Request == nil || c.Request.Context().Err() != nil || info == nil || usage == nil {
 		return nil
 	}
+	if service.IsClaudeTextSettlementRequest(c, info) || usage.UsageSemantic == "anthropic" {
+		return nil
+	}
 	if info.IsStreamDetached() {
 		return nil
 	}

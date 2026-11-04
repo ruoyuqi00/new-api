@@ -405,7 +405,7 @@ func SettleAmbiguousTextBilling(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 		return nil
 	}
 	relayInfo.PreservePreConsumedQuota = true
-	if isClaudeMessagesSettlementRequest(ctx, relayInfo) {
+	if IsClaudeTextSettlementRequest(ctx, relayInfo) {
 		return postTextConsumeQuota(ctx, relayInfo, &dto.Usage{
 			UsageSource:   "estimated",
 			UsageSemantic: "anthropic",
@@ -459,13 +459,18 @@ func isAuthoritativeTextUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo
 	if usage == nil || usage.UsageSource == "estimated" {
 		return false
 	}
-	if IsNativeGeminiTextSettlementRequest(ctx, relayInfo) && !ValidUsage(usage) {
+	claudeUsage := usageSemanticFromUsage(relayInfo, usage) == "anthropic"
+	if claudeUsage && !ValidClaudeTextUsage(usage) {
 		return false
 	}
-	if !IsNativeGeminiTextSettlementRequest(ctx, relayInfo) && isGPTTextSettlementRequest(ctx, relayInfo) && !ValidGPTTextUsage(usage) {
+	if !claudeUsage && IsNativeGeminiTextSettlementRequest(ctx, relayInfo) && !ValidUsage(usage) {
 		return false
 	}
-	if isClaudeMessagesSettlementRequest(ctx, relayInfo) &&
+	if !claudeUsage && !IsNativeGeminiTextSettlementRequest(ctx, relayInfo) &&
+		(isGPTTextSettlementRequest(ctx, relayInfo) || IsClaudeTextSettlementRequest(ctx, relayInfo)) && !ValidGPTTextUsage(usage) {
+		return false
+	}
+	if IsClaudeTextSettlementRequest(ctx, relayInfo) &&
 		usage.UsageSource == "" && usage.UsageSemantic == "" &&
 		usage.PromptTokens == 0 && usage.CompletionTokens == 0 && usage.TotalTokens == 0 &&
 		usage.InputTokens == 0 && usage.OutputTokens == 0 &&
@@ -540,7 +545,19 @@ func NormalizeEstimatedGPTTextUsage(usage *dto.Usage) *dto.Usage {
 	return usage
 }
 
+// NormalizeEstimatedTextUsage keeps Claude's unconfirmed usage out of the
+// GPT estimate policy, including public usage emitted by compatibility adapters.
+func NormalizeEstimatedTextUsage(ctx *gin.Context, info *relaycommon.RelayInfo, usage *dto.Usage) *dto.Usage {
+	if IsClaudeTextSettlementRequest(ctx, info) || usage != nil && usage.UsageSemantic == "anthropic" {
+		return &dto.Usage{UsageSource: "estimated", UsageSemantic: usageSemanticFromUsage(info, usage)}
+	}
+	return NormalizeEstimatedGPTTextUsage(usage)
+}
+
 func isGPTTextSettlementRequest(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) bool {
+	if IsClaudeTextSettlementRequest(ctx, relayInfo) {
+		return false
+	}
 	if ctx != nil && ctx.GetBool("image_generation_call") {
 		return false
 	}
@@ -599,9 +616,21 @@ func IsNativeGeminiTextSettlementRequest(ctx *gin.Context, info *relaycommon.Rel
 	return strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")
 }
 
-func isClaudeMessagesSettlementRequest(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) bool {
+// IsClaudeTextSettlementRequest applies Claude billing across native and
+// compatible client APIs, including aliases routed to a Claude adapter.
+func IsClaudeTextSettlementRequest(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) bool {
+	if ctx != nil && ctx.GetBool("image_generation_call") {
+		return false
+	}
 	path := ""
 	if relayInfo != nil {
+		if relayInfo.GetFinalRequestRelayFormat() == types.RelayFormatClaude {
+			return true
+		}
+		if groupModelFamily(0, relayInfo.OriginModelName) == groupProtocolClaude ||
+			relayInfo.ChannelMeta != nil && groupModelFamily(relayInfo.ChannelType, relayInfo.UpstreamModelName) == groupProtocolClaude {
+			return true
+		}
 		path = relayInfo.RequestURLPath
 	}
 	if path == "" && ctx != nil && ctx.Request != nil && ctx.Request.URL != nil {
@@ -620,7 +649,7 @@ func isFailedTextStreamRefundEligible(ctx *gin.Context, relayInfo *relaycommon.R
 	if ctx != nil && ctx.GetBool("image_generation_call") {
 		return false
 	}
-	return isClaudeMessagesSettlementRequest(ctx, relayInfo)
+	return IsClaudeTextSettlementRequest(ctx, relayInfo)
 }
 
 func shouldObserveConfirmedChannelAffinityUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage) bool {
@@ -652,8 +681,9 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent []string) error {
 	originUsage := usage
 	authoritativeUsage := isAuthoritativeTextUsage(ctx, relayInfo, originUsage)
-	estimatedGPTTextUsage := !authoritativeUsage && isGPTTextSettlementRequest(ctx, relayInfo)
-	unconfirmedClaudeMessagesUsage := !authoritativeUsage && isClaudeMessagesSettlementRequest(ctx, relayInfo)
+	claudeTextUsage := IsClaudeTextSettlementRequest(ctx, relayInfo) || usageSemanticFromUsage(relayInfo, usage) == "anthropic"
+	estimatedGPTTextUsage := !authoritativeUsage && !claudeTextUsage && isGPTTextSettlementRequest(ctx, relayInfo)
+	unconfirmedClaudeMessagesUsage := !authoritativeUsage && claudeTextUsage
 	perCallExpression := relayInfo.TieredBillingSnapshot != nil &&
 		relayInfo.TieredBillingSnapshot.BillingMode == billingexpr.BillingModePerCallExpr
 	if estimatedGPTTextUsage && relayInfo.GetEstimatePromptTokens() <= 0 &&

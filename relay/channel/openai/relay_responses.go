@@ -98,7 +98,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	}
 	if !usageConfirmed && !isImageGeneration {
 		info.PreservePreConsumedQuota = true
-		usage = *service.NormalizeEstimatedGPTTextUsage(service.ResponseText2Usage(c, service.ExtractOutputTextFromResponses(&responsesResponse), info.UpstreamModelName, info.GetEstimatePromptTokens()))
+		usage = *service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, service.ExtractOutputTextFromResponses(&responsesResponse), info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		if sanitized, setErr := sjson.SetBytes(responseBody, "usage", map[string]int{
 			"input_tokens":  usage.PromptTokens,
 			"output_tokens": usage.CompletionTokens,
@@ -307,7 +307,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			info.StreamIncompleteReason = ""
 			pendingSuccessfulTerminal = ""
 			pendingEstimatedTerminal = false
-			if !info.StreamTerminalUsageSeen && !imageGenerationSeen {
+			if !info.StreamTerminalUsageSeen && !imageGenerationSeen && !service.IsClaudeTextSettlementRequest(c, info) {
 				pendingEstimatedTerminal = true
 				suppressTerminalEvent = true
 				if isGPTModel {
@@ -422,7 +422,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				}
 				data = string(sanitized)
 			}
-			if !info.StreamTerminalUsageSeen && !imageGenerationSeen {
+			if !info.StreamTerminalUsageSeen && !imageGenerationSeen && !service.IsClaudeTextSettlementRequest(c, info) {
 				pendingEstimatedTerminal = true
 				suppressTerminalEvent = true
 			}
@@ -551,7 +551,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		}
 	}
 
-	if usage.CompletionTokens == 0 {
+	if usage.CompletionTokens == 0 && (!service.IsClaudeTextSettlementRequest(c, info) || !info.StreamTerminalUsageSeen) {
 		// 计算输出文本的 token 数量
 		tempStr := responseTextBuilder.String()
 		if tempStr == "" && pendingSuccessfulTerminal != "" && successfulTerminalEvent.Response != nil {
@@ -572,8 +572,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	}
 
 	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+	if !info.StreamTerminalUsageSeen && service.IsClaudeTextSettlementRequest(c, info) {
+		usage = service.NormalizeEstimatedTextUsage(c, info, usage)
+	}
 	if pendingSuccessfulTerminal != "" && c.Request.Context().Err() == nil && !info.IsStreamDetached() {
-		publicUsage := service.NormalizeEstimatedGPTTextUsage(usage)
+		publicUsage := service.NormalizeEstimatedTextUsage(c, info, usage)
 		data, err := sjson.Set(pendingSuccessfulTerminal, "response.usage", map[string]any{
 			"input_tokens": publicUsage.PromptTokens, "output_tokens": publicUsage.CompletionTokens,
 			"total_tokens":         publicUsage.TotalTokens,
