@@ -14,6 +14,7 @@ import (
 	"time"
 
 	basecommon "github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/dto"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/system_setting"
@@ -229,6 +230,132 @@ func TestDoRequestTimesOutWaitingForStreamingTextResponseHeaders(t *testing.T) {
 	assert.True(t, info.UpstreamRequestWasWritten())
 	assert.False(t, info.UpstreamResponseHeadersWereReceived())
 	assert.True(t, info.HasAmbiguousUpstreamSubmission())
+}
+
+func TestDoRequestBoundsNativeGeminiNonstreamHeaderWait(t *testing.T) {
+	service.InitHttpClient()
+	previous := basecommon.GeminiNonStreamResponseHeaderTimeout
+	basecommon.GeminiNonStreamResponseHeaderTimeout = 1
+	t.Cleanup(func() { basecommon.GeminiNonStreamResponseHeaderTimeout = previous })
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.Copy(io.Discard, r.Body)
+		require.NoError(t, err)
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini-test:generateContent", nil).WithContext(ctx)
+	info := &relaycommon.RelayInfo{OriginModelName: "gemini-test", RelayFormat: types.RelayFormatGemini, ChannelMeta: &relaycommon.ChannelMeta{}, Request: &dto.GeminiChatRequest{}}
+	req, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader(`{"contents":[]}`))
+	require.NoError(t, err)
+	response, err := doRequest(c, req, info)
+	require.Error(t, err)
+	require.Nil(t, response)
+	assert.ErrorIs(t, err, ErrResponseHeaderTimeout, "the gateway timeout must fire before the caller cancels")
+	var apiErr *types.NewAPIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusGatewayTimeout, apiErr.StatusCode)
+	assert.True(t, info.HasAmbiguousUpstreamSubmission(), "a timeout must not make resubmission safe")
+}
+
+func TestGeminiHeaderTimeoutPreservesAcceptedBodyAndSeparateStreamLimit(t *testing.T) {
+	service.InitHttpClient()
+	previousNative, previousStream := basecommon.GeminiNonStreamResponseHeaderTimeout, basecommon.RelayResponseHeaderTimeout
+	basecommon.GeminiNonStreamResponseHeaderTimeout, basecommon.RelayResponseHeaderTimeout = 1, 3
+	t.Cleanup(func() {
+		basecommon.GeminiNonStreamResponseHeaderTimeout, basecommon.RelayResponseHeaderTimeout = previousNative, previousStream
+	})
+	for _, stream := range []bool{false, true} {
+		name := "accepted nonstream body"
+		path := "/v1beta/models/gemini-test:generateContent"
+		if stream {
+			name, path = "stream waits beyond nonstream limit", "/v1beta/models/gemini-test:streamGenerateContent"
+		}
+		t.Run(name, func(t *testing.T) {
+			upstreamReady, release := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+			defer release()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, err := io.Copy(io.Discard, r.Body)
+				require.NoError(t, err)
+				if stream {
+					<-upstreamReady.Done()
+				}
+				w.WriteHeader(http.StatusOK)
+				w.(http.Flusher).Flush()
+				if !stream {
+					<-upstreamReady.Done()
+				}
+				_, err = io.WriteString(w, "authoritative response")
+				require.NoError(t, err)
+			}))
+			t.Cleanup(server.Close)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, path, nil).WithContext(ctx)
+			info := &relaycommon.RelayInfo{OriginModelName: "gemini-test", IsStream: stream, RelayFormat: types.RelayFormatGemini, ChannelMeta: &relaycommon.ChannelMeta{}, Request: &dto.GeminiChatRequest{}}
+			req, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader(`{"contents":[]}`))
+			require.NoError(t, err)
+			response, err := doRequest(c, req, info)
+			require.NoError(t, err)
+			require.NotNil(t, response)
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			assert.Equal(t, "authoritative response", string(body))
+			assert.False(t, info.HasAmbiguousUpstreamSubmission())
+		})
+	}
+}
+
+func TestGeminiTextHeaderTimeoutExcludesMediaAndCanBeDisabled(t *testing.T) {
+	service.InitHttpClient()
+	previous := basecommon.GeminiNonStreamResponseHeaderTimeout
+	t.Cleanup(func() { basecommon.GeminiNonStreamResponseHeaderTimeout = previous })
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.Copy(io.Discard, r.Body)
+		require.NoError(t, err)
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	for _, test := range []struct {
+		name, model string
+		config      dto.GeminiChatGenerationConfig
+		timeout     int
+	}{
+		{name: "image model", model: "gemini-image", timeout: 1},
+		{name: "audio response", model: "gemini-test", config: dto.GeminiChatGenerationConfig{ResponseModalities: []string{"AUDIO"}}, timeout: 1},
+		{name: "image config", model: "gemini-test", config: dto.GeminiChatGenerationConfig{ImageConfig: []byte(`{}`)}, timeout: 1},
+		{name: "disabled text timeout", model: "gemini-test", timeout: 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			basecommon.GeminiNonStreamResponseHeaderTimeout = test.timeout
+			ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+			defer cancel()
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1beta/models/"+test.model+":generateContent", nil).WithContext(ctx)
+			info := &relaycommon.RelayInfo{OriginModelName: test.model, RelayFormat: types.RelayFormatGemini, ChannelMeta: &relaycommon.ChannelMeta{}, Request: &dto.GeminiChatRequest{GenerationConfig: test.config}}
+			req, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader(`{"contents":[]}`))
+			require.NoError(t, err)
+			response, err := doRequest(c, req, info)
+			require.Error(t, err)
+			assert.Nil(t, response)
+			assert.NotErrorIs(t, err, ErrResponseHeaderTimeout)
+			assert.ErrorIs(t, ctx.Err(), context.DeadlineExceeded, "excluded requests must retain the caller's waiting policy")
+		})
+	}
 }
 
 func TestDoRequestMarksRedirectedPostWithoutFinalResponseAmbiguous(t *testing.T) {

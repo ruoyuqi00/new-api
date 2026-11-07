@@ -96,6 +96,20 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	defer func() {
 		if newAPIError != nil && shouldWriteRelayErrorBody(relayInfo) {
 			logger.LogError(c, fmt.Sprintf("relay error: %s", common.LocalLogPreview(newAPIError.Error())))
+			if relayFormat != types.RelayFormatOpenAIRealtime && relayInfo != nil && relayInfo.IsStream && c.Writer.Written() {
+				publicError := newAPIError.ToPublicOpenAIError(requestId)
+				switch relayFormat {
+				case types.RelayFormatClaude:
+					_ = helper.ClaudeData(c, dto.ClaudeResponse{Type: "error", Error: newAPIError.ToPublicClaudeError(requestId)})
+				case types.RelayFormatOpenAIResponses, types.RelayFormatOpenAIResponsesCompaction:
+					_ = helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: "error"}, common.GetJsonString(gin.H{
+						"type": "error", "code": publicError.Code, "message": publicError.Message,
+					}))
+				default:
+					_ = helper.ObjectData(c, gin.H{"error": publicError})
+				}
+				return
+			}
 			switch relayFormat {
 			case types.RelayFormatOpenAIRealtime:
 				helper.WssError(c, ws, newAPIError.ToPublicOpenAIError(requestId))
@@ -105,13 +119,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 					"error": newAPIError.ToPublicClaudeError(requestId),
 				})
 			default:
-				if relayInfo != nil && relayInfo.IsStream && (relayInfo.ResponsesStreamRetryActive || relayInfo.ResponsesStreamHeartbeatOnly) && c.Writer.Written() {
-					publicError := newAPIError.ToPublicOpenAIError(requestId)
-					_ = helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: "error"}, common.GetJsonString(gin.H{
-						"type": "error", "code": publicError.Code, "message": publicError.Message,
-					}))
-					break
-				}
 				if relayInfo != nil && relayInfo.ResponsesStreamRetryActive {
 					c.Writer.Header().Del("Content-Type")
 					c.Writer.Header().Del("Transfer-Encoding")
@@ -323,9 +330,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		if relayInfo.HasAmbiguousUpstreamSubmission() {
 			if billingErr := service.SettleAmbiguousTextBilling(c, relayInfo); billingErr != nil {
-				logger.LogError(c, "failed to retain billing for ambiguous upstream submission: "+billingErr.Error())
-			} else if _, terminalErr := relay.EmitEstimatedBillingTerminal(c, relayInfo); terminalErr != nil {
-				logger.LogError(c, "failed to emit estimated billing terminal: "+terminalErr.Error())
+				logger.LogError(c, "failed to settle ambiguous upstream submission: "+billingErr.Error())
 			}
 		} else {
 			streamFailureHandled := handleResponsesStreamFailure(c, relayInfo)

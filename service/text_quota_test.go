@@ -145,6 +145,10 @@ func TestClaudeMessagesUnconfirmedUsageDoesNotCharge(t *testing.T) {
 
 				var logs []model.Log
 				require.NoError(t, model.LOG_DB.Where("user_id = ?", relayInfo.UserId).Find(&logs).Error)
+				if tt.name == "ambiguous upstream submission" {
+					require.Empty(t, logs)
+					return
+				}
 				require.Len(t, logs, 1)
 				require.Zero(t, logs[0].Quota)
 				require.Contains(t, logs[0].Other, `"usage_unconfirmed":true`)
@@ -987,93 +991,81 @@ func TestApplyPreConsumedQuotaFloor(t *testing.T) {
 	}
 }
 
-func TestAmbiguousGPTTextBillingSettlesEstimatedUsage(t *testing.T) {
-	truncate(t)
-	seedUser(t, 101, 0)
-	seedChannel(t, 201)
-	tests := []struct {
-		name       string
-		info       *relaycommon.RelayInfo
-		want       int
-		wantPrompt int
+func TestAmbiguousTextSubmissionReleasesReservationWithoutConsumption(t *testing.T) {
+	for _, test := range []struct {
+		name, path, model string
+		format            types.RelayFormat
+		perCall           bool
 	}{
-		{
-			name: "legacy estimate",
-			info: &relaycommon.RelayInfo{
-				UserId: 101, TokenId: 301, UsingGroup: "default", OriginModelName: "gpt-test",
-				StartTime:   time.Now(),
-				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201},
-				PriceData:   types.PriceData{ModelRatio: 1, CompletionRatio: 1, CacheRatio: 0.1, QuotaToPreConsume: 1250, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}},
-			},
-			want:       321,
-			wantPrompt: 3200,
-		},
-		{
-			name: "tiered estimate",
-			info: &relaycommon.RelayInfo{
-				UserId: 101, TokenId: 301, UsingGroup: "default", OriginModelName: "gpt-test",
-				StartTime:   time.Now(),
-				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201},
-				PriceData:   types.PriceData{QuotaToPreConsume: 1250},
-				TieredBillingSnapshot: &billingexpr.BillingSnapshot{
-					BillingMode:              "tiered_expr",
-					ExprString:               `tier("estimated", cr * 0.1 + c)`,
-					ExprHash:                 billingexpr.ExprHashString(`tier("estimated", cr * 0.1 + c)`),
-					GroupRatio:               1,
-					QuotaPerUnit:             1_000_000,
-					EstimatedQuotaAfterGroup: 875,
-					EstimatedTier:            "selected-at-reservation",
-				},
-			},
-			want:       321,
-			wantPrompt: 3200,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			billing := &recordingTaskBillingSettler{}
-			tt.info.Billing = billing
-			tt.info.SetEstimatePromptTokens(tt.wantPrompt)
-			attempt := tt.info.BeginUpstreamRequestAttempt()
+		{name: "GPT ratio", path: "/v1/responses", model: "gpt-test"},
+		{name: "GPT fixed call", path: "/v1/chat/completions", model: "gpt-test", perCall: true},
+		{name: "Gemini native", path: "/v1beta/models/gemini-test:generateContent", model: "gemini-test", format: types.RelayFormatGemini},
+		{name: "Claude", path: "/v1/messages", model: "claude-test", format: types.RelayFormatClaude},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			truncate(t)
+			seedUser(t, 101, 0)
+			seedChannel(t, 201)
+			billing := &recordingTaskBillingSettler{preConsumed: 1250}
+			info := &relaycommon.RelayInfo{UserId: 101, TokenId: 301, OriginModelName: test.model, UsingGroup: "default", RequestURLPath: test.path, RelayFormat: test.format, StartTime: time.Now(), Billing: billing, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201}, PriceData: types.PriceData{ModelRatio: 1, CompletionRatio: 2, QuotaToPreConsume: 1250, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}}}
+			if test.perCall {
+				info.TieredBillingSnapshot = &billingexpr.BillingSnapshot{BillingMode: billingexpr.BillingModePerCallExpr, ExprString: `tier("call",1)`, ExprHash: billingexpr.ExprHashString(`tier("call",1)`), QuotaPerUnit: 500000, GroupRatio: 1, EstimatedQuotaAfterGroup: 1250}
+			}
+			info.SetEstimatePromptTokens(3200)
+			attempt := info.BeginUpstreamRequestAttempt()
 			attempt.MarkRequestWritten()
 			attempt.MarkAmbiguousIfPotentiallySent()
-
-			gin.SetMode(gin.TestMode)
-			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
-			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
-			err := SettleAmbiguousTextBilling(ctx, tt.info)
-
-			require.NoError(t, err)
-			require.Equal(t, []int{tt.want}, billing.settled)
-			require.True(t, tt.info.PreservePreConsumedQuota)
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, test.path, nil)
+			require.NoError(t, SettleAmbiguousTextBilling(c, info))
+			assert.Equal(t, []int{0}, billing.settled)
+			assert.False(t, info.PreservePreConsumedQuota)
 			var logs []model.Log
-			require.NoError(t, model.LOG_DB.Where("user_id = ?", tt.info.UserId).Find(&logs).Error)
-			require.Len(t, logs, 1)
-			require.Equal(t, tt.want, logs[0].Quota)
-			require.Equal(t, tt.wantPrompt, logs[0].PromptTokens)
-			require.Equal(t, 1, logs[0].CompletionTokens)
-			require.Contains(t, logs[0].Other, "usage_unconfirmed")
-			require.Contains(t, logs[0].Other, `"usage_source":"estimated"`)
-			require.Contains(t, logs[0].Other, `"cache_tokens":3200`)
-			require.Contains(t, logs[0].Other, `"estimated_cache_assumed":true`)
-			if tt.info.TieredBillingSnapshot != nil {
-				require.Contains(t, logs[0].Other, `"billing_mode":"tiered_expr"`)
-				require.Contains(t, logs[0].Other, `"estimated_tier":"estimated"`)
-				require.NotContains(t, logs[0].Other, `"settled_from_reservation":true`)
-			}
-			require.Contains(t, logs[0].Other, `"settled_from_estimate":true`)
-
+			require.NoError(t, model.LOG_DB.Where("user_id = ?", 101).Find(&logs).Error)
+			assert.Empty(t, logs, "an unconfirmed failed submission must not create a consume record")
 			var user model.User
-			require.NoError(t, model.DB.First(&user, tt.info.UserId).Error)
-			require.Equal(t, tt.want, user.UsedQuota)
+			require.NoError(t, model.DB.First(&user, 101).Error)
+			assert.Zero(t, user.UsedQuota)
+			assert.Zero(t, user.RequestCount)
 			var channel model.Channel
-			require.NoError(t, model.DB.First(&channel, tt.info.ChannelId).Error)
-			require.Equal(t, int64(tt.want), channel.UsedQuota)
+			require.NoError(t, model.DB.First(&channel, 201).Error)
+			assert.Zero(t, channel.UsedQuota)
+		})
+	}
+}
 
-			require.NoError(t, model.DB.Exec("UPDATE users SET used_quota = 0, request_count = 0 WHERE id = ?", tt.info.UserId).Error)
-			require.NoError(t, model.DB.Exec("UPDATE channels SET used_quota = 0 WHERE id = ?", tt.info.ChannelId).Error)
-			require.NoError(t, model.LOG_DB.Exec("DELETE FROM logs").Error)
+func TestAmbiguousMediaSubmissionKeepsExistingEstimatedSettlement(t *testing.T) {
+	for _, test := range []struct {
+		name, path, model, upstreamModel string
+		request                          *dto.OpenAIResponsesRequest
+	}{
+		{name: "Responses image tool", path: "/v1/responses", model: "gpt-test", request: &dto.OpenAIResponsesRequest{Tools: []byte(`[{"type":"image_generation"}]`)}},
+		{name: "Chat image model", path: "/v1/chat/completions", model: "gemini-flash-image"},
+		{name: "Chat mapped image model", path: "/v1/chat/completions", model: "custom-model", upstreamModel: "gemini-flash-image"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			truncate(t)
+			seedUser(t, 101, 0)
+			seedChannel(t, 201)
+			billing := &recordingTaskBillingSettler{preConsumed: 1250}
+			info := &relaycommon.RelayInfo{
+				UserId: 101, TokenId: 301, OriginModelName: test.model, UsingGroup: "default", RequestURLPath: test.path,
+				StartTime: time.Now(), Billing: billing, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 201, UpstreamModelName: test.upstreamModel},
+				PriceData: types.PriceData{ModelRatio: 1, CompletionRatio: 1, CacheRatio: 0.1, QuotaToPreConsume: 1250, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}},
+			}
+			if test.request != nil {
+				info.Request = test.request
+			}
+			info.SetEstimatePromptTokens(3200)
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, test.path, nil)
+			require.NoError(t, SettleAmbiguousTextBilling(c, info))
+			assert.Equal(t, []int{321}, billing.settled)
+			assert.True(t, info.PreservePreConsumedQuota)
+			var logs []model.Log
+			require.NoError(t, model.LOG_DB.Where("user_id = ?", 101).Find(&logs).Error)
+			require.Len(t, logs, 1)
+			assert.Equal(t, 321, logs[0].Quota)
 		})
 	}
 }
@@ -1754,7 +1746,7 @@ func TestGeminiNativeEstimatedSettlementUsesCachePlaceholder(t *testing.T) {
 	require.NotContains(t, logs[0].Other, `"settled_from_reservation":true`)
 }
 
-func TestGeminiNativeExpressionEstimateDoesNotChargeReservedOutput(t *testing.T) {
+func TestGeminiNativeUnconfirmedSubmissionReleasesExpressionReservation(t *testing.T) {
 	truncate(t)
 	seedUser(t, 101, 0)
 	seedChannel(t, 201)
@@ -1777,7 +1769,7 @@ func TestGeminiNativeExpressionEstimateDoesNotChargeReservedOutput(t *testing.T)
 	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 	ctx.Request = httptest.NewRequest(http.MethodPost, info.RequestURLPath, nil)
 	require.NoError(t, SettleAmbiguousTextBilling(ctx, info))
-	require.Equal(t, []int{1054}, billing.settled)
+	require.Equal(t, []int{0}, billing.settled)
 }
 
 func TestNativeGeminiTextPolicyExcludesMediaAndPreservesProviderUsage(t *testing.T) {

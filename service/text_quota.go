@@ -404,6 +404,32 @@ func SettleAmbiguousTextBilling(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 	if relayInfo == nil {
 		return nil
 	}
+	textSubmission := isGPTTextSettlementRequest(ctx, relayInfo) || IsClaudeTextSettlementRequest(ctx, relayInfo)
+	modelName := strings.ToLower(relayInfo.OriginModelName)
+	if relayInfo.ChannelMeta != nil {
+		modelName += " " + strings.ToLower(relayInfo.UpstreamModelName)
+	}
+	if strings.Contains(modelName, "image") || strings.Contains(modelName, "imagen") || strings.Contains(modelName, "audio") || strings.Contains(modelName, "tts") {
+		textSubmission = false
+	}
+	if request, ok := relayInfo.Request.(*dto.OpenAIResponsesRequest); ok {
+		for _, tool := range request.GetToolsMap() {
+			if tool["type"] == "image_generation" {
+				textSubmission = false
+				break
+			}
+		}
+	}
+	if textSubmission {
+		// A possibly written request without an accepted response is not
+		// confirmed consumption, including when pricing is fixed per call.
+		relayInfo.PreservePreConsumedQuota = false
+		if err := SettleBilling(ctx, relayInfo, 0); err != nil {
+			return fmt.Errorf("release unconfirmed submission reservation: %w", err)
+		}
+		logger.LogWarn(ctx, fmt.Sprintf("unconfirmed text submission: channel #%d group=%s model=%s reservation released; no consumption recorded", relayInfo.ChannelId, relayInfo.UsingGroup, relayInfo.OriginModelName))
+		return nil
+	}
 	relayInfo.PreservePreConsumedQuota = true
 	if IsClaudeTextSettlementRequest(ctx, relayInfo) {
 		return postTextConsumeQuota(ctx, relayInfo, &dto.Usage{

@@ -202,8 +202,9 @@ var SyncFrequency int // unit is second
 var BatchUpdateEnabled = false
 var BatchUpdateInterval int
 
-var RelayTimeout int               // unit is second
-var RelayResponseHeaderTimeout int // unit is second, streaming text requests only
+var RelayTimeout int                          // unit is second
+var RelayResponseHeaderTimeout int            // unit is second, streaming text requests only
+var GeminiNonStreamResponseHeaderTimeout = 90 // unit is second, native text requests only
 
 var RelayIdleConnTimeout int // unit is second
 var RelayMaxIdleConns int

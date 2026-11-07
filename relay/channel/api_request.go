@@ -601,8 +601,14 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 	req = req.WithContext(requestContext)
 	requestClient := client
+	var responseHeaderTimeout int
 	if info != nil && info.IsStream && c != nil && c.Request != nil &&
-		groupavailability.IsTextRequestPath(c.Request.URL.Path) && common2.RelayResponseHeaderTimeout > 0 {
+		groupavailability.IsTextRequestPath(c.Request.URL.Path) {
+		responseHeaderTimeout = common2.RelayResponseHeaderTimeout
+	} else if info != nil && !info.IsStream && service.IsNativeGeminiTextSettlementRequest(c, info) {
+		responseHeaderTimeout = common2.GeminiNonStreamResponseHeaderTimeout
+	}
+	if responseHeaderTimeout > 0 {
 		clientCopy := *client
 		baseTransport := clientCopy.Transport
 		if baseTransport == nil {
@@ -610,7 +616,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 		clientCopy.Transport = &responseHeaderTimeoutRoundTripper{
 			base:    baseTransport,
-			timeout: time.Duration(common2.RelayResponseHeaderTimeout) * time.Second,
+			timeout: time.Duration(responseHeaderTimeout) * time.Second,
 		}
 		requestClient = &clientCopy
 	}
