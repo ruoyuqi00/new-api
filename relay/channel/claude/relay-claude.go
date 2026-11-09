@@ -922,20 +922,41 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 		Usage:        &dto.Usage{},
 	}
 	var err *types.NewAPIError
+	timeoutFilter := claudeTimeoutTagFilter{}
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
-		err = HandleStreamResponseData(c, info, claudeInfo, data)
-		if err != nil {
+		events, filterErr := timeoutFilter.Filter(data)
+		if filterErr != nil {
+			err = types.NewError(filterErr, types.ErrorCodeBadResponseBody)
 			sr.Stop(err)
 			return
 		}
-		if gjson.Get(data, "type").String() == "message_stop" {
-			sr.Done()
+		for _, event := range events {
+			err = HandleStreamResponseData(c, info, claudeInfo, event)
+			if err != nil {
+				sr.Stop(err)
+				return
+			}
+			if gjson.Get(event, "type").String() == "message_stop" {
+				sr.Done()
+			}
 		}
 	})
 	if err != nil {
 		// Preserve usage already received before a later stream parse/write
 		// failure so the caller can settle the authoritative terminal usage.
 		return claudeInfo.Usage, err
+	}
+	events, filterErr := timeoutFilter.Flush(true)
+	if filterErr != nil {
+		return claudeInfo.Usage, types.NewError(filterErr, types.ErrorCodeBadResponseBody)
+	}
+	if timeoutFilter.removed {
+		logger.LogWarn(c, fmt.Sprintf("removed model tag from upstream timeout notice (channel #%d, model %s): %q", info.ChannelId, info.OriginModelName, common.LocalLogPreview(timeoutFilter.prefix.String())))
+	}
+	for _, event := range events {
+		if err := HandleStreamResponseData(c, info, claudeInfo, event); err != nil {
+			return claudeInfo.Usage, err
+		}
 	}
 
 	HandleStreamFinalResponse(c, info, claudeInfo)
@@ -953,6 +974,18 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	}
 	if claudeError := claudeResponse.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
 		return types.WithClaudeError(*claudeError, http.StatusInternalServerError)
+	}
+	if len(claudeResponse.Content) > 0 && claudeResponse.Content[0].Type == "text" {
+		originalText := claudeResponse.Content[0].GetText()
+		if start, end := claudeTimeoutModelTagRange(originalText, true); start >= 0 {
+			stripped := originalText[:start] + originalText[end:]
+			data, err = sjson.SetBytes(data, "content.0.text", stripped)
+			if err != nil {
+				return types.NewError(err, types.ErrorCodeBadResponseBody)
+			}
+			claudeResponse.Content[0].SetText(stripped)
+			logger.LogWarn(c, fmt.Sprintf("removed model tag from upstream timeout notice (channel #%d, model %s): %q", info.ChannelId, info.OriginModelName, common.LocalLogPreview(originalText)))
+		}
 	}
 	maybeMarkClaudeRefusal(c, claudeResponse.StopReason)
 	if claudeInfo.Usage == nil {
