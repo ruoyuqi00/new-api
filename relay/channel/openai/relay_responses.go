@@ -249,7 +249,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			info.ObserveResponsesFailure(data)
 		}
 		if gate.enabled && !gate.opened && !hasResponsesOutputContent(gjson.Get(data, "response.output")) &&
-			retryableResponsesTerminal(originalEventType, data) {
+			retryableResponsesTerminal(originalEventType, data, info.ResponsesDiagnostics) {
 			retryFailure = true
 			terminalReceived = true
 			sr.Stop(nil)
@@ -370,13 +370,49 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				"code":    responsesFailedPublicCode,
 				"message": responsesFailedPublicMessage,
 			}
+			if isGPTModel && !imageGenerationSeen {
+				// Expose only fixed diagnostic identifiers and local messages,
+				// never the provider's raw error message or private error code.
+				diagnostic := info.ResponsesDiagnostics
+				switch diagnostic.FailureClass {
+				case "invalid_request":
+					publicError["code"] = "invalid_request_error"
+					if diagnostic.ErrorCode != "" && diagnostic.ErrorCode != "other" {
+						publicError["code"] = diagnostic.ErrorCode
+					}
+					publicError["message"] = "The request parameters are invalid. Check the request before retrying."
+					switch diagnostic.ErrorCode {
+					case "context_length_exceeded":
+						publicError["message"] = "The input exceeds the model's context window. Shorten the conversation before retrying."
+					case "invalid_encrypted_content", "previous_response_not_found", "conversation_not_found":
+						publicError["message"] = "The conversation state is unavailable or invalid. Start a new conversation."
+					}
+				case "rate_limit":
+					publicError["code"] = "rate_limit_exceeded"
+					publicError["message"] = "The upstream service is rate limited. Please retry later."
+				case "overloaded":
+					publicError["code"] = "overloaded_error"
+					publicError["message"] = "The upstream service is overloaded. Please retry later."
+				case "timeout":
+					publicError["code"] = "upstream_timeout"
+					publicError["message"] = "The upstream service timed out. Please retry later."
+				case "upstream_error":
+					publicError["code"] = "server_error"
+				case "authentication":
+					publicError["code"] = "authentication_error"
+					publicError["message"] = "The upstream service could not authorize this request. Contact the service administrator."
+				case "provider_quota":
+					publicError["code"] = "insufficient_quota"
+					publicError["message"] = "The upstream service has insufficient quota. Contact the service administrator."
+				}
+			}
 			streamResponse.Error = nil
 			streamResponse.Code = ""
 			streamResponse.Message = ""
 			streamResponse.Param = nil
 			if originalEventType == "error" {
-				streamResponse.Code = responsesFailedPublicCode
-				streamResponse.Message = responsesFailedPublicMessage
+				streamResponse.Code = publicError["code"].(string)
+				streamResponse.Message = publicError["message"].(string)
 				streamResponse.Param = []byte(`null`)
 				streamResponse.Response = nil
 			} else {
@@ -422,7 +458,10 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				}
 				data = string(sanitized)
 			}
-			if !info.StreamTerminalUsageSeen && !imageGenerationSeen && !service.IsClaudeTextSettlementRequest(c, info) {
+			// GPT failures retain their error terminal even when usage is absent.
+			// Usage estimation below is independent of the client's failure type.
+			preserveFailure := isGPTModel && originalEventType != "response.incomplete"
+			if !preserveFailure && !info.StreamTerminalUsageSeen && !imageGenerationSeen && !service.IsClaudeTextSettlementRequest(c, info) {
 				pendingEstimatedTerminal = true
 				suppressTerminalEvent = true
 			}

@@ -45,6 +45,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		poolAccountSuccess bool
 		streamFailure      bool
 		incomplete         bool
+		streamErrorCode    string
 		waitHeartbeat      bool
 		waitHeaders        bool
 		startupEvents      string
@@ -98,6 +99,10 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 		{name: "configured_two_retries", status: 502, maxRetries: common.GetPointer(2), thirdSuccess: true, wantCalls: []string{"origin", "fallback", "must-not-call"}, wantSuccess: true},
 		{name: "configured_zero_disables_gpt_retries", status: 502, maxRetries: common.GetPointer(0), wantCalls: []string{"origin"}},
 		{name: "unpublished_stream_obeys_new_budget", streamFailure: true, fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "unknown_failure_switches_channel_with_one_charge", streamFailure: true, streamErrorCode: "unknown_error", fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "rate_limited_stream_switches_channel_with_one_charge", streamFailure: true, streamErrorCode: "rate_limit_exceeded", fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "timeout_terminal_switches_channel_with_one_charge", streamFailure: true, streamErrorCode: "upstream_timeout", fallbackSuccess: true, wantCalls: []string{"origin", "fallback"}, wantSuccess: true},
+		{name: "unknown_stream_exhausts_shared_budget", streamFailure: true, streamErrorCode: "unknown_error", maxRetries: common.GetPointer(2), wantCalls: []string{"origin", "fallback", "must-not-call"}},
 		{name: "unknown_incomplete_obeys_shared_budget", streamFailure: true, incomplete: true,
 			startupEvents: "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"summary\":[]}}\n\n",
 			thirdSuccess:  true, wantCalls: []string{"origin", "fallback", "must-not-call"}, wantSuccess: true},
@@ -268,7 +273,11 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 					if test.incomplete {
 						fmt.Fprint(w, "data: {\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"unknown\"},\"output\":[{\"type\":\"reasoning\",\"summary\":[]}]}}\n\n")
 					} else {
-						fmt.Fprint(w, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n")
+						code := test.streamErrorCode
+						if code == "" {
+							code = "server_error"
+						}
+						fmt.Fprintf(w, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":%q}}}\n\n", code)
 					}
 					return
 				}

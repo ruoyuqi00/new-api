@@ -27,6 +27,11 @@ func TestGPTResponsesRetriesIncompleteWithoutUsefulOutput(t *testing.T) {
 		name, prefix, terminal, tools string
 	}{
 		{name: "unknown_reason", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"unknown"}}}`},
+		{name: "explicit_unknown_failure", terminal: `{"type":"response.failed","response":{"error":{"code":"unknown_error"}}}`},
+		{name: "rate_limit_code", terminal: `{"type":"response.failed","response":{"error":{"code":"rate_limit_exceeded"}}}`},
+		{name: "overload_type", terminal: `{"type":"error","error":{"type":"overloaded_error"}}`},
+		{name: "timeout_code", terminal: `{"type":"response.failed","response":{"error":{"code":"upstream_timeout"}}}`},
+		{name: "api_error", terminal: `{"type":"response.failed","response":{"error":{"code":"api_error"}}}`},
 		{name: "empty_reasoning_output", terminal: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"unknown"},"output":[{"type":"reasoning","id":"rs_private","summary":[],"encrypted_content":"private-state"}]}}`},
 		{name: "empty_output_done_events", prefix: "data: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"rs_private\",\"type\":\"reasoning\",\"summary\":[]}}\n\n" +
 			"data: {\"type\":\"response.output_text.done\",\"text\":\"\"}\n\n"},
@@ -48,6 +53,70 @@ func TestGPTResponsesRetriesIncompleteWithoutUsefulOutput(t *testing.T) {
 			assert.Equal(t, "upstream_stream_retry", string(relayErr.GetErrorCode()))
 			assert.Nil(t, usage)
 			assert.Empty(t, recorder.Body.String(), "withheld response IDs must not escape to the client")
+		})
+	}
+}
+
+func TestGPTResponsesPermanentFailureKeepsErrorWithoutReplay(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	for _, test := range []struct {
+		name, terminal, code string
+	}{
+		{name: "context_length", terminal: `{"type":"response.failed","response":{"error":{"code":"context_length_exceeded","message":"Bearer private-key https://private.example"}}}`, code: "context_length_exceeded"},
+		{name: "invalid_request_type_without_code", terminal: `{"type":"error","error":{"type":"invalid_request_error","message":"private-message"}}`, code: "invalid_request_error"},
+		{name: "unknown_code_with_permanent_type", terminal: `{"type":"response.failed","response":{"error":{"code":"unknown_error","type":"invalid_request_error"}}}`, code: "invalid_request_error"},
+		{name: "expired_response_chain", terminal: `{"type":"response.failed","response":{"error":{"code":"previous_response_not_found"}}}`, code: "previous_response_not_found"},
+		{name: "unrecognized_code", terminal: `{"type":"response.failed","response":{"error":{"code":"private-provider-code"}}}`, code: "upstream_response_failed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c, recorder := clientResponseTestContext()
+			c.Request.URL.Path = "/v1/responses"
+			info := mappedResponsesClientResponseInfo()
+			info.OriginModelName, info.IsStream, info.RelayMode = "gpt-test", true, relayconstant.RelayModeResponses
+			info.SetEstimatePromptTokens(20)
+			info.Request = &dto.OpenAIResponsesRequest{Model: "gpt-test", Input: []byte(`"hello"`)}
+			_, relayErr := OaiResponsesStreamHandler(c, info, &http.Response{StatusCode: http.StatusOK,
+				Body: io.NopCloser(strings.NewReader("data: " + test.terminal + "\n\n"))})
+			require.Nil(t, relayErr, "a permanent error must not reach the replay controller")
+			assert.Contains(t, recorder.Body.String(), `"code":"`+test.code+`"`)
+			assert.NotContains(t, recorder.Body.String(), "event: response.incomplete")
+			assert.NotContains(t, recorder.Body.String(), "private-")
+			assert.NotContains(t, recorder.Body.String(), "private.example")
+		})
+	}
+}
+
+func TestGPTResponsesTransientErrorAfterOutputCannotReplay(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	for _, test := range []struct {
+		name, prefix, previous, conversation, tools string
+	}{
+		{name: "published_text", prefix: "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial answer\"}\n\n"},
+		{name: "published_tool", prefix: "data: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"name\":\"execute\",\"call_id\":\"call_1\",\"arguments\":\"{}\"}}\n\n"},
+		{name: "previous_response", previous: "resp_existing"},
+		{name: "provider_conversation", conversation: `"conv_existing"`},
+		{name: "provider_tool", tools: `[{"type":"web_search"}]`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c, recorder := clientResponseTestContext()
+			c.Request.URL.Path = "/v1/responses"
+			info := mappedResponsesClientResponseInfo()
+			info.OriginModelName, info.IsStream, info.RelayMode = "gpt-test", true, relayconstant.RelayModeResponses
+			info.Request = &dto.OpenAIResponsesRequest{Model: "gpt-test", Input: []byte(`"hello"`),
+				PreviousResponseID: test.previous, Conversation: []byte(test.conversation), Tools: []byte(test.tools)}
+			body := test.prefix + "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"rate_limit_exceeded\"}}}\n\n"
+			_, relayErr := OaiResponsesStreamHandler(c, info, &http.Response{StatusCode: http.StatusOK,
+				Body: io.NopCloser(strings.NewReader(body))})
+			require.Nil(t, relayErr)
+			assert.Contains(t, recorder.Body.String(), "event: response.failed")
+			assert.NotContains(t, recorder.Body.String(), "event: response.incomplete")
+			if test.prefix != "" {
+				assert.Contains(t, recorder.Body.String(), strings.TrimPrefix(strings.TrimSpace(test.prefix), "data: "))
+			}
 		})
 	}
 }

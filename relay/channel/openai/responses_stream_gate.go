@@ -123,7 +123,15 @@ func hasResponsesOutputContent(output gjson.Result) bool {
 	return false
 }
 
-func retryableResponsesTerminal(eventType, data string) bool {
+func retryableResponsesTerminal(eventType, data string, diagnostic *relaycommon.ResponsesStreamDiagnostics) bool {
+	if diagnostic != nil {
+		switch diagnostic.FailureClass {
+		case "invalid_request", "authentication", "provider_quota", "content_filter":
+			return false
+		case "upstream_error", "rate_limit", "overloaded", "timeout":
+			return true
+		}
+	}
 	if eventType == "response.incomplete" {
 		reason := strings.ToLower(strings.TrimSpace(gjson.Get(data, "response.incomplete_details.reason").String()))
 		return reason == "" || reason == "unknown" || reason == "max_output_tokens"
@@ -138,8 +146,8 @@ func retryableResponsesTerminal(eventType, data string) bool {
 	if code == "" {
 		code = gjson.Get(data, "code").String()
 	}
-	switch code {
-	case "", "server_error", "internal_error", "overloaded_error", "upstream_stream_incomplete", "upstream_response_failed":
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "", "unknown", "unknown_error":
 		return true
 	default:
 		return false
