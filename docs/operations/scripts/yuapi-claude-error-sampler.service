@@ -1,0 +1,19 @@
+[Unit]
+Description=Read-only Claude error JSON sampler
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/newapi/monitors/claude-errors/claude_error_sampler.py --output-dir /opt/newapi/monitors/claude-errors/reports
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=240
+MemoryMax=512M
+CPUQuota=25%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/newapi/monitors/claude-errors/reports

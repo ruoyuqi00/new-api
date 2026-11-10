@@ -1,0 +1,12 @@
+[Unit]
+Description=Sample Claude errors every half hour
+
+[Timer]
+# Allow two minutes for retained usage/error logs to finish persisting.
+OnCalendar=*-*-* *:02,32:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+Unit=yuapi-claude-error-sampler.service
+
+[Install]
+WantedBy=timers.target
