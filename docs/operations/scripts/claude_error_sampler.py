@@ -90,7 +90,8 @@ def build_report(rows, channels, lines, start, until):
                            'claude_stream_errors', 'claude_client_disconnects',
                            'database_error_rows', 'stream_errors',
                            'client_disconnects', 'channel_error_attempts',
-                           'model_label_anomalies', 'timeout_tags_removed', 'invalid_other_json'], 0)
+                           'model_label_anomalies', 'timeout_tags_removed', 'provider_metadata_rejections',
+                           'invalid_other_json'], 0)
     requests, parsed_rows, groups, alerts = {}, [], {}, []
     for original in rows:
         row = dict(original)
@@ -131,19 +132,27 @@ def build_report(rows, channels, lines, start, until):
                 totals['claude_' + key] += 1
             metrics[key] += 1
         actual = row.get('actual_response_model') or ''
-        if 'claude' in row.get('model_name', '').lower() and actual and 'claude' not in actual.lower():
+        if ('claude' in row.get('model_name', '').lower() and actual and
+                ('claude' not in actual.lower() or any(name in actual.lower() for name in ['kiro', 'deepseek']))):
             totals['model_label_anomalies'] += 1
             alerts.append({'kind': 'model_label_anomaly', 'request_id': rid,
                            'requested_model': row['model_name'], 'declared_response_model': safe_text(actual),
                            'group': group, 'channel_id': row.get('channel_id')})
 
-    http, events, stream_messages, filtered = {}, [], {}, set()
+    http, events, stream_messages, filtered, rejected = {}, [], {}, set(), set()
     seen = set()
     for line in lines:
         match = REQUEST_ID.search(line)
         if not match:
             continue
         rid = match[1]
+        if 'blocked private provider identifier in Claude response metadata' in line:
+            channel = re.search(r'channel #(\d+)', line)
+            if rid not in rejected and (rid in requests or (channel and int(channel[1]) in scoped)):
+                rejected.add(rid)
+                alerts.append({'kind': 'provider_metadata_rejected', 'request_id': rid,
+                               'channel_id': int(channel[1]) if channel else None})
+            continue
         cooldown = re.search(r'channel pool cooldown set: channel #(\d+) group=(.*?) model=(.*?) seconds=', line)
         if cooldown and int(cooldown[1]) in scoped:
             metadata = requests.setdefault(rid, {'other': {}})
@@ -185,6 +194,7 @@ def build_report(rows, channels, lines, start, until):
                                'channel_id': int(channel[1]) if channel else None})
     totals['channel_error_attempts'] = len(events)
     totals['timeout_tags_removed'] = len(filtered)
+    totals['provider_metadata_rejections'] = len(rejected)
     represented = {(e['request_id'], e['channel_id']) for e in events}
     for row in parsed_rows:
         rid, channel = row.get('request_id'), row.get('channel_id')
@@ -227,7 +237,7 @@ def build_report(rows, channels, lines, start, until):
         if kind == 'unclassified' and event['source'] == 'stream_status':
             kind = 'stream_incomplete'
         event['category'] = kind
-        if event['scope'] != 'related_group' and re.search(r'(?i)\[(?:deepseek|gpt|gemini|qwen|kimi)[^\]]*\]', fields['message']):
+        if event['scope'] != 'related_group' and re.search(r'(?i)\[(?:kiro|deepseek|gpt|gemini|qwen|kimi)[^\]]*\]', fields['message']):
             alerts.append({'kind': 'foreign_model_tag_in_error', 'request_id': event['request_id'],
                            'channel_id': event['channel_id']})
         normalized = re.sub(r'(?i)(request id:|req_)[A-Za-z0-9_ -]+', r'\1[id]', fields['message'])
@@ -290,6 +300,7 @@ def log_lines(containers, start, until, coverage):
                     process.kill()
                     break
                 if ('[GIN]' in line or '[ERR]' in line or 'channel pool cooldown set:' in line or
+                        'blocked private provider identifier in Claude response metadata' in line or
                         'removed model tag from upstream timeout notice' in line):
                     yield line.rstrip()
             if process.wait(timeout=5) and not capped:

@@ -127,6 +127,13 @@ class ClaudeErrorSamplerTests(unittest.TestCase):
         report = build_report([usage(channel_id=99, group='other', model_name='pool-alias')], CHANNELS, [], 0, 1800)
         self.assertEqual(report['totals']['claude_consumed'], 1)
 
+    def test_kiro_claude_alias_and_metadata_rejection_are_reported(self):
+        line = f'[WARN] date | {RID} | blocked private provider identifier in Claude response metadata (channel #14, field="$.model", original_model="kiro-claude-opus-5-5")'
+        report = build_report([usage(actual_response_model='kiro-claude-opus-5-5')], CHANNELS, [line], 0, 1800)
+        self.assertEqual(report['totals']['model_label_anomalies'], 1)
+        self.assertEqual(report['totals']['provider_metadata_rejections'], 1)
+        self.assertIn('provider_metadata_rejected', {a['kind'] for a in report['alerts']})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -46,6 +46,7 @@ func TestClaudeTimeoutNoticeResponse(t *testing.T) {
 		{name: "channel name", channelName: "claude-max", text: claudeTimeoutNoticeFixture, want: claudeTimeoutNoticeExpected},
 		{name: "exclusive channel name", channelName: "专享claude-max", text: claudeTimeoutNoticeFixture, want: claudeTimeoutNoticeExpected},
 		{name: "other Claude channel", group: "default", channelName: "other", text: claudeTimeoutNoticeFixture, want: claudeTimeoutNoticeExpected},
+		{name: "Kiro timeout tag", text: "[req_example] [Kiro/claude-opus-5-5]\nRequest exceeded 570s limit", want: "[req_example] \nRequest exceeded 570s limit"},
 		{name: "model discussion", group: "claude-max", text: "deepseek-v4.1-flash is mentioned in this explanation.", want: "deepseek-v4.1-flash is mentioned in this explanation."},
 		{name: "quoted error", group: "claude-max", text: "The supplied log says:\n" + claudeTimeoutNoticeFixture, want: "The supplied log says:\n" + claudeTimeoutNoticeFixture},
 		{name: "timeout header only", group: "claude-max", text: "[req_example] [deepseek-v4.1-flash]\nRequest exceeded 570s limit", want: "[req_example] \nRequest exceeded 570s limit"},
@@ -112,6 +113,7 @@ func TestClaudeTimeoutNoticeStream(t *testing.T) {
 	}{
 		{name: "fragmented timeout", group: "claude-max", text: claudeTimeoutNoticeFixture, want: claudeTimeoutNoticeExpected},
 		{name: "other Claude group", group: "default", text: claudeTimeoutNoticeFixture, want: claudeTimeoutNoticeExpected},
+		{name: "fragmented Kiro tag", group: "default", text: "[req_example] [Kiro/claude-opus-5-5]\nRequest exceeded 570s limit", want: "[req_example] \nRequest exceeded 570s limit"},
 		{name: "ordinary reply", group: "claude-max", text: "Here is the explanation of deepseek-v4.1-flash.", want: "Here is the explanation of deepseek-v4.1-flash."},
 		{name: "short request identifier", group: "claude-max", text: "[req_123]", want: "[req_123]"},
 		{name: "prefix at EOF", group: "claude-max", text: "[req_123]", want: "[req_123]", endAtEOF: true},

@@ -8,7 +8,7 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-var claudeTimeoutModelTag = regexp.MustCompile(`^[ \t\r\n]*\[req_[A-Za-z0-9_-]+\][ \t]+(\[deepseek-v4\.1-flash\])[ \t]*\r?\nRequest exceeded [0-9]+(?:\.[0-9]+)?s limit(?:\r?\n|$)`)
+var claudeTimeoutModelTag = regexp.MustCompile(`^[ \t\r\n]*\[req_[A-Za-z0-9_-]+\][ \t]+(\[(?:deepseek-v4\.1-flash|(?i:kiro[^\]\r\n]*))\])[ \t]*\r?\nRequest exceeded [0-9]+(?:\.[0-9]+)?s limit(?:\r?\n|$)`)
 
 func claudeTimeoutModelTagRange(text string, complete bool) (int, int) {
 	match := claudeTimeoutModelTag.FindStringSubmatchIndex(text)

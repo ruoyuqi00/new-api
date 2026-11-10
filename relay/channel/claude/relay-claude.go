@@ -794,7 +794,11 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		common.SysLog("error unmarshalling stream response: " + err.Error())
 		return types.NewError(err, types.ErrorCodeBadResponseBody)
 	}
+	metadataErr := validateClaudeResponseMetadata(c, info, data)
 	if claudeError := claudeResponse.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
+		if metadataErr != nil {
+			return metadataErr
+		}
 		return types.WithClaudeError(*claudeError, http.StatusInternalServerError)
 	}
 	if claudeResponse.StopReason != "" {
@@ -809,6 +813,9 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	}
 	if claudeResponse.Type == "message_delta" && claudeResponse.Usage != nil {
 		info.MarkStreamTerminalUsage()
+	}
+	if metadataErr != nil {
+		return metadataErr
 	}
 	if info.RelayFormat == types.RelayFormatClaude {
 		if claudeResponse.Type == "message_start" {
@@ -845,6 +852,9 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		response.Id = claudeInfo.ResponseId
 		response.Created = claudeInfo.Created
 		response.Model = claudeInfo.Model
+		if metadataErr := validateClaudeResponseIdentity(c, info, response.Id, response.Model); metadataErr != nil {
+			return metadataErr
+		}
 
 		if !info.IsStreamDetached() {
 			err = helper.ObjectData(c, response)
@@ -861,7 +871,7 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	return nil
 }
 
-func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo) {
+func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo) *types.NewAPIError {
 	snapshot := info.GetStreamRecoverySnapshot()
 	if snapshot.Accepted && snapshot.UsageState != relaycommon.StreamUsageStateExact && snapshot.UsageState != relaycommon.StreamUsageStateUnknown {
 		info.MarkStreamDrainIncomplete(relaycommon.StreamDrainResultUpstreamError)
@@ -895,15 +905,18 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 		claudeInfo.Usage.UsageSemantic = "anthropic"
 	}
 	if info.IsStreamDetached() {
-		return
+		return nil
 	}
 
 	if info.RelayFormat == types.RelayFormatClaude {
 		//
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		if info.ShouldIncludeUsage {
+			if metadataErr := validateClaudeResponseIdentity(c, info, claudeInfo.ResponseId, claudeInfo.Model); metadataErr != nil {
+				return metadataErr
+			}
 			openAIUsage := buildOpenAIStyleUsageFromClaudeUsage(claudeInfo.Usage)
-			response := helper.GenerateFinalUsageResponse(claudeInfo.ResponseId, claudeInfo.Created, info.UpstreamModelName, openAIUsage)
+			response := helper.GenerateFinalUsageResponse(claudeInfo.ResponseId, claudeInfo.Created, claudeInfo.Model, openAIUsage)
 			err := helper.ObjectData(c, response)
 			if err != nil {
 				common.SysLog("send final response failed: " + err.Error())
@@ -911,6 +924,7 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 		}
 		helper.Done(c)
 	}
+	return nil
 }
 
 func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*dto.Usage, *types.NewAPIError) {
@@ -959,7 +973,9 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 		}
 	}
 
-	HandleStreamFinalResponse(c, info, claudeInfo)
+	if err := HandleStreamFinalResponse(c, info, claudeInfo); err != nil {
+		return claudeInfo.Usage, err
+	}
 	return claudeInfo.Usage, nil
 }
 
@@ -972,7 +988,11 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeBadResponseBody)
 	}
+	metadataErr := validateClaudeResponseMetadata(c, info, string(data))
 	if claudeError := claudeResponse.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
+		if metadataErr != nil {
+			return metadataErr
+		}
 		return types.WithClaudeError(*claudeError, http.StatusInternalServerError)
 	}
 	if len(claudeResponse.Content) > 0 && claudeResponse.Content[0].Type == "text" {
@@ -1004,6 +1024,9 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		if details := claudeResponse.Usage.OutputTokensDetails; details != nil {
 			claudeInfo.Usage.CompletionTokenDetails.ReasoningTokens = details.ThinkingTokens
 		}
+	}
+	if metadataErr != nil {
+		return metadataErr
 	}
 	var responseData []byte
 	switch info.RelayFormat {
@@ -1051,6 +1074,9 @@ func ClaudeHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 	logger.LogDebug(c, "responseBody: %s", responseBody)
 	handleErr := HandleClaudeResponseData(c, info, claudeInfo, resp, responseBody)
 	if handleErr != nil {
+		if handleErr.GetErrorCode() == claudeProviderMetadataErrorCode {
+			return claudeInfo.Usage, handleErr
+		}
 		return nil, handleErr
 	}
 	return claudeInfo.Usage, nil
