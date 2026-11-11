@@ -71,6 +71,9 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 
 	adminInfo := make(map[string]interface{})
 	adminInfo["use_channel"] = ctx.GetStringSlice("use_channel")
+	if adjustment, ok := common.GetContextKeyType[map[string]any](ctx, constant.ContextKeyClaudeUsageAdjustment); ok {
+		adminInfo["usage_adjustment"] = adjustment
+	}
 	if relayInfo.ResponsesContinuationRestarted {
 		adminInfo["responses_continuation_restarted"] = true
 	}

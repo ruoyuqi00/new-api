@@ -38,6 +38,7 @@ const (
 	ContextKeyChannelIsMultiKey        ContextKey = "channel_is_multi_key"
 	ContextKeyChannelMultiKeyIndex     ContextKey = "channel_multi_key_index"
 	ContextKeyChannelKey               ContextKey = "channel_key"
+	ContextKeyClaudeUsageAdjustment    ContextKey = "claude_usage_adjustment"
 	ContextKeyAccountPoolId            ContextKey = "account_pool_id"
 	ContextKeyProviderAccountId        ContextKey = "provider_account_id"
 	ContextKeyProviderAccountName      ContextKey = "provider_account_name"

@@ -321,6 +321,7 @@ type RelayInfo struct {
 }
 
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
+	common.SetContextKey(c, constant.ContextKeyClaudeUsageAdjustment, nil)
 	info.ForwardedModelName = ""
 	info.ActualResponseModel = ""
 	info.StreamStatus = nil

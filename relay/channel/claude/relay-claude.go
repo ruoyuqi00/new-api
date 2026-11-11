@@ -580,6 +580,7 @@ type ClaudeResponseInfo struct {
 	ResponseText strings.Builder
 	Usage        *dto.Usage
 	Done         bool
+	cacheUsage   channel2695CacheUsage
 }
 
 func cacheCreationTokensForOpenAIUsage(usage *dto.Usage) int {
@@ -788,13 +789,18 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if diagnostic != nil {
 		diagnostic.ObserveStream("upstream", data)
 	}
+	upstreamData := data
+	data, adjustmentErr := adjustChannel2695Usage(c, info, &claudeInfo.cacheUsage, data)
+	if adjustmentErr != nil {
+		return types.NewError(adjustmentErr, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+	}
 	var claudeResponse dto.ClaudeResponse
 	err := common.UnmarshalJsonStr(data, &claudeResponse)
 	if err != nil {
 		common.SysLog("error unmarshalling stream response: " + err.Error())
 		return types.NewError(err, types.ErrorCodeBadResponseBody)
 	}
-	metadataErr := validateClaudeResponseMetadata(c, info, data)
+	metadataErr := validateClaudeResponseMetadata(c, info, upstreamData)
 	if claudeError := claudeResponse.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
 		if metadataErr != nil {
 			return metadataErr
@@ -891,6 +897,14 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 		}
 		// 只补缺失字段，不整份覆盖——保留 message_start 已拿到的 cache 字段
 		fallback := service.ResponseText2Usage(c, claudeInfo.ResponseText.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
+		if info.ChannelId == 2695 {
+			promptTokens, promptErr := channel2695TokenCount(int64(fallback.PromptTokens))
+			completionTokens, completionErr := channel2695TokenCount(int64(fallback.CompletionTokens))
+			if promptErr != nil || completionErr != nil {
+				return types.NewError(fmt.Errorf("estimated token count exceeds supported range"), types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+			}
+			fallback.PromptTokens, fallback.CompletionTokens = int(promptTokens), int(completionTokens)
+		}
 		if claudeInfo.Usage.CompletionTokens == 0 ||
 			(!claudeInfo.Done && fallback.CompletionTokens > claudeInfo.Usage.CompletionTokens) {
 			claudeInfo.Usage.CompletionTokens = fallback.CompletionTokens
@@ -928,6 +942,14 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 }
 
 func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*dto.Usage, *types.NewAPIError) {
+	if info.ChannelId == 2695 {
+		c.Header(billableTokenMultiplierHeader, "1.2")
+		defer func() {
+			if !c.Writer.Written() {
+				c.Writer.Header().Del(billableTokenMultiplierHeader)
+			}
+		}()
+	}
 	claudeInfo := &ClaudeResponseInfo{
 		ResponseId:   helper.GetResponseID(c),
 		Created:      common.GetTimestamp(),
@@ -983,12 +1005,18 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if diagnostic := service.GetClaudeThinkingDiagnostic(c); diagnostic != nil {
 		diagnostic.ObserveResponse("upstream", data)
 	}
+	upstreamData := string(data)
+	adjustedData, adjustmentErr := adjustChannel2695Usage(c, info, &claudeInfo.cacheUsage, upstreamData)
+	if adjustmentErr != nil {
+		return types.NewError(adjustmentErr, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+	}
+	data = []byte(adjustedData)
 	var claudeResponse dto.ClaudeResponse
 	err := common.Unmarshal(data, &claudeResponse)
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeBadResponseBody)
 	}
-	metadataErr := validateClaudeResponseMetadata(c, info, string(data))
+	metadataErr := validateClaudeResponseMetadata(c, info, upstreamData)
 	if claudeError := claudeResponse.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
 		if metadataErr != nil {
 			return metadataErr
@@ -1033,7 +1061,7 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	case types.RelayFormatOpenAI:
 		openaiResponse := ResponseClaude2OpenAI(&claudeResponse)
 		openaiResponse.Usage = buildOpenAIStyleUsageFromClaudeUsage(claudeInfo.Usage)
-		responseData, err = json.Marshal(openaiResponse)
+		responseData, err = common.Marshal(openaiResponse)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeBadResponseBody)
 		}
@@ -1045,6 +1073,12 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		c.Set("claude_web_search_requests", claudeResponse.Usage.ServerToolUse.WebSearchRequests)
 	}
 
+	if info.ChannelId == 2695 {
+		c.Header(billableTokenMultiplierHeader, "1.2")
+		if httpResp != nil {
+			httpResp.Header.Del(billableTokenMultiplierHeader)
+		}
+	}
 	service.IOCopyBytesGracefully(c, httpResp, responseData)
 	// IOCopyBytesGracefully does not expose client delivery confirmation. The
 	// outgoing digest describes bytes submitted to the writer, not client receipt.
