@@ -942,14 +942,6 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 }
 
 func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*dto.Usage, *types.NewAPIError) {
-	if info.ChannelId == 2695 {
-		c.Header(billableTokenMultiplierHeader, "1.2")
-		defer func() {
-			if !c.Writer.Written() {
-				c.Writer.Header().Del(billableTokenMultiplierHeader)
-			}
-		}()
-	}
 	claudeInfo := &ClaudeResponseInfo{
 		ResponseId:   helper.GetResponseID(c),
 		Created:      common.GetTimestamp(),
@@ -1073,12 +1065,6 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		c.Set("claude_web_search_requests", claudeResponse.Usage.ServerToolUse.WebSearchRequests)
 	}
 
-	if info.ChannelId == 2695 {
-		c.Header(billableTokenMultiplierHeader, "1.2")
-		if httpResp != nil {
-			httpResp.Header.Del(billableTokenMultiplierHeader)
-		}
-	}
 	service.IOCopyBytesGracefully(c, httpResp, responseData)
 	// IOCopyBytesGracefully does not expose client delivery confirmation. The
 	// outgoing digest describes bytes submitted to the writer, not client receipt.

@@ -64,11 +64,7 @@ func TestChannel2695UsageResponseAndSettlementUseSameAdjustment(t *testing.T) {
 					assert.Equal(t, creation, usage.PromptTokensDetails.CachedCreationTokens)
 					assert.Equal(t, thinking, usage.CompletionTokenDetails.ReasoningTokens)
 					assert.Equal(t, creation, usage.ClaudeCacheCreation5mTokens+usage.ClaudeCacheCreation1hTokens)
-					if channelID == 2695 {
-						assert.Equal(t, "1.2", writer.Header().Get("X-Billable-Token-Multiplier"))
-					} else {
-						assert.Empty(t, writer.Header().Get("X-Billable-Token-Multiplier"))
-					}
+					assert.Empty(t, writer.Header().Get("X-Billable-Token-Multiplier"))
 					outputBody := writer.Body.String()
 					assert.Contains(t, outputBody, "token example 15")
 					if !stream {

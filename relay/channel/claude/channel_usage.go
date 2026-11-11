@@ -13,8 +13,6 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-const billableTokenMultiplierHeader = "X-Billable-Token-Multiplier"
-
 type channel2695CacheUsage struct {
 	total      int64
 	totalKnown bool
