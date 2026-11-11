@@ -15,6 +15,89 @@ import (
 
 const claudeProviderMetadataErrorCode types.ErrorCode = "upstream_response_metadata_invalid"
 
+func claudeMetadataPayloadField(path, name string, contentDelta bool) bool {
+	if (path == "$" || path == "$.message") && (name == "content" || name == "content_block") {
+		return true
+	}
+	if path == "$.delta" && contentDelta {
+		switch name {
+		case "text", "thinking", "signature", "partial_json", "citation":
+			return true
+		}
+	}
+	return false
+}
+
+// Remove vendor-named extensions, preserving raw content and usage values.
+// Standard fields with an unexpected provider value still go through validation.
+func filterClaudeProviderExtensionFields(value gjson.Result, path string, contentDelta bool) (string, []string) {
+	if !value.IsObject() && !value.IsArray() {
+		return value.Raw, nil
+	}
+	type field struct{ key, raw string }
+	var fields []field
+	var removed []string
+	value.ForEach(func(key, child gjson.Result) bool {
+		name := key.String()
+		childPath := path + "." + name
+		if value.IsObject() {
+			lowerName := strings.ToLower(name)
+			if strings.Contains(lowerName, "kiro") || strings.Contains(lowerName, "deepseek") {
+				removed = append(removed, childPath)
+				return true
+			}
+		}
+		raw := child.Raw
+		if !claudeMetadataPayloadField(path, name, contentDelta) {
+			var paths []string
+			raw, paths = filterClaudeProviderExtensionFields(child, childPath, contentDelta)
+			removed = append(removed, paths...)
+		}
+		fields = append(fields, field{key.Raw, raw})
+		return true
+	})
+	if len(removed) == 0 {
+		return value.Raw, nil
+	}
+	var cleaned strings.Builder
+	cleaned.Grow(len(value.Raw))
+	if value.IsObject() {
+		cleaned.WriteByte('{')
+	} else {
+		cleaned.WriteByte('[')
+	}
+	for i, field := range fields {
+		if i > 0 {
+			cleaned.WriteByte(',')
+		}
+		if value.IsObject() {
+			cleaned.WriteString(field.key)
+			cleaned.WriteByte(':')
+		}
+		cleaned.WriteString(field.raw)
+	}
+	if value.IsObject() {
+		cleaned.WriteByte('}')
+	} else {
+		cleaned.WriteByte(']')
+	}
+	return cleaned.String(), removed
+}
+
+func removeClaudeProviderExtensionFields(c *gin.Context, info *relaycommon.RelayInfo, data string) string {
+	// Leave malformed input to the normal JSON parser instead of repairing it.
+	if !gjson.Valid(data) {
+		return data
+	}
+	value := gjson.Parse(data)
+	cleaned, removed := filterClaudeProviderExtensionFields(value, "$", value.Get("type").String() == "content_block_delta")
+	if len(removed) == 0 {
+		return data
+	}
+	logger.LogWarn(c, fmt.Sprintf("removed private provider extension fields from Claude response metadata (channel #%d, fields=%q)", info.ChannelId, removed))
+	return cleaned
+}
+
 // Response metadata must not expose private provider identifiers. Content,
 // tool arguments and signed thinking data are payload, not provider metadata.
 func claudePrivateProviderMetadataPath(value gjson.Result, path string, contentDelta bool) string {
@@ -30,14 +113,8 @@ func claudePrivateProviderMetadataPath(value gjson.Result, path string, contentD
 	var found string
 	value.ForEach(func(key, child gjson.Result) bool {
 		name := key.String()
-		if (path == "$" || path == "$.message") && (name == "content" || name == "content_block") {
+		if claudeMetadataPayloadField(path, name, contentDelta) {
 			return true
-		}
-		if path == "$.delta" && contentDelta {
-			switch name {
-			case "text", "thinking", "signature", "partial_json", "citation":
-				return true
-			}
 		}
 		childPath := path + "." + name
 		lowerName := strings.ToLower(name)

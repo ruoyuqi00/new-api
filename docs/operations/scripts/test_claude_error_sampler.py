@@ -1,7 +1,9 @@
+import io
 import json
 import unittest
+from unittest import mock
 
-from claude_error_sampler import build_report
+from claude_error_sampler import build_report, log_lines
 
 
 RID = '202611100331166170514948268d9d6DZgkYtys'
@@ -133,6 +135,20 @@ class ClaudeErrorSamplerTests(unittest.TestCase):
         self.assertEqual(report['totals']['model_label_anomalies'], 1)
         self.assertEqual(report['totals']['provider_metadata_rejections'], 1)
         self.assertIn('provider_metadata_rejected', {a['kind'] for a in report['alerts']})
+
+    def test_removed_provider_fields_are_not_request_failures(self):
+        line = f'[WARN] date | {RID} | removed private provider extension fields from Claude response metadata (channel #14, fields=["$.kiro_thinking"])'
+        process = mock.Mock(stdout=io.StringIO(line + '\n' + line + '\n'))
+        process.wait.return_value = 0
+        process.poll.return_value = 0
+        coverage = {'log_windows_at_limit': 0, 'log_lines_scanned': 0}
+        with mock.patch('claude_error_sampler.subprocess.Popen', return_value=process):
+            report = build_report([usage()], CHANNELS, log_lines(['gateway'], 0, 1800, coverage), 0, 1800)
+        self.assertEqual(report['totals']['provider_metadata_fields_removed'], 1)
+        self.assertEqual(report['totals']['provider_metadata_rejections'], 0)
+        self.assertEqual(report['totals']['stream_errors'], 0)
+        self.assertEqual(report['errors'], [])
+        self.assertIn('provider_metadata_fields_removed', {a['kind'] for a in report['alerts']})
 
 
 if __name__ == '__main__':

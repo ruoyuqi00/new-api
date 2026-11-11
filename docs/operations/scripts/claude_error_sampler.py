@@ -91,6 +91,7 @@ def build_report(rows, channels, lines, start, until):
                            'database_error_rows', 'stream_errors',
                            'client_disconnects', 'channel_error_attempts',
                            'model_label_anomalies', 'timeout_tags_removed', 'provider_metadata_rejections',
+                           'provider_metadata_fields_removed',
                            'invalid_other_json'], 0)
     requests, parsed_rows, groups, alerts = {}, [], {}, []
     for original in rows:
@@ -139,13 +140,20 @@ def build_report(rows, channels, lines, start, until):
                            'requested_model': row['model_name'], 'declared_response_model': safe_text(actual),
                            'group': group, 'channel_id': row.get('channel_id')})
 
-    http, events, stream_messages, filtered, rejected = {}, [], {}, set(), set()
+    http, events, stream_messages, filtered, rejected, cleaned = {}, [], {}, set(), set(), set()
     seen = set()
     for line in lines:
         match = REQUEST_ID.search(line)
         if not match:
             continue
         rid = match[1]
+        if 'removed private provider extension fields from Claude response metadata' in line:
+            channel = re.search(r'channel #(\d+)', line)
+            if rid not in cleaned and (rid in requests or (channel and int(channel[1]) in scoped)):
+                cleaned.add(rid)
+                alerts.append({'kind': 'provider_metadata_fields_removed', 'request_id': rid,
+                               'channel_id': int(channel[1]) if channel else None})
+            continue
         if 'blocked private provider identifier in Claude response metadata' in line:
             channel = re.search(r'channel #(\d+)', line)
             if rid not in rejected and (rid in requests or (channel and int(channel[1]) in scoped)):
@@ -195,6 +203,7 @@ def build_report(rows, channels, lines, start, until):
     totals['channel_error_attempts'] = len(events)
     totals['timeout_tags_removed'] = len(filtered)
     totals['provider_metadata_rejections'] = len(rejected)
+    totals['provider_metadata_fields_removed'] = len(cleaned)
     represented = {(e['request_id'], e['channel_id']) for e in events}
     for row in parsed_rows:
         rid, channel = row.get('request_id'), row.get('channel_id')
@@ -301,6 +310,7 @@ def log_lines(containers, start, until, coverage):
                     break
                 if ('[GIN]' in line or '[ERR]' in line or 'channel pool cooldown set:' in line or
                         'blocked private provider identifier in Claude response metadata' in line or
+                        'removed private provider extension fields from Claude response metadata' in line or
                         'removed model tag from upstream timeout notice' in line):
                     yield line.rstrip()
             if process.wait(timeout=5) and not capped:

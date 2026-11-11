@@ -789,6 +789,7 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if diagnostic != nil {
 		diagnostic.ObserveStream("upstream", data)
 	}
+	data = removeClaudeProviderExtensionFields(c, info, data)
 	upstreamData := data
 	data, adjustmentErr := adjustChannel2695Usage(c, info, &claudeInfo.cacheUsage, data)
 	if adjustmentErr != nil {
@@ -997,7 +998,7 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if diagnostic := service.GetClaudeThinkingDiagnostic(c); diagnostic != nil {
 		diagnostic.ObserveResponse("upstream", data)
 	}
-	upstreamData := string(data)
+	upstreamData := removeClaudeProviderExtensionFields(c, info, string(data))
 	adjustedData, adjustmentErr := adjustChannel2695Usage(c, info, &claudeInfo.cacheUsage, upstreamData)
 	if adjustmentErr != nil {
 		return types.NewError(adjustmentErr, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
