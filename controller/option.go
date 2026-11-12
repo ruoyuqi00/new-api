@@ -122,6 +122,10 @@ type OptionUpdateRequest struct {
 	Value any    `json:"value"`
 }
 
+func GetToolPrices(c *gin.Context) {
+	common.ApiSuccess(c, operation_setting.GetToolPriceConfiguration())
+}
+
 type AffiliateRebateOptionsUpdateRequest struct {
 	Enabled     *bool `json:"enabled"`
 	BasisPoints *int  `json:"basis_points"`

@@ -42,6 +42,10 @@ func OaiResponsesToChatHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	if oaiError := responsesResp.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
+	for _, output := range responsesResp.Output {
+		info.RecordResponsesToolOutput(&output)
+	}
+	info.ApplyVendorToolUsage(body)
 
 	chatId := helper.GetResponseID(c)
 	chatResp, usage, err := service.ResponsesResponseToChatCompletionsResponse(&responsesResp, chatId)
@@ -115,6 +119,7 @@ func OaiResponsesToChatBufferedStreamHandler(c *gin.Context, info *relaycommon.R
 			break
 		}
 		accumulator.ProcessEvent(&streamResp)
+		info.ObserveResponsesStreamToolUsage(&streamResp, []byte(data))
 		switch streamResp.Type {
 		case "response.completed", "response.done", "response.incomplete":
 			finalResponse = streamResp.Response
@@ -258,6 +263,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			sr.Error(err)
 			return
 		}
+		info.ObserveResponsesStreamToolUsage(&streamResp, []byte(data))
 		reason := ""
 		if streamResp.Response != nil && streamResp.Response.IncompleteDetails != nil {
 			reason = streamResp.Response.IncompleteDetails.Reason

@@ -293,6 +293,13 @@ func updateOptionMap(key string, value string) (err error) {
 	}
 	common.OptionMapRWMutex.Lock()
 	defer common.OptionMapRWMutex.Unlock()
+	if key == operation_setting.ToolPriceOptionKey {
+		if err := operation_setting.LoadToolPricesFromJSONString(value); err != nil {
+			return err
+		}
+		common.OptionMap[key] = value
+		return nil
+	}
 	common.OptionMap[key] = value
 
 	// 检查是否是模型配置 - 使用更规范的方式处理
@@ -631,6 +638,8 @@ func updateOptionMap(key string, value string) (err error) {
 
 func validateOptionValue(key, value string) error {
 	switch key {
+	case operation_setting.ToolPriceOptionKey:
+		return operation_setting.ValidateToolPricesJSON(value)
 	case "gemini.safety_settings":
 		return model_setting.ValidateGeminiSafetySettings(value)
 	case "claude.default_max_tokens":

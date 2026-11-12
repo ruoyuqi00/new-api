@@ -113,43 +113,12 @@ type BuildInToolInfo struct {
 	CallCount         int
 	SearchContextSize string
 	ExecutedCallIDs   map[string]struct{}
+	UsageReported     bool
+	Declared          bool // Request declarations survive retry; observed keys do not.
 }
 
 type ResponsesUsageInfo struct {
 	BuiltInTools map[string]*BuildInToolInfo
-}
-
-func (info *RelayInfo) RecordResponsesBuiltInToolCall(callType, callID string) bool {
-	if info == nil || info.ResponsesUsageInfo == nil || info.ResponsesUsageInfo.BuiltInTools == nil {
-		return false
-	}
-
-	toolNames := []string{callType}
-	switch callType {
-	case dto.BuildInCallWebSearchCall:
-		toolNames = []string{dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview}
-	case dto.BuildInCallFileSearchCall:
-		toolNames = []string{dto.BuildInToolFileSearch}
-	}
-
-	for _, toolName := range toolNames {
-		tool, exists := info.ResponsesUsageInfo.BuiltInTools[toolName]
-		if !exists || tool == nil {
-			continue
-		}
-		if callID != "" {
-			if tool.ExecutedCallIDs == nil {
-				tool.ExecutedCallIDs = make(map[string]struct{})
-			}
-			if _, exists := tool.ExecutedCallIDs[callID]; exists {
-				return false
-			}
-			tool.ExecutedCallIDs[callID] = struct{}{}
-		}
-		tool.CallCount++
-		return true
-	}
-	return false
 }
 
 func (info *RelayInfo) ObserveClaudeThinkingConfig(request *dto.ClaudeRequest) {
@@ -318,10 +287,30 @@ type RelayInfo struct {
 	*ResponsesUsageInfo
 	*ChannelMeta
 	*TaskRelayInfo
+
+	// Upstream-reported usage takes precedence over observed protocol items.
+	VendorToolUsage     func(raw []byte) map[string]int
+	WebSearchBillingKey string
+	WebFetchBillingKey  string
 }
 
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	common.SetContextKey(c, constant.ContextKeyClaudeUsageAdjustment, nil)
+	c.Set("claude_web_search_requests", 0)
+	info.VendorToolUsage = nil
+	info.WebSearchBillingKey = ""
+	info.WebFetchBillingKey = ""
+	if info.ResponsesUsageInfo != nil {
+		for name, tool := range info.BuiltInTools {
+			if tool == nil || !tool.Declared {
+				delete(info.BuiltInTools, name)
+				continue
+			}
+			tool.CallCount = 0
+			tool.ExecutedCallIDs = nil
+			tool.UsageReported = false
+		}
+	}
 	info.ForwardedModelName = ""
 	info.ActualResponseModel = ""
 	info.StreamStatus = nil
@@ -636,6 +625,7 @@ func GenRelayInfoResponses(c *gin.Context, request *dto.OpenAIResponsesRequest) 
 			toolType := common.Interface2String(tool["type"])
 			info.ResponsesUsageInfo.BuiltInTools[toolType] = &BuildInToolInfo{
 				ToolName:        toolType,
+				Declared:        true,
 				CallCount:       0,
 				ExecutedCallIDs: make(map[string]struct{}),
 			}

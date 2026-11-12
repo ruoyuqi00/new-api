@@ -200,6 +200,7 @@ func SetApiRouter(router *gin.Engine) {
 		optionRoute.Use(middleware.RootAuth())
 		{
 			optionRoute.GET("/", controller.GetOptions)
+			optionRoute.GET("/tool-prices", controller.GetToolPrices)
 			optionRoute.GET("/shkeeper/status", controller.GetSHKeeperStatus)
 			optionRoute.POST("/shkeeper/save", controller.SaveSHKeeperSettings)
 			optionRoute.POST("/shkeeper/test", middleware.CriticalRateLimit(), controller.TestSHKeeperConnection)

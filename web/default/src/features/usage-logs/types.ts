@@ -196,6 +196,7 @@ export interface LogOtherData {
   image?: boolean
   image_ratio?: number
   image_output?: number
+  tool_surcharges?: { name: string; count: number; price: number }[]
   web_search?: boolean
   web_search_call_count?: number
   web_search_price?: number

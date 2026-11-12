@@ -31,6 +31,7 @@ import type {
   TokenPaySettingsResponse,
   TokenPayRecoveryClaimsResponse,
   SystemOptionsResponse,
+  ToolPriceConfigurationResponse,
   SystemTaskListResponse,
   SystemTaskResponse,
   UpdateOptionRequest,
@@ -103,6 +104,16 @@ export async function getGroupCatalog() {
 
 export async function getSystemOptions() {
   const res = await api.get<SystemOptionsResponse>('/api/option/')
+  return res.data
+}
+
+export async function getToolPriceConfiguration(signal?: AbortSignal) {
+  const res = await api.get<ToolPriceConfigurationResponse>(
+    '/api/option/tool-prices',
+    // The settings panel owns loading, errors and retries; cancelled queries
+    // must not produce a global failure toast after a successful save.
+    { signal, disableDuplicate: true, skipErrorHandler: true }
+  )
   return res.data
 }
 

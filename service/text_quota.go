@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -21,6 +22,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 )
+
+type ToolSurchargeItem struct {
+	Name  string  `json:"name"`
+	Count int     `json:"count"`
+	Price float64 `json:"price"`
+}
 
 type textQuotaSummary struct {
 	PromptTokens               int
@@ -57,6 +64,13 @@ type textQuotaSummary struct {
 	ImageGenerationCallPrice   float64
 	ImageGenerationOnlyBilling bool
 	ToolCallSurchargeQuota     decimal.Decimal
+	ExecutedToolSurchargeQuota decimal.Decimal
+	ToolSurchargeItems         []ToolSurchargeItem
+}
+
+func (summary textQuotaSummary) hasBillableUsage() bool {
+	return summary.TotalTokens > 0 || !summary.ExecutedToolSurchargeQuota.IsZero() ||
+		(summary.IsClaudeUsageSemantic && (summary.CacheTokens > 0 || cacheWriteTokensTotal(summary) > 0))
 }
 
 func cacheWriteTokensTotal(summary textQuotaSummary) int {
@@ -89,52 +103,56 @@ func calculateTextToolCallSurcharge(ctx *gin.Context, relayInfo *relaycommon.Rel
 
 	var surcharge decimal.Decimal
 
+	counts := make(map[string]int)
 	if relayInfo.ResponsesUsageInfo != nil {
-		webSearchPriceKey := dto.BuildInToolWebSearch
-		webSearchTool := relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolWebSearch]
-		if webSearchTool == nil {
-			webSearchTool = relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolWebSearchPreview]
-			webSearchPriceKey = dto.BuildInToolWebSearchPreview
-		}
-		if webSearchTool != nil && webSearchTool.CallCount > 0 {
-			summary.WebSearchCallCount = webSearchTool.CallCount
-			summary.WebSearchPrice = operation_setting.GetToolPriceForModel(webSearchPriceKey, summary.ModelName)
-			surcharge = surcharge.Add(decimal.NewFromFloat(summary.WebSearchPrice).
-				Mul(decimal.NewFromInt(int64(webSearchTool.CallCount))).
-				Div(decimal.NewFromInt(1000)).
-				Mul(dGroupRatio).
-				Mul(dQuotaPerUnit))
+		for name, tool := range relayInfo.ResponsesUsageInfo.BuiltInTools {
+			if tool != nil {
+				counts[name] = tool.CallCount
+			}
 		}
 	} else if strings.HasSuffix(summary.ModelName, "search-preview") {
-		summary.WebSearchCallCount = 1
-		summary.WebSearchPrice = operation_setting.GetToolPriceForModel("web_search_preview", summary.ModelName)
-		surcharge = surcharge.Add(decimal.NewFromFloat(summary.WebSearchPrice).
-			Div(decimal.NewFromInt(1000)).
-			Mul(dGroupRatio).
-			Mul(dQuotaPerUnit))
+		counts[dto.BuildInToolWebSearchPreview] = 1
 	}
-
-	summary.ClaudeWebSearchCallCount = ctx.GetInt("claude_web_search_requests")
-	if summary.ClaudeWebSearchCallCount > 0 {
-		summary.ClaudeWebSearchPrice = operation_setting.GetToolPrice("web_search")
-		surcharge = surcharge.Add(decimal.NewFromFloat(summary.ClaudeWebSearchPrice).
-			Div(decimal.NewFromInt(1000)).
-			Mul(dGroupRatio).
-			Mul(dQuotaPerUnit).
-			Mul(decimal.NewFromInt(int64(summary.ClaudeWebSearchCallCount))))
-	}
-
-	if relayInfo.ResponsesUsageInfo != nil {
-		if fileSearchTool, exists := relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolFileSearch]; exists && fileSearchTool.CallCount > 0 {
-			summary.FileSearchCallCount = fileSearchTool.CallCount
-			summary.FileSearchPrice = operation_setting.GetToolPrice("file_search")
-			surcharge = surcharge.Add(decimal.NewFromFloat(summary.FileSearchPrice).
-				Mul(decimal.NewFromInt(int64(fileSearchTool.CallCount))).
-				Div(decimal.NewFromInt(1000)).
-				Mul(dGroupRatio).
-				Mul(dQuotaPerUnit))
+	// Retain the legacy caller contract, but an explicit upstream zero wins.
+	if _, exists := counts[dto.BuildInToolWebSearch]; !exists {
+		if count := ctx.GetInt("claude_web_search_requests"); count > 0 {
+			counts[dto.BuildInToolWebSearch] = count
 		}
 	}
+	names := make([]string, 0, len(counts))
+	for name := range counts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var webSearchPriceTotal float64
+	for _, name := range names {
+		count := counts[name]
+		if count <= 0 || name == "image_generation" {
+			continue
+		}
+		if count > relaycommon.MaxBillableToolCallCount {
+			count = relaycommon.MaxBillableToolCallCount
+		}
+		price := operation_setting.GetToolPriceForModel(name, summary.ModelName)
+		if price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+			continue
+		}
+		summary.ToolSurchargeItems = append(summary.ToolSurchargeItems, ToolSurchargeItem{Name: name, Count: count, Price: price})
+		surcharge = surcharge.Add(decimal.NewFromFloat(price).
+			Mul(decimal.NewFromInt(int64(count))).Div(decimal.NewFromInt(1000)).Mul(dGroupRatio).Mul(dQuotaPerUnit))
+		switch name {
+		case dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview:
+			summary.WebSearchCallCount += count
+			webSearchPriceTotal += price * float64(count)
+		case dto.BuildInToolFileSearch:
+			summary.FileSearchCallCount = count
+			summary.FileSearchPrice = price
+		}
+	}
+	if summary.WebSearchCallCount > 0 {
+		summary.WebSearchPrice = webSearchPriceTotal / float64(summary.WebSearchCallCount)
+	}
+	summary.ExecutedToolSurchargeQuota = surcharge
 
 	if ctx.GetBool("image_generation_call") {
 		if isImageGenerationOnlyBillingModel(summary.ModelName) {
@@ -322,32 +340,34 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		promptQuota := baseTokens.Add(cachedTokensWithRatio).Add(imageTokensWithRatio).Add(cachedCreationTokensWithRatio)
 		completionQuota := dCompletionTokens.Mul(dCompletionRatio)
 		quotaCalculateDecimal := promptQuota.Add(completionQuota).Mul(ratio)
-		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(audioInputQuota)
+		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota.Sub(summary.ExecutedToolSurchargeQuota))
 
 		if len(relayInfo.PriceData.OtherRatios) > 0 {
 			for _, otherRatio := range relayInfo.PriceData.OtherRatios {
 				quotaCalculateDecimal = quotaCalculateDecimal.Mul(decimal.NewFromFloat(otherRatio))
 			}
 		}
+		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ExecutedToolSurchargeQuota)
 
 		if !ratio.IsZero() && quotaCalculateDecimal.LessThanOrEqual(decimal.Zero) {
 			quotaCalculateDecimal = decimal.NewFromInt(1)
 		}
-		summary.Quota = int(quotaCalculateDecimal.Round(0).IntPart())
+		summary.Quota = quotaFromDecimalSaturating(quotaCalculateDecimal)
 	} else {
 		quotaCalculateDecimal := dModelPrice.Mul(dQuotaPerUnit).Mul(dGroupRatio)
-		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(audioInputQuota)
+		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota.Sub(summary.ExecutedToolSurchargeQuota))
 		if len(relayInfo.PriceData.OtherRatios) > 0 {
 			for _, otherRatio := range relayInfo.PriceData.OtherRatios {
 				quotaCalculateDecimal = quotaCalculateDecimal.Mul(decimal.NewFromFloat(otherRatio))
 			}
 		}
-		summary.Quota = int(quotaCalculateDecimal.Round(0).IntPart())
+		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ExecutedToolSurchargeQuota)
+		summary.Quota = quotaFromDecimalSaturating(quotaCalculateDecimal)
 	}
 
-	if summary.TotalTokens == 0 {
+	if !summary.hasBillableUsage() {
 		summary.Quota = 0
 	} else if !ratio.IsZero() && summary.Quota == 0 {
 		summary.Quota = 1
@@ -760,6 +780,11 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	adminRejectReason := common.GetContextKeyString(ctx, constant.ContextKeyAdminRejectReason)
 	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+	if unconfirmedClaudeMessagesUsage {
+		// Missing Claude usage refunds the model charge. Completed tools have
+		// their own upstream evidence and retain only their actual surcharge.
+		summary.Quota = quotaFromDecimalSaturating(summary.ExecutedToolSurchargeQuota)
+	}
 
 	var tieredResult *billingexpr.TieredResult
 	tieredBillingApplied := false
@@ -796,20 +821,20 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 			tieredResult = tieredRes
 			summary.Quota = composeTieredTextQuota(relayInfo, summary, tieredQuota, tieredRes)
 			if estimatedGPTTextUsage && summary.TotalTokens == 0 && !perCallExpression {
-				summary.Quota = 0
+				summary.Quota = quotaFromDecimalSaturating(summary.ToolCallSurchargeQuota)
 			}
 		}
 	}
 
 	settledFromReservation := false
 	if perCallExpression && !authoritativeUsage && !unconfirmedClaudeMessagesUsage && summary.TotalTokens == 0 {
-		summary.Quota = frozenTextReservationQuota(relayInfo)
+		summary.Quota = composeTieredTextQuota(relayInfo, summary, frozenTextReservationQuota(relayInfo), nil)
 		tieredResult = nil
 		settledFromReservation = true
 	}
 	if estimatedGPTTextUsage && relayInfo.PreservePreConsumedQuota {
-		if frozenQuota := frozenTextReservationQuota(relayInfo); frozenQuota > 0 && summary.Quota > frozenQuota {
-			summary.Quota = frozenQuota
+		if frozenQuota := frozenTextReservationQuota(relayInfo); frozenQuota > 0 && summary.Quota > composeTieredTextQuota(relayInfo, summary, frozenQuota, nil) {
+			summary.Quota = composeTieredTextQuota(relayInfo, summary, frozenQuota, nil)
 			settledFromReservation = true
 			logger.LogWarn(ctx, "unconfirmed GPT text usage exceeded reservation; capping settlement at pre-consumed quota")
 		}
@@ -822,7 +847,7 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		shouldKeepReservationForAcceptedDisconnect(relayInfo, authoritativeUsage)
 	if keepReservationForAcceptedDisconnect {
 		if frozenQuota := frozenTextReservationQuota(relayInfo); frozenQuota > 0 {
-			summary.Quota = frozenQuota
+			summary.Quota = composeTieredTextQuota(relayInfo, summary, frozenQuota, nil)
 			settledFromReservation = true
 			extraContent = append(extraContent, "accepted stream disconnected without authoritative usage; fixed per-call price retained")
 		}
@@ -835,14 +860,10 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		}
 	}
 
-	if summary.WebSearchCallCount > 0 {
-		extraContent = append(extraContent, fmt.Sprintf("Web Search 调用 %d 次，调用花费 %s", summary.WebSearchCallCount, decimal.NewFromFloat(summary.WebSearchPrice).Mul(decimal.NewFromInt(int64(summary.WebSearchCallCount))).Div(decimal.NewFromInt(1000)).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).String()))
-	}
-	if summary.ClaudeWebSearchCallCount > 0 {
-		extraContent = append(extraContent, fmt.Sprintf("Claude Web Search 调用 %d 次，调用花费 %s", summary.ClaudeWebSearchCallCount, decimal.NewFromFloat(summary.ClaudeWebSearchPrice).Div(decimal.NewFromInt(1000)).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).Mul(decimal.NewFromInt(int64(summary.ClaudeWebSearchCallCount))).String()))
-	}
-	if summary.FileSearchCallCount > 0 {
-		extraContent = append(extraContent, fmt.Sprintf("File Search 调用 %d 次，调用花费 %s", summary.FileSearchCallCount, decimal.NewFromFloat(summary.FileSearchPrice).Mul(decimal.NewFromInt(int64(summary.FileSearchCallCount))).Div(decimal.NewFromInt(1000)).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).String()))
+	for _, item := range summary.ToolSurchargeItems {
+		cost := decimal.NewFromFloat(item.Price).Mul(decimal.NewFromInt(int64(item.Count))).Div(decimal.NewFromInt(1000)).
+			Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit))
+		extraContent = append(extraContent, fmt.Sprintf("%s 计费数量 %d，工具花费 %s", item.Name, item.Count, cost.String()))
 	}
 	if summary.AudioInputPrice > 0 && summary.AudioTokens > 0 {
 		extraContent = append(extraContent, fmt.Sprintf("Audio Input 花费 %s", decimal.NewFromFloat(summary.AudioInputPrice).Div(decimal.NewFromInt(1000000)).Mul(decimal.NewFromInt(int64(summary.AudioTokens))).Mul(decimal.NewFromFloat(summary.GroupRatio)).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).String()))
@@ -854,7 +875,7 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	refundUnconfirmedFailedStream := !unconfirmedClaudeMessagesUsage && isFailedTextStreamRefundEligible(ctx, relayInfo) &&
 		shouldRefundUnconfirmedFailedStream(relayInfo, authoritativeUsage)
 	if refundUnconfirmedFailedStream {
-		summary.Quota = 0
+		summary.Quota = quotaFromDecimalSaturating(summary.ExecutedToolSurchargeQuota)
 		settledFromReservation = false
 		extraContent = append(extraContent, "unconfirmed failed stream; pre-consumed quota refunded")
 	}
@@ -867,7 +888,7 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		}
 	}
 
-	if summary.TotalTokens == 0 && !summary.ImageGenerationOnlyBilling && !perCallExpression && !retainedSubmission {
+	if !summary.hasBillableUsage() && !summary.ImageGenerationOnlyBilling && !perCallExpression && !retainedSubmission {
 		extraContent = append(extraContent, "上游没有返回计费信息，无法扣费（可能是上游超时）")
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, summary.ModelName, relayInfo.FinalPreConsumedQuota))
 	} else {
@@ -959,6 +980,9 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		other["file_search"] = true
 		other["file_search_call_count"] = summary.FileSearchCallCount
 		other["file_search_price"] = summary.FileSearchPrice
+	}
+	if len(summary.ToolSurchargeItems) > 0 {
+		other["tool_surcharges"] = summary.ToolSurchargeItems
 	}
 	if summary.AudioInputPrice > 0 && summary.AudioTokens > 0 {
 		other["audio_input_seperate_price"] = true

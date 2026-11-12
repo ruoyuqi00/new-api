@@ -43,6 +43,7 @@ import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { readToolSurcharges } from '../../../../../../shared/tool-surcharges'
 import type { UsageLog } from '../../data/schema'
 import {
   parseLogOther,
@@ -297,12 +298,28 @@ function BillingBreakdown(props: {
     }
   }
 
+  const toolSurcharges = readToolSurcharges(other.tool_surcharges)
+  for (const item of toolSurcharges ?? []) {
+    rows.push({
+      label: t('{{tool}} billable units', { tool: item.name }),
+      value: item.count.toLocaleString(),
+    })
+    rows.push({
+      label: t('{{tool}} unit price', { tool: item.name }),
+      value: `${fmtPrice(item.price)}/1K`,
+    })
+    rows.push({
+      label: t('{{tool}} fee', { tool: item.name }),
+      value: fmtPrice((item.count * item.price * (effectiveGR ?? 1)) / 1000),
+    })
+  }
+
   const webSearchFee = getToolFeeBreakdown(
     other.web_search_call_count,
     other.web_search_price,
     effectiveGR
   )
-  if (other.web_search && webSearchFee) {
+  if (toolSurcharges === null && other.web_search && webSearchFee) {
     rows.push({
       label: t('Web Search Calls'),
       value: webSearchFee.callCount.toLocaleString(),
@@ -322,7 +339,7 @@ function BillingBreakdown(props: {
     other.file_search_price,
     effectiveGR
   )
-  if (other.file_search && fileSearchFee) {
+  if (toolSurcharges === null && other.file_search && fileSearchFee) {
     rows.push({
       label: t('File Search Calls'),
       value: fileSearchFee.callCount.toLocaleString(),

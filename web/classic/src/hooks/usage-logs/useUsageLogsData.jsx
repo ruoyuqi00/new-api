@@ -42,6 +42,7 @@ import {
 import { ITEMS_PER_PAGE } from '../../constants';
 import { useTableCompactMode } from '../common/useTableCompactMode';
 import ParamOverrideEntry from '../../components/table/usage-logs/components/ParamOverrideEntry';
+import { readToolSurcharges } from '../../../../shared/tool-surcharges';
 
 export const useLogsData = () => {
   const { t } = useTranslation();
@@ -425,13 +426,31 @@ export const useLogsData = () => {
           value: other.cache_creation_tokens,
         });
       }
+      const toolSurcharges = readToolSurcharges(other?.tool_surcharges);
+      const billingOther = toolSurcharges === null ? other : {
+        ...other,
+        web_search: false, web_search_call_count: 0, web_search_price: 0,
+        file_search: false, file_search_call_count: 0, file_search_price: 0,
+      };
       if (logs[i].type === 2) {
+        for (const item of toolSurcharges ?? []) {
+          const userRatio = other?.user_group_ratio;
+          const groupRatio = Number.isFinite(userRatio) && userRatio !== -1 ? userRatio : (other?.group_ratio ?? 1);
+          expandDataLocal.push({
+            key: t('{{tool}} billable units', { tool: item.name }),
+            value: `${item.count.toLocaleString()} × $${item.price}/1K × ${groupRatio}`,
+          });
+          expandDataLocal.push({
+            key: t('{{tool}} fee', { tool: item.name }),
+            value: renderQuota(item.count * item.price * groupRatio / 1000 * Number(localStorage.getItem('quota_per_unit') || 500000), 6),
+          });
+        }
         if (!['tiered_expr', 'per_call_expr'].includes(other?.billing_mode)) {
           expandDataLocal.push({
             key: t('日志详情'),
             value: other?.claude
-              ? renderClaudeLogContent({ ...other, displayMode: billingDisplayMode })
-              : renderLogContent({ ...other, displayMode: billingDisplayMode }),
+              ? renderClaudeLogContent({ ...billingOther, displayMode: billingDisplayMode })
+              : renderLogContent({ ...billingOther, displayMode: billingDisplayMode }),
           });
         }
         if (logs[i]?.content) {
@@ -471,7 +490,7 @@ export const useLogsData = () => {
         let content = '';
         if (!isViolationFeeLog && !['tiered_expr', 'per_call_expr'].includes(other?.billing_mode)) {
           const logOpts = {
-            ...other,
+            ...billingOther,
             prompt_tokens: logs[i].prompt_tokens,
             completion_tokens: logs[i].completion_tokens,
             displayMode: billingDisplayMode,
@@ -487,7 +506,7 @@ export const useLogsData = () => {
             content = renderModelPrice(logOpts);
           }
           expandDataLocal.push({
-            key: t('计费过程'),
+            key: toolSurcharges === null ? t('计费过程') : t('Model charges'),
             value: content,
           });
         }

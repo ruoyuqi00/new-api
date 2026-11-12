@@ -1,10 +1,16 @@
 package operation_setting
 
 import (
+	"encoding/json"
+	"fmt"
+	"math"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"unicode"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/config"
 )
 
@@ -19,11 +25,19 @@ import (
 // Lookup order: longest prefix match → default → hardcoded fallback → 0
 // ---------------------------------------------------------------------------
 
+const ToolPriceOptionKey = "tool_price_setting.prices"
+
 var defaultToolPrices = map[string]float64{
 	"web_search":         10.0, // OpenAI web search (all models) / Claude web search
 	"web_search_preview": 10.0, // OpenAI web search preview (default: reasoning models)
 	"file_search":        2.5,  // OpenAI file search (Responses API)
 	"google_search":      14.0, // Gemini Grounding with Google Search
+	"bing_web_search":    14.0, // Azure-reported Bing search transactions
+	"x_search_posts":     5.0,
+	"x_search_profiles":  10.0,
+	"tool_search":        0,
+	"web_fetch":          0,
+	"code_execution":     0,
 }
 
 var defaultToolPriceOverrides = map[string]float64{
@@ -31,6 +45,7 @@ var defaultToolPriceOverrides = map[string]float64{
 	"web_search_preview:gpt-4.1*":      25.0,
 	"web_search_preview:gpt-4o-mini*":  25.0,
 	"web_search_preview:gpt-4.1-mini*": 25.0,
+	"web_search:grok*":                 5.0,
 }
 
 // ToolPriceSetting is managed by config.GlobalConfig.Register.
@@ -39,16 +54,7 @@ type ToolPriceSetting struct {
 }
 
 var toolPriceSetting = ToolPriceSetting{
-	Prices: func() map[string]float64 {
-		m := make(map[string]float64, len(defaultToolPrices)+len(defaultToolPriceOverrides))
-		for k, v := range defaultToolPrices {
-			m[k] = v
-		}
-		for k, v := range defaultToolPriceOverrides {
-			m[k] = v
-		}
-		return m
-	}(),
+	Prices: make(map[string]float64),
 }
 
 func init() {
@@ -61,34 +67,152 @@ func init() {
 // ---------------------------------------------------------------------------
 
 type prefixEntry struct {
-	prefix string
-	price  float64
+	prefix   string
+	price    float64
+	key      string
+	override bool
 }
 
 type toolPriceIndex struct {
-	defaults map[string]float64
-	prefixes map[string][]prefixEntry
+	defaults      map[string]float64
+	prefixes      map[string][]prefixEntry
+	configuration ToolPriceConfiguration
 }
 
 var currentIndex atomic.Pointer[toolPriceIndex]
+var toolPriceMutex sync.Mutex
+
+// ToolPriceConfiguration separates operator overrides from inherited prices.
+// Prices use USD per thousand calls; the normal quota and group conversion is
+// performed at settlement. A zero price disables only the matching rule.
+type ToolPriceConfiguration struct {
+	Defaults  map[string]float64 `json:"defaults"`
+	Overrides map[string]float64 `json:"overrides"`
+	Effective map[string]float64 `json:"effective"`
+	Unit      string             `json:"unit"`
+}
+
+func validToolPriceKey(key string) bool {
+	if key == "" || strings.IndexFunc(key, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return false
+	}
+	name, model, hasModel := strings.Cut(key, ":")
+	if name == "" || strings.Contains(name, "*") {
+		return false
+	}
+	for _, char := range name {
+		if char != '_' && char != '-' && char != '.' && (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') {
+			return false
+		}
+	}
+	if !hasModel {
+		return true
+	}
+	return strings.TrimSuffix(model, "*") != "" && !strings.ContainsAny(strings.TrimSuffix(model, "*"), ":*")
+}
+
+func decodeToolPricesJSON(value string) (map[string]float64, error) {
+	raw := json.RawMessage(strings.TrimSpace(value))
+	if common.GetJsonType(raw) != "object" {
+		return nil, fmt.Errorf("tool prices must be a JSON object")
+	}
+	if err := common.ValidateJSONTopLevelObjectUniqueKeys(raw); err != nil {
+		return nil, err
+	}
+	var entries map[string]json.RawMessage
+	if err := common.Unmarshal(raw, &entries); err != nil {
+		return nil, fmt.Errorf("invalid tool prices: %w", err)
+	}
+	prices := make(map[string]float64, len(entries))
+	for key, rawPrice := range entries {
+		if !validToolPriceKey(key) {
+			return nil, fmt.Errorf("invalid tool price key %q; use tool_name or tool_name:model_prefix*", key)
+		}
+		if name, _, _ := strings.Cut(key, ":"); name == "image_generation" {
+			return nil, fmt.Errorf("image generation uses model resolution pricing, not a per-tool price")
+		}
+		var price float64
+		if common.GetJsonType(rawPrice) != "number" {
+			return nil, fmt.Errorf("tool price %q must be a finite non-negative number", key)
+		}
+		if err := common.Unmarshal(rawPrice, &price); err != nil || price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+			return nil, fmt.Errorf("tool price %q must be a finite non-negative number", key)
+		}
+		prices[key] = price
+	}
+	return prices, nil
+}
+
+func ValidateToolPricesJSON(value string) error {
+	_, err := decodeToolPricesJSON(value)
+	return err
+}
+
+// LoadToolPricesFromJSONString replaces the entire operator configuration.
+// Parsing completes before publication, so rejected values leave billing intact.
+func LoadToolPricesFromJSONString(value string) error {
+	prices, err := decodeToolPricesJSON(value)
+	if err != nil {
+		return err
+	}
+	toolPriceMutex.Lock()
+	defer toolPriceMutex.Unlock()
+	toolPriceSetting.Prices = prices
+	currentIndex.Store(buildToolPriceIndex(prices))
+	return nil
+}
+
+func copyToolPrices(prices map[string]float64) map[string]float64 {
+	copy := make(map[string]float64, len(prices))
+	for key, price := range prices {
+		copy[key] = price
+	}
+	return copy
+}
+
+func GetToolPriceConfiguration() ToolPriceConfiguration {
+	configuration := currentIndex.Load().configuration
+	configuration.Defaults = copyToolPrices(configuration.Defaults)
+	configuration.Overrides = copyToolPrices(configuration.Overrides)
+	configuration.Effective = copyToolPrices(configuration.Effective)
+	return configuration
+}
+
+func IsBuiltInToolPriceKey(name string) bool {
+	_, builtIn := defaultToolPrices[name]
+	return builtIn || name == "image_generation"
+}
 
 // RebuildToolPriceIndex rebuilds the lookup index from the current config.
 // Called on init and after config updates. Not on the billing hot path.
 func RebuildToolPriceIndex() {
-	merged := make(map[string]float64, len(defaultToolPrices)+len(defaultToolPriceOverrides)+len(toolPriceSetting.Prices))
+	toolPriceMutex.Lock()
+	defer toolPriceMutex.Unlock()
+	currentIndex.Store(buildToolPriceIndex(toolPriceSetting.Prices))
+}
+
+func buildToolPriceIndex(prices map[string]float64) *toolPriceIndex {
+	defaults := make(map[string]float64, len(defaultToolPrices)+len(defaultToolPriceOverrides))
 	for k, v := range defaultToolPrices {
-		merged[k] = v
+		defaults[k] = v
 	}
 	for k, v := range defaultToolPriceOverrides {
-		merged[k] = v
+		defaults[k] = v
 	}
-	for k, v := range toolPriceSetting.Prices {
+	merged := copyToolPrices(defaults)
+	overrides := make(map[string]float64, len(prices))
+	for k, v := range prices {
+		if !validToolPriceKey(k) || v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			continue
+		}
+		overrides[k] = v
 		merged[k] = v
 	}
 
 	idx := &toolPriceIndex{
-		defaults: make(map[string]float64),
-		prefixes: make(map[string][]prefixEntry),
+		defaults:      make(map[string]float64),
+		prefixes:      make(map[string][]prefixEntry),
+		configuration: ToolPriceConfiguration{Defaults: defaults, Overrides: overrides, Effective: merged, Unit: "USD/1K billable units"},
 	}
 
 	for key, price := range merged {
@@ -100,18 +224,25 @@ func RebuildToolPriceIndex() {
 		toolName := key[:colonIdx]
 		modelPart := key[colonIdx+1:]
 		prefix := strings.TrimSuffix(modelPart, "*")
-		idx.prefixes[toolName] = append(idx.prefixes[toolName], prefixEntry{prefix: prefix, price: price})
+		_, override := overrides[key]
+		idx.prefixes[toolName] = append(idx.prefixes[toolName], prefixEntry{prefix: prefix, price: price, key: key, override: override})
 	}
 
 	for tool := range idx.prefixes {
 		entries := idx.prefixes[tool]
 		sort.Slice(entries, func(i, j int) bool {
+			if len(entries[i].prefix) == len(entries[j].prefix) {
+				if entries[i].override != entries[j].override {
+					return entries[i].override
+				}
+				return entries[i].key < entries[j].key
+			}
 			return len(entries[i].prefix) > len(entries[j].prefix)
 		})
 		idx.prefixes[tool] = entries
 	}
 
-	currentIndex.Store(idx)
+	return idx
 }
 
 // GetToolPriceForModel returns the price ($/1K calls) for a tool given a model name.

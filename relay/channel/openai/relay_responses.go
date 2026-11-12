@@ -71,6 +71,10 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		info.ChannelAffinityResponseID = strings.TrimSpace(responsesResponse.ID)
 		info.ChannelAffinityResponseIDObserved = true
 	}
+	for _, output := range responsesResponse.Output {
+		info.RecordResponsesToolOutput(&output)
+	}
+	info.ApplyVendorToolUsage(responseBody)
 
 	if responsesResponse.HasImageGenerationCall() {
 		c.Set("image_generation_call", true)
@@ -114,12 +118,6 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 	service.IOCopyBytesGracefully(c, resp, normalizedBody)
-	if info == nil || info.ResponsesUsageInfo == nil || info.ResponsesUsageInfo.BuiltInTools == nil {
-		return &usage, nil
-	}
-	for _, output := range responsesResponse.Output {
-		info.RecordResponsesBuiltInToolCall(output.Type, output.ID)
-	}
 	return &usage, nil
 }
 
@@ -181,6 +179,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
+		rawToolUsage := []byte(data)
 		if normalized, changed := normalizeCompletedImageGenerationStatus([]byte(data)); changed {
 			data = string(normalized)
 		}
@@ -201,6 +200,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		if isGPTModel && streamResponse.Type == codexRateLimitsEventType {
 			return
 		}
+		info.ObserveResponsesStreamToolUsage(&streamResponse, rawToolUsage)
 		if streamResponse.SequenceNumber != nil {
 			next := *streamResponse.SequenceNumber + 1
 			nextSequenceNumber = &next
@@ -216,9 +216,6 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			}
 			if streamResponse.Response.HasImageGenerationCall() {
 				imageGenerationSeen = true
-			}
-			for _, output := range streamResponse.Response.Output {
-				info.RecordResponsesBuiltInToolCall(output.Type, output.ID)
 			}
 			if streamResponse.Response.Usage != nil && !streamResponse.Response.HasImageGenerationCall() {
 				candidate := &dto.Usage{
@@ -507,8 +504,6 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 					imageGenerationSeen = true
 				}
 				switch streamResponse.Item.Type {
-				case dto.BuildInCallWebSearchCall, dto.BuildInCallFileSearchCall:
-					info.RecordResponsesBuiltInToolCall(streamResponse.Item.Type, streamResponse.Item.ID)
 				case dto.ResponsesOutputTypeImageGenerationCall:
 					c.Set("image_generation_call", true)
 					c.Set("image_generation_call_quality", streamResponse.Item.Quality)

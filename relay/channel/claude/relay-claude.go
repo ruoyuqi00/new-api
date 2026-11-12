@@ -585,13 +585,14 @@ func ResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.OpenAITextRe
 }
 
 type ClaudeResponseInfo struct {
-	ResponseId   string
-	Created      int64
-	Model        string
-	ResponseText strings.Builder
-	Usage        *dto.Usage
-	Done         bool
-	cacheUsage   channel2695CacheUsage
+	ResponseId        string
+	Created           int64
+	Model             string
+	ResponseText      strings.Builder
+	Usage             *dto.Usage
+	Done              bool
+	cacheUsage        channel2695CacheUsage
+	billableToolCalls map[int]*claudeBilledToolCall
 }
 
 func cacheCreationTokensForOpenAIUsage(usage *dto.Usage) int {
@@ -835,6 +836,10 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if metadataErr != nil {
 		return metadataErr
 	}
+	if claudeResponse.Type == "message_start" || claudeResponse.Type == "message_delta" {
+		recordClaudeServerToolUsage(info, []byte(upstreamData))
+	}
+	observeClaudeStreamToolUsage(info, claudeInfo, []byte(upstreamData))
 	if info.RelayFormat == types.RelayFormatClaude {
 		if claudeResponse.Type == "message_start" {
 			// message_start, 获取usage
@@ -1073,9 +1078,8 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		responseData = data
 	}
 
-	if claudeResponse.Usage != nil && claudeResponse.Usage.ServerToolUse != nil && claudeResponse.Usage.ServerToolUse.WebSearchRequests > 0 {
-		c.Set("claude_web_search_requests", claudeResponse.Usage.ServerToolUse.WebSearchRequests)
-	}
+	recordClaudeServerToolUsage(info, []byte(upstreamData))
+	recordClaudeResponseToolUsage(info, []byte(upstreamData), claudeResponse.StopReason)
 
 	service.IOCopyBytesGracefully(c, httpResp, responseData)
 	// IOCopyBytesGracefully does not expose client delivery confirmation. The

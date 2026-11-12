@@ -19,6 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  'Image generation uses model resolution pricing, not per-tool prices.',
+  'Tool prices must be a JSON object.',
+  'Tool prices must be finite nonnegative numbers.',
+  'Use tool_name or tool_name:model-prefix* without spaces.',
+  'Duplicate tool identifiers are not allowed.',
   'Enter a JSON object mapping model names to nonnegative safe integers.',
   'Enter a JSON object mapping safety categories to supported threshold strings.',
   'Unfinished responses',

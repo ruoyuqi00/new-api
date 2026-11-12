@@ -148,6 +148,7 @@ func closestXAIImageAspectRatio(modelName string, requested float64) string {
 }
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
+	info.VendorToolUsage = xaiResponsesToolUsage
 }
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {

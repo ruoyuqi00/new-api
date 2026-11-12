@@ -16,12 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banner,
   Button,
   Input,
-  InputNumber,
   Radio,
   RadioGroup,
   Table,
@@ -31,253 +30,298 @@ import {
 import { IconCopy, IconDelete, IconPlus } from '@douyinfe/semi-icons';
 import { useTranslation } from 'react-i18next';
 import { API, copy, showError, showSuccess } from '../../../helpers';
-
-const { Text } = Typography;
+import {
+  mergeToolPriceRows,
+  parseToolPrices,
+  toolPriceRowsToObject,
+  toolPricesToRows,
+} from '../../../../../shared/tool-prices';
 
 const OPTION_KEY = 'tool_price_setting.prices';
+const { Text } = Typography;
 
-const DEFAULT_PRICES = {
-  web_search: 10.0,
-  web_search_preview: 10.0,
-  'web_search_preview:gpt-4o*': 25.0,
-  'web_search_preview:gpt-4.1*': 25.0,
-  'web_search_preview:gpt-4o-mini*': 25.0,
-  'web_search_preview:gpt-4.1-mini*': 25.0,
-  file_search: 2.5,
-  google_search: 14.0,
-};
-
-function rowsToObject(rows) {
-  const prices = {};
-  for (const row of rows) {
-    const k = row.key.trim();
-    if (!k) continue;
-    prices[k] = Number(row.price) || 0;
-  }
-  return prices;
-}
-
-function objectToRows(prices) {
-  return Object.entries(prices).map(([key, price], i) => ({
-    id: i,
-    key,
-    price,
-  }));
-}
-
-export default function ToolPriceSettings({ options }) {
+function ToolPriceEditor({ configuration, onSaved }) {
   const { t } = useTranslation();
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(() =>
+    toolPricesToRows(configuration.overrides),
+  );
   const [mode, setMode] = useState('visual');
-  const [jsonText, setJsonText] = useState('');
-  const [jsonError, setJsonError] = useState('');
+  const [jsonText, setJsonText] = useState(() =>
+    JSON.stringify(configuration.overrides, null, 2),
+  );
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let prices = {};
+  const nextRow = useRef(0);
+  const draft = useMemo(() => {
     try {
-      const raw = options?.[OPTION_KEY];
-      if (raw) {
-        prices = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      }
-    } catch {
-      prices = {};
+      return {
+        prices:
+          mode === 'json'
+            ? parseToolPrices(jsonText)
+            : toolPriceRowsToObject(rows),
+        error: '',
+      };
+    } catch (error) {
+      return { prices: null, error: error.message };
     }
+  }, [jsonText, mode, rows]);
+  const displayedRows = useMemo(
+    () => mergeToolPriceRows(configuration.defaults, rows),
+    [configuration.defaults, rows],
+  );
 
-    if (!prices || Object.keys(prices).length === 0) {
-      prices = { ...DEFAULT_PRICES };
+  const updateRow = (row, field, value) => {
+    if (row.inherited) {
+      const newRow = {
+        id: row.id,
+        key: row.key,
+        price: row.price,
+        [field]: value,
+      };
+      setRows((current) => [...current, newRow]);
+      return;
     }
-
-    setRows(objectToRows(prices));
-    setJsonText(JSON.stringify(prices, null, 2));
-  }, [options]);
-
-  const syncToJson = (nextRows) => {
-    setRows(nextRows);
-    setJsonText(JSON.stringify(rowsToObject(nextRows), null, 2));
-    setJsonError('');
+    setRows((current) =>
+      current.map((entry) =>
+        entry.id === row.id ? { ...entry, [field]: value } : entry,
+      ),
+    );
   };
-
-  const syncToVisual = (text) => {
-    setJsonText(text);
-    try {
-      const parsed = JSON.parse(text);
-      if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed === null) {
-        setJsonError(t('JSON 必须是对象'));
-        return;
-      }
-      setRows(objectToRows(parsed));
-      setJsonError('');
-    } catch (e) {
-      setJsonError(e.message);
-    }
+  const toggleMode = (value) => {
+    if (!draft.prices) return;
+    if (value === 'json') setJsonText(JSON.stringify(draft.prices, null, 2));
+    else setRows(toolPricesToRows(draft.prices));
+    setMode(value);
   };
-
-  const updateRow = (id, field, value) => {
-    syncToJson(rows.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
-  };
-
-  const addRow = () => {
-    syncToJson([...rows, { id: Date.now(), key: '', price: 0 }]);
-  };
-
-  const removeRow = (id) => {
-    syncToJson(rows.filter((r) => r.id !== id));
-  };
-
-  const resetToDefault = () => {
-    syncToJson(objectToRows(DEFAULT_PRICES));
-  };
-
-  const currentPrices = useMemo(() => rowsToObject(rows), [rows]);
-
-  const handleSave = async () => {
+  const save = async () => {
+    if (!draft.prices) return;
     setSaving(true);
     try {
-      const res = await API.put('/api/option/', {
+      const response = await API.put('/api/option/', {
         key: OPTION_KEY,
-        value: JSON.stringify(currentPrices),
+        value: JSON.stringify(draft.prices),
       });
-      if (res.data.success) {
-        showSuccess(t('保存成功'));
-      } else {
-        showError(res.data.message || t('保存失败'));
+      if (!response.data.success) {
+        throw new Error(response.data.message || t('保存失败'));
       }
-    } catch (e) {
-      showError(e.message);
+      showSuccess(t('保存成功'));
+      onSaved({ ...configuration, overrides: draft.prices });
+    } catch (error) {
+      showError(error.message);
     } finally {
       setSaving(false);
     }
   };
-
   const columns = [
     {
       title: t('工具标识'),
       dataIndex: 'key',
-      render: (text, record) => (
+      render: (_, row) => (
         <Input
-          value={text}
-          placeholder='web_search_preview:gpt-4o*'
-          onChange={(val) => updateRow(record.id, 'key', val)}
-          style={{ width: '100%' }}
+          aria-label={t('工具标识')}
+          value={row.key}
+          readOnly={row.inherited || row.id.startsWith('default:')}
+          disabled={saving}
+          placeholder='tool_search:claude-opus*'
+          onChange={(value) => updateRow(row, 'key', value)}
         />
       ),
     },
     {
-      title: t('价格') + ' ($/1K' + t('次') + ')',
-      dataIndex: 'price',
-      width: 160,
-      render: (val, record) => (
-        <InputNumber
-          value={val}
+      title: t('Price (USD/1K billable units)'),
+      width: 180,
+      render: (_, row) => (
+        <Input
+          aria-label={t('Price (USD/1K billable units)')}
+          type='number'
           min={0}
-          step={0.5}
-          onChange={(v) => updateRow(record.id, 'price', v ?? 0)}
-          style={{ width: '100%' }}
+          step='any'
+          value={row.price}
+          disabled={saving}
+          onChange={(value) => updateRow(row, 'price', value)}
         />
       ),
+    },
+    {
+      title: t('Source'),
+      width: 100,
+      render: (_, row) => (row.inherited ? t('Inherited') : t('Override')),
     },
     {
       title: t('操作'),
-      width: 60,
-      render: (_, record) => (
+      width: 70,
+      render: (_, row) => (
         <Button
           icon={<IconDelete />}
-          type='danger'
           theme='borderless'
-          size='small'
-          onClick={() => removeRow(record.id)}
+          type='danger'
+          disabled={row.inherited || saving}
+          aria-label={t('Delete override')}
+          onClick={() =>
+            setRows((current) => current.filter((entry) => entry.id !== row.id))
+          }
         />
       ),
     },
   ];
-
   return (
-    <div style={{ maxWidth: 700 }}>
+    <div style={{ maxWidth: 900 }}>
       <Banner
         type='info'
         description={
           <>
-            <div>{t('配置各工具的调用价格（$/1K次调用）。按次计费模型不额外收取工具费用。')}</div>
-            <div style={{ marginTop: 4 }}>
-              <Text strong>{t('格式')}：</Text>
-              <code>web_search_preview</code> {t('为默认价格')}，
-              <code>web_search_preview:gpt-4o*</code> {t('为模型前缀覆盖')}
-            </div>
+            <p>
+              {t(
+                'Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.',
+              )}
+            </p>
+            <p>
+              {t(
+                'Most tools use reported calls. x_search_posts uses posts, x_search_profiles uses profiles. code_execution uses reported requests, not container time.',
+              )}
+            </p>
+            <p>
+              {t(
+                'Set a price to 0 to disable that surcharge. Token charges still apply. Unpriced local tools have no additional call fee.',
+              )}
+            </p>
+            <p>
+              {t(
+                'Model overrides use tool_name:model-prefix*. The longest matching prefix takes priority, including a price of 0.',
+              )}
+            </p>
+            <p>
+              {t(
+                'Inherited prices come from the server. Editing creates an override; deleting an override restores inheritance. JSON contains overrides only.',
+              )}
+            </p>
           </>
         }
         style={{ marginBottom: 16 }}
       />
-
       <RadioGroup
         type='button'
         size='small'
         value={mode}
-        onChange={(e) => setMode(e.target.value)}
+        disabled={!!draft.error || saving}
+        onChange={(event) => toggleMode(event.target.value)}
         style={{ marginBottom: 12 }}
       >
         <Radio value='visual'>{t('可视化')}</Radio>
         <Radio value='json'>JSON</Radio>
       </RadioGroup>
-
       {mode === 'visual' ? (
-        <>
-          <Table
-            dataSource={rows}
-            columns={columns}
-            pagination={false}
-            size='small'
-            rowKey='id'
-          />
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <Button icon={<IconPlus />} onClick={addRow}>
-              {t('添加')}
-            </Button>
-            <Button theme='borderless' onClick={resetToDefault}>
-              {t('恢复默认')}
-            </Button>
-          </div>
-        </>
+        <Table
+          dataSource={displayedRows}
+          columns={columns}
+          pagination={false}
+          size='small'
+          rowKey='id'
+        />
       ) : (
-        <>
-          <TextArea
-            value={jsonText}
-            onChange={syncToVisual}
-            autosize={{ minRows: 8, maxRows: 20 }}
-            style={{ fontFamily: 'monospace', fontSize: 13 }}
-          />
-          {jsonError && (
-            <Text type='danger' size='small' style={{ display: 'block', marginTop: 4 }}>
-              {jsonError}
-            </Text>
-          )}
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <Button
-              icon={<IconCopy />}
-              size='small'
-              theme='borderless'
-              onClick={() => { copy(jsonText, t('JSON')); }}
-            >
-              {t('复制')}
-            </Button>
-            <Button size='small' theme='borderless' onClick={resetToDefault}>
-              {t('恢复默认')}
-            </Button>
-          </div>
-        </>
+        <TextArea
+          aria-label={t('Tool price overrides JSON')}
+          value={jsonText}
+          disabled={saving}
+          onChange={setJsonText}
+          autosize={{ minRows: 12, maxRows: 24 }}
+          style={{ fontFamily: 'monospace' }}
+        />
       )}
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+      {draft.error && (
+        <Text role='alert' type='danger'>
+          {t(draft.error)}
+        </Text>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        {mode === 'visual' && (
+          <Button
+            icon={<IconPlus />}
+            disabled={saving}
+            onClick={() => {
+              const row = {
+                id: `new:${++nextRow.current}`,
+                key: '',
+                price: '0',
+              };
+              setRows((current) => [...current, row]);
+            }}
+          >
+            {t('Add override')}
+          </Button>
+        )}
+        {mode === 'json' && (
+          <Button icon={<IconCopy />} onClick={() => copy(jsonText, t('JSON'))}>
+            {t('复制')}
+          </Button>
+        )}
+        <Button
+          theme='borderless'
+          disabled={saving}
+          onClick={() => {
+            setRows([]);
+            setJsonText('{}');
+          }}
+        >
+          {t('恢复默认')}
+        </Button>
         <Button
           theme='solid'
           type='primary'
           loading={saving}
-          disabled={mode === 'json' && !!jsonError}
-          onClick={handleSave}
+          disabled={!!draft.error}
+          onClick={save}
+          style={{ marginLeft: 'auto' }}
         >
           {t('保存')}
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function ToolPriceSettings({ options }) {
+  const { t } = useTranslation();
+  const [configuration, setConfiguration] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const optionValue = options?.[OPTION_KEY];
+  useEffect(() => {
+    const controller = new AbortController();
+    setFailed(false);
+    API.get('/api/option/tool-prices', {
+      signal: controller.signal,
+      disableDuplicate: true,
+    })
+      .then((response) => {
+        if (!response.data.success) throw new Error();
+        if (!controller.signal.aborted) setConfiguration(response.data.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [optionValue, loadAttempt]);
+  if (failed) {
+    return (
+      <Banner
+        type='danger'
+        description={
+          <>
+            {t('Unable to load tool prices')}{' '}
+            <Button onClick={() => setLoadAttempt((current) => current + 1)}>
+              {t('Retry')}
+            </Button>
+          </>
+        }
+      />
+    );
+  }
+  if (!configuration) return <p>{t('加载中...')}</p>;
+  return (
+    <ToolPriceEditor
+      key={JSON.stringify(configuration)}
+      configuration={configuration}
+      onSaved={setConfiguration}
+    />
   );
 }

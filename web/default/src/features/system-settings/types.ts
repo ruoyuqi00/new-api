@@ -39,6 +39,19 @@ export type UpdateOptionResponse = {
   message: string
 }
 
+export type ToolPriceConfiguration = {
+  defaults: Record<string, number>
+  overrides: Record<string, number>
+  effective: Record<string, number>
+  unit: string
+}
+
+export type ToolPriceConfigurationResponse = {
+  success: boolean
+  message?: string
+  data: ToolPriceConfiguration
+}
+
 export type SHKeeperNetwork = 'BNB-USDT' | 'USDT' | 'POLYGON-USDT'
 
 export type TokenPayNetwork =

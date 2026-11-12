@@ -182,6 +182,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var hasStreamSignal bool
 	var streamError *types.NewAPIError
 	var secondLastStreamData string // 存储倒数第二个stream data，用于音频模型
+	var toolUsage chatToolUsageAccumulator
 
 	// 检查是否为音频模型
 	isAudioModel := strings.Contains(strings.ToLower(model), "audio")
@@ -242,14 +243,20 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 			if info.RelayMode == relayconstant.RelayModeChatCompletions {
 				var streamResponse dto.ChatCompletionsStreamResponse
-				if err := common.UnmarshalJsonStr(data, &streamResponse); err == nil && oaiStreamChunkHasSignal(&streamResponse) {
-					hasStreamSignal = true
+				if err := common.UnmarshalJsonStr(data, &streamResponse); err == nil {
+					toolUsage.Observe([]byte(data), info)
+					if oaiStreamChunkHasSignal(&streamResponse) {
+						hasStreamSignal = true
+					}
 				}
 			} else if responseTextBuilder.Len() > 0 {
 				hasStreamSignal = true
 			}
 		}
 	})
+	if info.StreamStatus != nil && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone && !info.StreamStatus.HasErrors() && streamError == nil {
+		toolUsage.Commit(info)
+	}
 
 	if streamError != nil {
 		if !containStreamUsage {
@@ -382,6 +389,11 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	if !oaiTextResponseHasSignal(simpleResponse) {
 		return nil, types.NewOpenAIError(fmt.Errorf("empty OpenAI-compatible response"), types.ErrorCodeEmptyResponse, http.StatusBadGateway)
+	}
+	if info.RelayMode == relayconstant.RelayModeChatCompletions {
+		var toolUsage chatToolUsageAccumulator
+		toolUsage.Observe(responseBody, info)
+		toolUsage.Commit(info)
 	}
 
 	for _, choice := range simpleResponse.Choices {
