@@ -88,11 +88,25 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 
 	var instructionsParts []string
 	inputItems := make([]map[string]any, 0, len(req.Messages))
+	customCallIDs := make(map[string]bool)
 
 	for _, msg := range req.Messages {
 		role := strings.TrimSpace(msg.Role)
 		if role == "" {
 			continue
+		}
+		var toolItems []map[string]any
+		if role == "assistant" {
+			for _, call := range msg.ParseToolCalls() {
+				item, err := chatToolCallToResponsesItem(call)
+				if err != nil {
+					return nil, err
+				}
+				if item != nil {
+					toolItems = append(toolItems, item)
+					customCallIDs[call.ID] = call.Type == dto.CustomType
+				}
+			}
 		}
 
 		if role == "tool" || role == "function" {
@@ -119,8 +133,12 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 				continue
 			}
 
+			outputType := "function_call_output"
+			if customCallIDs[callID] {
+				outputType = "custom_tool_call_output"
+			}
 			inputItems = append(inputItems, map[string]any{
-				"type":    "function_call_output",
+				"type":    outputType,
 				"call_id": callID,
 				"output":  output,
 			})
@@ -162,26 +180,7 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 			item["content"] = ""
 			inputItems = append(inputItems, item)
 
-			if role == "assistant" {
-				for _, tc := range msg.ParseToolCalls() {
-					if strings.TrimSpace(tc.ID) == "" {
-						continue
-					}
-					if tc.Type != "" && tc.Type != "function" {
-						continue
-					}
-					name := strings.TrimSpace(tc.Function.Name)
-					if name == "" {
-						continue
-					}
-					inputItems = append(inputItems, map[string]any{
-						"type":      "function_call",
-						"call_id":   tc.ID,
-						"name":      name,
-						"arguments": tc.Function.Arguments,
-					})
-				}
-			}
+			inputItems = append(inputItems, toolItems...)
 			continue
 		}
 
@@ -189,26 +188,7 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 			item["content"] = msg.StringContent()
 			inputItems = append(inputItems, item)
 
-			if role == "assistant" {
-				for _, tc := range msg.ParseToolCalls() {
-					if strings.TrimSpace(tc.ID) == "" {
-						continue
-					}
-					if tc.Type != "" && tc.Type != "function" {
-						continue
-					}
-					name := strings.TrimSpace(tc.Function.Name)
-					if name == "" {
-						continue
-					}
-					inputItems = append(inputItems, map[string]any{
-						"type":      "function_call",
-						"call_id":   tc.ID,
-						"name":      name,
-						"arguments": tc.Function.Arguments,
-					})
-				}
-			}
+			inputItems = append(inputItems, toolItems...)
 			continue
 		}
 
@@ -254,26 +234,7 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 		item["content"] = contentParts
 		inputItems = append(inputItems, item)
 
-		if role == "assistant" {
-			for _, tc := range msg.ParseToolCalls() {
-				if strings.TrimSpace(tc.ID) == "" {
-					continue
-				}
-				if tc.Type != "" && tc.Type != "function" {
-					continue
-				}
-				name := strings.TrimSpace(tc.Function.Name)
-				if name == "" {
-					continue
-				}
-				inputItems = append(inputItems, map[string]any{
-					"type":      "function_call",
-					"call_id":   tc.ID,
-					"name":      name,
-					"arguments": tc.Function.Arguments,
-				})
-			}
-		}
+		inputItems = append(inputItems, toolItems...)
 	}
 
 	inputRaw, err := common.Marshal(inputItems)
@@ -291,30 +252,52 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 	if req.Tools != nil {
 		tools := make([]any, 0, len(req.Tools))
 		for _, tool := range req.Tools {
+			var definition map[string]json.RawMessage
 			switch tool.Type {
 			case "function":
-				function := map[string]any{
-					"type":        "function",
-					"name":        tool.Function.Name,
-					"description": tool.Function.Description,
-					"parameters":  tool.Function.Parameters,
+				data, err := common.Marshal(tool.Function)
+				if err != nil {
+					return nil, err
 				}
-				if tool.Function.Strict != nil {
-					function["strict"] = *tool.Function.Strict
+				if err := common.Unmarshal(data, &definition); err != nil {
+					return nil, err
 				}
-				tools = append(tools, function)
+				for key, raw := range tool.ExtraFields {
+					if _, exists := definition[key]; !exists {
+						definition[key] = raw
+					}
+				}
+			case dto.CustomType:
+				data := tool.Custom
+				if len(data) == 0 {
+					var err error
+					data, err = common.Marshal(tool.ExtraFields)
+					if err != nil {
+						return nil, err
+					}
+				}
+				if common.GetJsonType(data) != "object" || common.Unmarshal(data, &definition) != nil || common.GetJsonType(definition["name"]) != "string" || strings.TrimSpace(common.JsonRawMessageToString(definition["name"])) == "" {
+					return nil, fmt.Errorf("custom tool declaration requires a name and object definition")
+				}
+				for key, raw := range tool.ExtraFields {
+					if _, exists := definition[key]; !exists {
+						definition[key] = raw
+					}
+				}
 			default:
-				// Best-effort: keep original tool shape for unknown types.
-				var m map[string]json.RawMessage
-				if b, err := common.Marshal(tool); err == nil {
-					_ = common.Unmarshal(b, &m)
+				// Native Responses extensions keep their original top-level shape.
+				definition = make(map[string]json.RawMessage, len(tool.ExtraFields)+1)
+				if len(tool.Custom) > 0 && common.GetJsonType(tool.Custom) != "null" {
+					if common.GetJsonType(tool.Custom) != "object" || common.Unmarshal(tool.Custom, &definition) != nil {
+						return nil, fmt.Errorf("invalid tool definition: expected object")
+					}
 				}
-				if len(m) == 0 {
-					typeRaw, _ := common.Marshal(tool.Type)
-					m = map[string]json.RawMessage{"type": typeRaw}
+				for key, raw := range tool.ExtraFields {
+					definition[key] = raw
 				}
-				tools = append(tools, m)
 			}
+			definition["type"], _ = common.Marshal(tool.Type)
+			tools = append(tools, definition)
 		}
 		toolsRaw, _ = common.Marshal(tools)
 	}
@@ -331,26 +314,16 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 			}
 			if m == nil {
 				toolChoiceRaw, _ = common.Marshal(v)
-			} else if t, _ := m["type"].(string); t == "function" {
+			} else if t, _ := m["type"].(string); t == "function" || t == dto.CustomType {
 				// Chat: {"type":"function","function":{"name":"..."}}
 				// Responses: {"type":"function","name":"..."}
-				if name, ok := m["name"].(string); ok && name != "" {
-					toolChoiceRaw, _ = common.Marshal(map[string]any{
-						"type": "function",
-						"name": name,
-					})
-				} else if fn, ok := m["function"].(map[string]any); ok {
-					if name, ok := fn["name"].(string); ok && name != "" {
-						toolChoiceRaw, _ = common.Marshal(map[string]any{
-							"type": "function",
-							"name": name,
-						})
-					} else {
-						toolChoiceRaw, _ = common.Marshal(v)
+				if nested, ok := m[t].(map[string]any); ok {
+					for key, value := range nested {
+						m[key] = value
 					}
-				} else {
-					toolChoiceRaw, _ = common.Marshal(v)
+					delete(m, t)
 				}
+				toolChoiceRaw, _ = common.Marshal(m)
 			} else {
 				toolChoiceRaw, _ = common.Marshal(v)
 			}
@@ -413,4 +386,50 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 	}
 
 	return out, nil
+}
+
+func chatToolCallToResponsesItem(call dto.ToolCallRequest) (map[string]any, error) {
+	if strings.TrimSpace(call.ID) == "" {
+		if call.Type == dto.CustomType {
+			return nil, fmt.Errorf("custom tool call is missing id")
+		}
+		return nil, nil
+	}
+	item := map[string]any{"call_id": call.ID}
+	for key, raw := range call.ExtraFields {
+		item[key] = raw
+	}
+	switch call.Type {
+	case "", "function":
+		if strings.TrimSpace(call.Function.Name) == "" {
+			return nil, nil
+		}
+		for key, raw := range call.Function.ExtraFields {
+			if _, exists := item[key]; !exists {
+				item[key] = raw
+			}
+		}
+		item["type"], item["name"], item["arguments"] = "function_call", call.Function.Name, call.Function.Arguments
+	case dto.CustomType:
+		var custom map[string]json.RawMessage
+		if common.GetJsonType(call.Custom) != "object" || common.Unmarshal(call.Custom, &custom) != nil {
+			return nil, fmt.Errorf("custom tool call requires an object with name and string input")
+		}
+		name := strings.TrimSpace(common.JsonRawMessageToString(custom["name"]))
+		if common.GetJsonType(custom["name"]) != "string" || name == "" || common.GetJsonType(custom["input"]) != "string" {
+			return nil, fmt.Errorf("custom tool call requires name and string input")
+		}
+		for key, raw := range custom {
+			switch key {
+			case "type", "id", "call_id", "name", "input":
+			default:
+				item[key] = raw
+			}
+		}
+		item["type"], item["name"], item["input"] = "custom_tool_call", name, common.JsonRawMessageToString(custom["input"])
+	default:
+		return nil, fmt.Errorf("tool call type %q has no Responses conversion; use /v1/responses with its native tool format", call.Type)
+	}
+	item["call_id"] = call.ID
+	return item, nil
 }

@@ -15,6 +15,9 @@ import (
 )
 
 func ClaudeToOpenAIRequest(claudeRequest dto.ClaudeRequest, info *relaycommon.RelayInfo) (*dto.GeneralOpenAIRequest, error) {
+	if err := claudeRequest.ValidateChatToolCompatibility(); err != nil {
+		return nil, err
+	}
 	openAIRequest := dto.GeneralOpenAIRequest{
 		Model:       claudeRequest.Model,
 		Temperature: claudeRequest.Temperature,
@@ -36,7 +39,7 @@ func ClaudeToOpenAIRequest(claudeRequest dto.ClaudeRequest, info *relaycommon.Re
 
 	if isOpenRouter {
 		if effort := claudeRequest.GetEfforts(); effort != "" {
-			effortBytes, _ := json.Marshal(effort)
+			effortBytes, _ := common.Marshal(effort)
 			openAIRequest.Verbosity = effortBytes
 		}
 		if claudeRequest.Thinking != nil {
@@ -51,7 +54,7 @@ func ClaudeToOpenAIRequest(claudeRequest dto.ClaudeRequest, info *relaycommon.Re
 					Enabled: true,
 				}
 			}
-			reasoningJSON, err := json.Marshal(reasoning)
+			reasoningJSON, err := common.Marshal(reasoning)
 			if err != nil {
 				return nil, fmt.Errorf("failed to marshal reasoning: %w", err)
 			}
@@ -71,11 +74,41 @@ func ClaudeToOpenAIRequest(claudeRequest dto.ClaudeRequest, info *relaycommon.Re
 	} else if len(claudeRequest.StopSequences) > 1 {
 		openAIRequest.Stop = claudeRequest.StopSequences
 	}
+	if claudeRequest.ToolChoice != nil {
+		choice, err := common.Any2Type[dto.ClaudeToolChoice](claudeRequest.ToolChoice)
+		if err != nil {
+			return nil, fmt.Errorf("invalid Claude tool_choice: %w; use native /v1/messages", err)
+		}
+		switch choice.Type {
+		case "auto", "none":
+			openAIRequest.ToolChoice = choice.Type
+		case "any":
+			openAIRequest.ToolChoice = "required"
+		case "tool":
+			openAIRequest.ToolChoice = map[string]any{
+				"type": "function", "function": map[string]any{"name": choice.Name},
+			}
+		}
+		fields, err := common.Any2Type[map[string]json.RawMessage](claudeRequest.ToolChoice)
+		if err != nil {
+			return nil, err
+		}
+		if _, present := fields["disable_parallel_tool_use"]; present {
+			openAIRequest.ParallelTooCalls = common.GetPointer(!choice.DisableParallelToolUse)
+		}
+	}
 
 	// Convert tools
-	tools, _ := common.Any2Type[[]dto.Tool](claudeRequest.Tools)
+	tools, err := common.Any2Type[[]json.RawMessage](claudeRequest.Tools)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Claude tools: %w", err)
+	}
 	openAITools := make([]dto.ToolCallRequest, 0)
-	for _, claudeTool := range tools {
+	for _, rawTool := range tools {
+		var claudeTool dto.Tool
+		if err := common.Unmarshal(rawTool, &claudeTool); err != nil {
+			return nil, fmt.Errorf("invalid Claude function tool: %w", err)
+		}
 		openAITool := dto.ToolCallRequest{
 			Type: "function",
 			Function: dto.FunctionRequest{
@@ -84,6 +117,13 @@ func ClaudeToOpenAIRequest(claudeRequest dto.ClaudeRequest, info *relaycommon.Re
 				Parameters:  claudeTool.InputSchema,
 				Strict:      claudeTool.Strict,
 			},
+		}
+		var fields map[string]json.RawMessage
+		if err := common.Unmarshal(rawTool, &fields); err != nil {
+			return nil, err
+		}
+		if cacheControl := fields["cache_control"]; len(cacheControl) > 0 {
+			openAITool.ExtraFields = map[string]json.RawMessage{"cache_control": cacheControl}
 		}
 		openAITools = append(openAITools, openAITool)
 	}

@@ -45,18 +45,29 @@ func maybeMarkClaudeRefusal(c *gin.Context, stopReason string) {
 }
 
 func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRequest) (*dto.ClaudeRequest, error) {
+	if err := textRequest.ValidateClaudeToolCompatibility(); err != nil {
+		return nil, err
+	}
 	claudeTools := make([]any, 0, len(textRequest.Tools))
 
 	for _, tool := range textRequest.Tools {
-		if tool.Type == "function" && tool.Function.Parameters != nil {
-			claudeTool := dto.Tool{
-				Name:        tool.Function.Name,
-				Description: tool.Function.Description,
-				InputSchema: tool.Function.Parameters,
-				Strict:      tool.Function.Strict,
-			}
-			claudeTools = append(claudeTools, &claudeTool)
+		claudeTool := struct {
+			dto.Tool
+			CacheControl json.RawMessage `json:"cache_control,omitempty"`
+		}{
+			Tool: dto.Tool{
+				Name: tool.Function.Name, Description: tool.Function.Description,
+				InputSchema: tool.Function.Parameters, Strict: tool.Function.Strict,
+			},
+			CacheControl: tool.ExtraFields["cache_control"],
 		}
+		if len(claudeTool.CacheControl) == 0 {
+			claudeTool.CacheControl = tool.Function.ExtraFields["cache_control"]
+		}
+		if claudeTool.InputSchema == nil {
+			claudeTool.InputSchema = map[string]any{"type": "object"}
+		}
+		claudeTools = append(claudeTools, &claudeTool)
 	}
 
 	// Web search tool
@@ -401,7 +412,7 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 					for _, toolCall := range message.ParseToolCalls() {
 						inputObj := make(map[string]any)
 						if args := toolCall.Function.Arguments; args != "" {
-							if err := json.Unmarshal([]byte(args), &inputObj); err != nil {
+							if err := common.Unmarshal([]byte(args), &inputObj); err != nil {
 								common.SysLog("tool call function arguments is not a map[string]any: " + fmt.Sprintf("%v", toolCall.Function.Arguments))
 							}
 						}

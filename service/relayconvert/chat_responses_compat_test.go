@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -410,8 +411,12 @@ func TestResponsesStreamEventToChatChunksCustomToolAndReasoning(t *testing.T) {
 
 	require.Len(t, chunks, 5)
 	assert.Equal(t, "thinking", chunks[1].Choices[0].Delta.GetReasoningContent())
-	assert.Equal(t, "apply_patch", chunks[2].Choices[0].Delta.ToolCalls[0].Function.Name)
-	assert.Equal(t, "patch body", chunks[3].Choices[0].Delta.ToolCalls[0].Function.Arguments)
+	metadata, err := common.Marshal(chunks[2].Choices[0].Delta.ToolCalls[0])
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"index":0,"id":"call_custom","type":"custom","custom":{"name":"apply_patch"}}`, string(metadata))
+	input, err := common.Marshal(chunks[3].Choices[0].Delta.ToolCalls[0])
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"index":0,"type":"custom","custom":{"input":"patch body"}}`, string(input))
 	require.NotNil(t, chunks[4].Choices[0].FinishReason)
 	assert.Equal(t, "content_filter", *chunks[4].Choices[0].FinishReason)
 }

@@ -233,8 +233,8 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 					streamResponse.Response.Usage = nil
 					info.PreservePreConsumedQuota = true
 					info.StreamTerminalUsageSeen = false
-					if sanitized, marshalErr := common.Marshal(&streamResponse); marshalErr == nil {
-						data = string(sanitized)
+					if sanitized, deleteErr := sjson.Delete(data, "response.usage"); deleteErr == nil {
+						data = sanitized
 					}
 				}
 			}
@@ -276,8 +276,8 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 						usage = &dto.Usage{}
 						info.StreamTerminalUsageSeen = false
 						streamResponse.Response.Usage = nil
-						if sanitized, marshalErr := common.Marshal(&streamResponse); marshalErr == nil {
-							data = string(sanitized)
+						if sanitized, deleteErr := sjson.Delete(data, "response.usage"); deleteErr == nil {
+							data = sanitized
 						}
 					}
 					break

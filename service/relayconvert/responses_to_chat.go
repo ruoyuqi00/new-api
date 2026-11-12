@@ -83,14 +83,20 @@ func ResponsesResponseToChatCompletionsResponse(resp *dto.OpenAIResponsesRespons
 			if callId == "" {
 				callId = strings.TrimSpace(out.ID)
 			}
-			toolCalls = append(toolCalls, dto.ToolCallResponse{
-				ID:   callId,
-				Type: "function",
+			toolCall := dto.ToolCallResponse{
+				ID:        callId,
+				Type:      "function",
+				Namespace: out.Namespace,
 				Function: dto.FunctionResponse{
 					Name:      name,
 					Arguments: out.ArgumentsString(),
 				},
-			})
+			}
+			if out.Type == responsesOutputTypeCustomToolCall {
+				toolCall.Type = "custom"
+				toolCall.Custom = &dto.CustomToolCallResponse{Name: name, Input: out.Input}
+			}
+			toolCalls = append(toolCalls, toolCall)
 		}
 	}
 
@@ -239,15 +245,20 @@ type ResponsesToChatStreamState struct {
 }
 
 type responsesStreamTool struct {
-	Key        string
-	CallID     string
-	ItemID     string
-	Name       string
-	Arguments  string
-	Index      int
-	Sent       bool
-	NameSent   bool
-	ArgsSentAt int
+	Key           string
+	CallID        string
+	ItemID        string
+	Name          string
+	Type          string
+	Namespace     string
+	NamespaceSent bool
+	InputPresent  bool
+	InputSent     bool
+	Arguments     string
+	Index         int
+	Sent          bool
+	NameSent      bool
+	ArgsSentAt    int
 }
 
 func NewResponsesToChatStreamState(model string, includeUsage bool) *ResponsesToChatStreamState {
@@ -425,8 +436,14 @@ func (s *ResponsesToChatStreamState) toolItem(event *dto.ResponsesStreamResponse
 	if tool == nil {
 		return nil
 	}
-	args := event.Item.ArgumentsString()
-	if args != "" {
+	if tool.Type == responsesOutputTypeCustomToolCall {
+		if event.Item.Input != nil {
+			if event.Type != responsesEventOutputItemAdded || *event.Item.Input != "" || tool.Arguments == "" {
+				tool.Arguments = *event.Item.Input
+			}
+			tool.InputPresent = true
+		}
+	} else if args := event.Item.ArgumentsString(); args != "" {
 		tool.Arguments = args
 	}
 	return s.toolDelta(tool, "")
@@ -437,6 +454,9 @@ func (s *ResponsesToChatStreamState) toolArgumentsDelta(event *dto.ResponsesStre
 		return nil
 	}
 	tool := s.findToolForEvent(event)
+	if tool == nil && event.Type == responsesEventCustomToolInputDelta {
+		tool = s.ensureFallbackToolForEvent(event)
+	}
 	if tool == nil {
 		if event.OutputIndex != nil {
 			s.pendingArgsByOutputIndex[*event.OutputIndex] += event.Delta
@@ -446,6 +466,10 @@ func (s *ResponsesToChatStreamState) toolArgumentsDelta(event *dto.ResponsesStre
 		return nil
 	}
 	tool.Arguments += event.Delta
+	if event.Type == responsesEventCustomToolInputDelta {
+		tool.Type = responsesOutputTypeCustomToolCall
+		tool.InputPresent = true
+	}
 	return s.toolDelta(tool, event.Delta)
 }
 
@@ -456,6 +480,13 @@ func (s *ResponsesToChatStreamState) flushPendingTool(event *dto.ResponsesStream
 	}
 	if tool == nil {
 		return nil
+	}
+	if event.Type == responsesEventCustomToolInputDone {
+		tool.Type = responsesOutputTypeCustomToolCall
+		if event.Input != nil {
+			tool.Arguments = *event.Input
+			tool.InputPresent = true
+		}
 	}
 	return s.toolDelta(tool, "")
 }
@@ -520,6 +551,10 @@ func (s *ResponsesToChatStreamState) ensureToolForEvent(event *dto.ResponsesStre
 	if name := strings.TrimSpace(event.Item.Name); name != "" {
 		tool.Name = name
 	}
+	tool.Type = event.Item.Type
+	if event.Item.Namespace != "" {
+		tool.Namespace = event.Item.Namespace
+	}
 	return tool
 }
 
@@ -569,6 +604,9 @@ func (s *ResponsesToChatStreamState) ensureFallbackToolForEvent(event *dto.Respo
 		s.nextToolIndex++
 		s.toolByKey[key] = tool
 	}
+	if event.Type == responsesEventCustomToolInputDelta || event.Type == responsesEventCustomToolInputDone {
+		tool.Type = responsesOutputTypeCustomToolCall
+	}
 	if event.OutputIndex != nil {
 		s.outputIndexToKey[*event.OutputIndex] = key
 		if pending := s.pendingArgsByOutputIndex[*event.OutputIndex]; pending != "" {
@@ -591,12 +629,15 @@ func (s *ResponsesToChatStreamState) toolDelta(tool *responsesStreamTool, explic
 	if tool == nil {
 		return nil
 	}
+	if tool.Type == responsesOutputTypeCustomToolCall && tool.Name == "" {
+		return nil
+	}
 
 	argsDelta := explicitDelta
 	if argsDelta == "" && len(tool.Arguments) > tool.ArgsSentAt {
 		argsDelta = tool.Arguments[tool.ArgsSentAt:]
 	}
-	if tool.Sent && argsDelta == "" && (tool.Name == "" || tool.NameSent) {
+	if tool.Sent && argsDelta == "" && (tool.Name == "" || tool.NameSent) && (tool.Namespace == "" || tool.NamespaceSent) && (!tool.InputPresent || tool.InputSent) {
 		return nil
 	}
 
@@ -613,9 +654,29 @@ func (s *ResponsesToChatStreamState) toolDelta(tool *responsesStreamTool, explic
 		},
 	}
 	responseTool.SetIndex(tool.Index)
+	if tool.Type == responsesOutputTypeCustomToolCall {
+		responseTool.Type = "custom"
+		if tool.Sent {
+			responseTool.ID = ""
+		}
+		responseTool.Custom = &dto.CustomToolCallResponse{}
+		if argsDelta != "" || tool.InputPresent && !tool.InputSent {
+			responseTool.Custom.Input = &argsDelta
+			tool.InputSent = true
+		}
+	}
 	if !tool.NameSent && tool.Name != "" {
-		responseTool.Function.Name = tool.Name
+		if responseTool.Custom != nil {
+			responseTool.Custom.Name = tool.Name
+		} else {
+			responseTool.Function.Name = tool.Name
+		}
+		s.usageText.WriteString(tool.Name)
 		tool.NameSent = true
+	}
+	if !tool.NamespaceSent && tool.Namespace != "" {
+		responseTool.Namespace = tool.Namespace
+		tool.NamespaceSent = true
 	}
 	if !tool.Sent {
 		tool.Sent = true
@@ -623,9 +684,6 @@ func (s *ResponsesToChatStreamState) toolDelta(tool *responsesStreamTool, explic
 	if argsDelta != "" {
 		tool.ArgsSentAt += len(argsDelta)
 		s.usageText.WriteString(argsDelta)
-	}
-	if responseTool.Function.Name != "" {
-		s.usageText.WriteString(responseTool.Function.Name)
 	}
 
 	chunks = append(chunks, s.makeChunk(dto.ChatCompletionsStreamResponseChoiceDelta{
@@ -768,10 +826,13 @@ type ResponsesBufferedAccumulator struct {
 }
 
 type responsesBufferedTool struct {
-	CallID    string
-	ItemID    string
-	Name      string
-	Arguments strings.Builder
+	CallID       string
+	ItemID       string
+	Name         string
+	Type         string
+	Namespace    string
+	InputPresent bool
+	Arguments    strings.Builder
 }
 
 func NewResponsesBufferedAccumulator() *ResponsesBufferedAccumulator {
@@ -795,7 +856,13 @@ func (a *ResponsesBufferedAccumulator) ProcessEvent(event *dto.ResponsesStreamRe
 	case responsesEventOutputItemAdded, responsesEventOutputItemDone:
 		if event.Item != nil && isResponsesToolOutputType(event.Item.Type) {
 			tool := a.ensureTool(event)
-			if args := event.Item.ArgumentsString(); args != "" {
+			if event.Item.Type == responsesOutputTypeCustomToolCall && event.Item.Input != nil {
+				if event.Type != responsesEventOutputItemAdded || *event.Item.Input != "" || tool.Arguments.Len() == 0 {
+					tool.Arguments.Reset()
+					tool.Arguments.WriteString(*event.Item.Input)
+				}
+				tool.InputPresent = true
+			} else if args := event.Item.ArgumentsString(); event.Item.Type == responsesOutputTypeFunctionCall && args != "" {
 				tool.Arguments.Reset()
 				tool.Arguments.WriteString(args)
 			}
@@ -803,12 +870,32 @@ func (a *ResponsesBufferedAccumulator) ProcessEvent(event *dto.ResponsesStreamRe
 	case responsesEventFunctionArgsDelta, responsesEventCustomToolInputDelta:
 		if idx, ok := a.findToolIndex(event); ok {
 			a.tools[idx].Arguments.WriteString(event.Delta)
+			if event.Type == responsesEventCustomToolInputDelta {
+				a.tools[idx].InputPresent = true
+			}
 			return
 		}
 		if event.OutputIndex != nil {
 			a.pendingByOutputIndex[*event.OutputIndex] += event.Delta
 		} else if itemID := strings.TrimSpace(event.ItemID); itemID != "" {
 			a.pendingByItemID[itemID] += event.Delta
+		}
+	case responsesEventCustomToolInputDone:
+		if event.Input == nil {
+			return
+		}
+		if idx, ok := a.findToolIndex(event); ok {
+			a.tools[idx].Arguments.Reset()
+			a.tools[idx].Arguments.WriteString(*event.Input)
+			a.tools[idx].InputPresent = true
+			return
+		}
+		if event.OutputIndex != nil {
+			a.pendingByOutputIndex[*event.OutputIndex] = *event.Input
+			// A full done payload supersedes any earlier item-only deltas.
+			delete(a.pendingByItemID, strings.TrimSpace(event.ItemID))
+		} else if itemID := strings.TrimSpace(event.ItemID); itemID != "" {
+			a.pendingByItemID[itemID] = *event.Input
 		}
 	}
 }
@@ -846,39 +933,46 @@ func (a *ResponsesBufferedAccumulator) BuildOutput() []dto.ResponsesOutput {
 		if tool == nil {
 			continue
 		}
-		argsRaw, _ := common.Marshal(tool.Arguments.String())
-		out = append(out, dto.ResponsesOutput{
-			Type:      responsesOutputTypeFunctionCall,
+		item := dto.ResponsesOutput{
+			Type:      tool.Type,
 			ID:        tool.ItemID,
 			CallId:    tool.CallID,
 			Name:      tool.Name,
-			Arguments: argsRaw,
-		})
+			Namespace: tool.Namespace,
+		}
+		if tool.Type == responsesOutputTypeCustomToolCall {
+			if tool.InputPresent {
+				item.Input = common.GetPointer(tool.Arguments.String())
+			}
+		} else {
+			item.Arguments, _ = common.Marshal(tool.Arguments.String())
+		}
+		out = append(out, item)
 	}
 	return out
 }
 
 func (a *ResponsesBufferedAccumulator) ensureTool(event *dto.ResponsesStreamResponse) *responsesBufferedTool {
-	if idx, ok := a.findToolIndex(event); ok {
-		tool := a.tools[idx]
-		a.applyToolMetadata(tool, event)
-		return tool
+	idx, exists := a.findToolIndex(event)
+	if !exists {
+		idx = len(a.tools)
+		a.tools = append(a.tools, &responsesBufferedTool{})
 	}
-	tool := &responsesBufferedTool{}
+	tool := a.tools[idx]
 	a.applyToolMetadata(tool, event)
-	idx := len(a.tools)
-	a.tools = append(a.tools, tool)
 	if event.OutputIndex != nil {
 		a.outputIndexToToolIdx[*event.OutputIndex] = idx
-		if pending := a.pendingByOutputIndex[*event.OutputIndex]; pending != "" {
+		if pending, ok := a.pendingByOutputIndex[*event.OutputIndex]; ok {
 			tool.Arguments.WriteString(pending)
+			tool.InputPresent = tool.Type == responsesOutputTypeCustomToolCall
 			delete(a.pendingByOutputIndex, *event.OutputIndex)
 		}
 	}
 	if tool.ItemID != "" {
 		a.itemIDToToolIdx[tool.ItemID] = idx
-		if pending := a.pendingByItemID[tool.ItemID]; pending != "" {
+		if pending, ok := a.pendingByItemID[tool.ItemID]; ok {
 			tool.Arguments.WriteString(pending)
+			tool.InputPresent = tool.Type == responsesOutputTypeCustomToolCall
 			delete(a.pendingByItemID, tool.ItemID)
 		}
 	}
@@ -899,6 +993,10 @@ func (a *ResponsesBufferedAccumulator) applyToolMetadata(tool *responsesBuffered
 	}
 	if name := strings.TrimSpace(event.Item.Name); name != "" {
 		tool.Name = name
+	}
+	tool.Type = event.Item.Type
+	if event.Item.Namespace != "" {
+		tool.Namespace = event.Item.Namespace
 	}
 }
 

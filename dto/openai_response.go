@@ -122,10 +122,31 @@ func (c *ChatCompletionsStreamResponseChoiceDelta) SetReasoningContent(s string)
 
 type ToolCallResponse struct {
 	// Index is not nil only in chat completion chunk object
-	Index    *int             `json:"index,omitempty"`
-	ID       string           `json:"id,omitempty"`
-	Type     any              `json:"type"`
-	Function FunctionResponse `json:"function"`
+	Index     *int                    `json:"index,omitempty"`
+	ID        string                  `json:"id,omitempty"`
+	Type      any                     `json:"type"`
+	Function  FunctionResponse        `json:"function"`
+	Custom    *CustomToolCallResponse `json:"custom,omitempty"`
+	Namespace string                  `json:"namespace,omitempty"`
+}
+
+func (c ToolCallResponse) MarshalJSON() ([]byte, error) {
+	type toolCallResponse ToolCallResponse
+	if c.Type != "custom" && c.Custom == nil {
+		return common.Marshal(toolCallResponse(c))
+	}
+	return common.Marshal(struct {
+		Index     *int                    `json:"index,omitempty"`
+		ID        string                  `json:"id,omitempty"`
+		Type      any                     `json:"type"`
+		Custom    *CustomToolCallResponse `json:"custom,omitempty"`
+		Namespace string                  `json:"namespace,omitempty"`
+	}{c.Index, c.ID, c.Type, c.Custom, c.Namespace})
+}
+
+type CustomToolCallResponse struct {
+	Name  string  `json:"name,omitempty"`
+	Input *string `json:"input,omitempty"`
 }
 
 func (c *ToolCallResponse) SetIndex(i int) {
@@ -363,6 +384,8 @@ type ResponsesOutput struct {
 	CallId    string                   `json:"call_id,omitempty"`
 	Name      string                   `json:"name,omitempty"`
 	Arguments json.RawMessage          `json:"arguments,omitempty"`
+	Input     *string                  `json:"input,omitempty"`
+	Namespace string                   `json:"namespace,omitempty"`
 }
 
 // ArgumentsString returns function call arguments in the string form expected by Chat Completions.
@@ -415,6 +438,7 @@ type ResponsesStreamResponse struct {
 	SequenceNumber *int64                   `json:"sequence_number,omitempty"`
 	Response       *OpenAIResponsesResponse `json:"response,omitempty"`
 	Delta          string                   `json:"delta,omitempty"`
+	Input          *string                  `json:"input,omitempty"`
 	Item           *ResponsesOutput         `json:"item,omitempty"`
 	// - response.function_call_arguments.delta
 	// - response.function_call_arguments.done

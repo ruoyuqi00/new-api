@@ -134,11 +134,34 @@ func responsesRequestMessagesToChat(req *dto.OpenAIResponsesRequest) ([]dto.Mess
 		messages = append(messages, dto.Message{Role: "user", Content: input})
 		return messages, nil
 	case "array":
-		var items []map[string]any
+		var items []json.RawMessage
 		if err := common.Unmarshal(req.Input, &items); err != nil {
 			return nil, fmt.Errorf("invalid input array: %w", err)
 		}
-		for _, item := range items {
+		for _, raw := range items {
+			var item map[string]any
+			if err := common.Unmarshal(raw, &item); err != nil {
+				return nil, fmt.Errorf("invalid input item: %w", err)
+			}
+			kind, _ := item["type"].(string)
+			if kind == responsesInputTypeFunctionCall || kind == responsesInputTypeCustomToolCall {
+				var fields map[string]json.RawMessage
+				if err := common.Unmarshal(raw, &fields); err != nil {
+					return nil, err
+				}
+				for key, value := range fields {
+					switch key {
+					case "type", "id", "call_id", "name", "input", "arguments":
+						continue
+					}
+					// Tool metadata is opaque; avoid float64 conversion of counters
+					// and arbitrary schemas when moving it between protocols.
+					item[key] = value
+				}
+				if value := fields["arguments"]; len(value) > 0 && common.GetJsonType(value) != "string" && common.GetJsonType(value) != "null" {
+					item["arguments"] = value
+				}
+			}
 			nextMessages, err := responsesInputItemToChatMessages(item, messages)
 			if err != nil {
 				return nil, err
@@ -166,10 +189,26 @@ func responsesInputItemToChatMessages(item map[string]any, messages []dto.Messag
 			return nil, err
 		}
 		return appendToolCallToLastAssistant(messages, toolCall), nil
-	case responsesInputTypeFunctionCallOutput:
+	case responsesInputTypeFunctionCallOutput, "custom_tool_call_output":
 		callID := strings.TrimSpace(common.Interface2String(item["call_id"]))
+		if itemType == "custom_tool_call_output" {
+			found := false
+			for _, message := range messages {
+				for _, call := range message.ParseToolCalls() {
+					if call.ID == callID && call.Type == dto.CustomType {
+						found = true
+					}
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("standalone custom_tool_call_output requires native /v1/responses or its preceding custom call history")
+			}
+		}
 		content := responseToolOutputToChatContent(item["output"])
 		return append(messages, dto.Message{Role: "tool", ToolCallId: callID, Content: content}), nil
+	}
+	if itemType != "" && itemType != "message" {
+		return nil, fmt.Errorf("Responses input item %q requires native /v1/responses; it cannot be represented as a Chat message", itemType)
 	}
 
 	role := strings.TrimSpace(common.Interface2String(item["role"]))
@@ -267,30 +306,65 @@ func responsesFunctionCallItemToChatToolCall(item map[string]any) (dto.ToolCallR
 	if name == "" {
 		return dto.ToolCallRequest{}, errors.New("function_call item is missing name")
 	}
-	return dto.ToolCallRequest{
+	call := dto.ToolCallRequest{
 		ID:   responsesCallID(item),
 		Type: "function",
 		Function: dto.FunctionRequest{
 			Name:      name,
 			Arguments: responsesArgumentsString(item["arguments"]),
 		},
-	}, nil
+	}
+	call.ExtraFields = make(map[string]json.RawMessage)
+	for key, value := range item {
+		switch key {
+		case "type", "id", "call_id", "name", "arguments":
+			continue
+		}
+		raw, err := common.Marshal(value)
+		if err != nil {
+			return dto.ToolCallRequest{}, err
+		}
+		call.ExtraFields[key] = raw
+	}
+	return call, nil
 }
 
 func responsesCustomToolCallItemToChatToolCall(item map[string]any) (dto.ToolCallRequest, error) {
-	raw, err := common.Marshal(item)
+	nameValue, nameValid := item["name"].(string)
+	name := strings.TrimSpace(nameValue)
+	input, valid := item["input"].(string)
+	if !nameValid || name == "" || !valid {
+		return dto.ToolCallRequest{}, fmt.Errorf("custom tool call requires name and string input")
+	}
+	custom := make(map[string]any)
+	for key, value := range item {
+		switch key {
+		case "id", "type", "call_id", "namespace":
+			continue
+		}
+		custom[key] = value
+	}
+	raw, err := common.Marshal(custom)
 	if err != nil {
 		return dto.ToolCallRequest{}, err
 	}
-	return dto.ToolCallRequest{
+	call := dto.ToolCallRequest{
 		ID:     responsesCallID(item),
 		Type:   dto.CustomType,
 		Custom: raw,
 		Function: dto.FunctionRequest{
-			Name:      strings.TrimSpace(common.Interface2String(item["name"])),
-			Arguments: responsesArgumentsString(item["input"]),
+			Name:      name,
+			Arguments: input,
 		},
-	}, nil
+	}
+	if namespace, exists := item["namespace"]; exists {
+		raw, err := common.Marshal(namespace)
+		if err != nil {
+			return dto.ToolCallRequest{}, err
+		}
+		call.ExtraFields = map[string]json.RawMessage{"namespace": raw}
+	}
+	return call, nil
 }
 
 func appendToolCallToLastAssistant(messages []dto.Message, toolCall dto.ToolCallRequest) []dto.Message {
@@ -325,7 +399,12 @@ func responsesRequestToolsToChat(raw json.RawMessage) ([]dto.ToolCallRequest, er
 		toolType := strings.TrimSpace(common.JsonRawMessageToString(fields["type"]))
 		if toolType == "function" {
 			var function dto.FunctionRequest
-			if err := common.Unmarshal(tool, &function); err != nil {
+			delete(fields, "type")
+			definition, err := common.Marshal(fields)
+			if err != nil {
+				return nil, err
+			}
+			if err := common.Unmarshal(definition, &function); err != nil {
 				return nil, fmt.Errorf("invalid function tool: %w", err)
 			}
 			function.Name = strings.TrimSpace(function.Name)
@@ -336,10 +415,17 @@ func responsesRequestToolsToChat(raw json.RawMessage) ([]dto.ToolCallRequest, er
 			continue
 		}
 
-		out = append(out, dto.ToolCallRequest{
-			Type:   toolType,
-			Custom: tool,
-		})
+		if toolType == dto.CustomType {
+			delete(fields, "type")
+			raw, err := common.Marshal(fields)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, dto.ToolCallRequest{Type: toolType, Custom: raw})
+		} else {
+			delete(fields, "type")
+			out = append(out, dto.ToolCallRequest{Type: toolType, ExtraFields: fields})
+		}
 	}
 	return out, nil
 }
@@ -360,15 +446,14 @@ func responsesRequestToolChoiceToChat(raw json.RawMessage) (any, error) {
 	if err := common.Unmarshal(raw, &choice); err != nil {
 		return nil, fmt.Errorf("invalid tool_choice: %w", err)
 	}
-	if common.Interface2String(choice["type"]) == "function" {
+	if kind := common.Interface2String(choice["type"]); kind == "function" || kind == dto.CustomType {
 		name := strings.TrimSpace(common.Interface2String(choice["name"]))
 		if name != "" {
-			return map[string]any{
-				"type": "function",
-				"function": map[string]any{
-					"name": name,
-				},
-			}, nil
+			delete(choice, "name")
+			choice[kind] = map[string]any{
+				"name": name,
+			}
+			return choice, nil
 		}
 	}
 	return choice, nil
