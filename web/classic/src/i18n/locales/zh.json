@@ -2659,6 +2659,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "工具附加费按实际执行次数计入模型费用，单价为每 1,000 次调用的美元价格，并应用请求的分组倍率。",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "工具附加费按上游实际用量计算，单价为每 1,000 个计费单位的美元价格，并应用请求的分组倍率。",
     "Unable to load tool prices": "无法加载工具价格",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "请使用不含空格的 tool_name 或 tool_name:model-prefix*。"
+    "Use tool_name or tool_name:model-prefix* without spaces.": "请使用不含空格的 tool_name 或 tool_name:model-prefix*。",
+    "Claude cache token multiplier": "Claude 缓存 token 倍率",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Claude 缓存 token 倍率必须大于 0 且不超过 100。",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "仅调整 Claude 缓存读取和缓存写入 token（含 5 分钟和 1 小时写入）。普通输入、输出、思考 token 和工具调用保持不变。默认为 1，设为 1 可关闭调整。"
   }
 }

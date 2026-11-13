@@ -3702,6 +3702,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "工具附加費按實際執行次數計入模型費用，單價為每 1,000 次呼叫的美元價格，並套用請求的群組倍率。",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "工具附加費按上游實際用量計算，單價為每 1,000 個計費單位的美元價格，並套用請求的群組倍率。",
     "Unable to load tool prices": "無法載入工具價格",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "請使用不含空格的 tool_name 或 tool_name:model-prefix*。"
+    "Use tool_name or tool_name:model-prefix* without spaces.": "請使用不含空格的 tool_name 或 tool_name:model-prefix*。",
+    "Claude cache token multiplier": "Claude 快取 token 倍率",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Claude 快取 token 倍率必須大於 0 且不超過 100。",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "僅調整 Claude 快取讀取和快取寫入 token（含 5 分鐘和 1 小時寫入）。一般輸入、輸出、思考 token 和工具呼叫保持不變。預設為 1，設為 1 可關閉調整。"
   }
 }

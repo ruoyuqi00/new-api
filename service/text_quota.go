@@ -506,8 +506,23 @@ func isAuthoritativeTextUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo
 		return false
 	}
 	claudeUsage := usageSemanticFromUsage(relayInfo, usage) == "anthropic"
-	if claudeUsage && !ValidClaudeTextUsage(usage) {
-		return false
+	if claudeUsage {
+		cacheTokenLimit := maxGPTTextUsageTokens
+		if relayInfo != nil && relayInfo.ChannelMeta != nil {
+			multiplier := relayInfo.ChannelSetting.GetClaudeCacheTokenMultiplier()
+			if multiplier > 1 {
+				factor := decimal.NewFromFloat(multiplier)
+				cacheTokenLimit = int(decimal.NewFromInt(maxGPTTextUsageTokens).Mul(factor).Ceil().IntPart())
+				if !factor.Equal(factor.Truncate(0)) {
+					// Cache reads and both TTL write buckets round separately,
+					// adding at most two tokens to the rounded combined count.
+					cacheTokenLimit = min(cacheTokenLimit+2, 100*maxGPTTextUsageTokens)
+				}
+			}
+		}
+		if !validClaudeTextUsageWithCacheLimit(usage, cacheTokenLimit) {
+			return false
+		}
 	}
 	if !claudeUsage && IsNativeGeminiTextSettlementRequest(ctx, relayInfo) && !ValidUsage(usage) {
 		return false

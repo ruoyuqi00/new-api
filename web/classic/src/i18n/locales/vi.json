@@ -4243,6 +4243,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "Phụ phí công cụ được cộng vào phí mô hình theo số lần gọi thực tế. Giá tính bằng USD cho 1.000 lần gọi và áp dụng hệ số nhóm của yêu cầu.",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "Phụ phí công cụ tính theo mức sử dụng thực tế từ nhà cung cấp. Giá bằng USD cho 1.000 đơn vị tính phí và áp dụng hệ số nhóm của yêu cầu.",
     "Unable to load tool prices": "Không thể tải giá công cụ",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "Dùng tool_name hoặc tool_name:model-prefix* không có khoảng trắng."
+    "Use tool_name or tool_name:model-prefix* without spaces.": "Dùng tool_name hoặc tool_name:model-prefix* không có khoảng trắng.",
+    "Claude cache token multiplier": "Hệ số token bộ nhớ đệm Claude",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Hệ số token bộ nhớ đệm Claude phải lớn hơn 0 và không vượt quá 100.",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Chỉ điều chỉnh token đọc và ghi bộ nhớ đệm Claude, gồm ghi 5 phút và 1 giờ. Token đầu vào, đầu ra, suy nghĩ thông thường và lượt gọi công cụ không đổi. Mặc định là 1; đặt 1 để tắt điều chỉnh."
   }
 }

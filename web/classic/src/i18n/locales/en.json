@@ -3855,6 +3855,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.",
     "Unable to load tool prices": "Unable to load tool prices",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "Use tool_name or tool_name:model-prefix* without spaces."
+    "Use tool_name or tool_name:model-prefix* without spaces.": "Use tool_name or tool_name:model-prefix* without spaces.",
+    "Claude cache token multiplier": "Claude cache token multiplier",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Claude cache token multiplier must be greater than 0 and at most 100.",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable."
   }
 }

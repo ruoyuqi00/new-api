@@ -172,15 +172,12 @@ func TestNativeClaudeAdvancedToolResponsesKeepRawContent(t *testing.T) {
 			c, _ := gin.CreateTestContext(writer)
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude,
-				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-test"}}
+				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-test", ChannelSetting: dto.ChannelSettings{ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 			responseInfo := &ClaudeResponseInfo{Usage: &dto.Usage{}}
 			body := `{"type":"message","id":"msg_1","model":"claude-test","role":"assistant","content":` + content + `,"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":20}}`
 			require.Nil(t, HandleClaudeResponseData(c, info, responseInfo, &http.Response{StatusCode: http.StatusOK}, []byte(body)))
 			assert.Equal(t, content, gjson.Get(writer.Body.String(), "content").Raw)
 			inputTokens, outputTokens := 10, 20
-			if channelID == 2695 {
-				inputTokens, outputTokens = 12, 24
-			}
 			assert.Equal(t, inputTokens, responseInfo.Usage.PromptTokens)
 			assert.Equal(t, outputTokens, responseInfo.Usage.CompletionTokens)
 

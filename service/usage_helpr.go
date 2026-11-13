@@ -37,6 +37,10 @@ const maxGPTTextUsageTokens = 10_000_000
 // ValidClaudeTextUsage validates the separate uncached/cache input counters
 // reported by Anthropic without applying OpenAI's cache-is-a-subset rule.
 func ValidClaudeTextUsage(usage *dto.Usage) bool {
+	return validClaudeTextUsageWithCacheLimit(usage, maxGPTTextUsageTokens)
+}
+
+func validClaudeTextUsageWithCacheLimit(usage *dto.Usage, maxCacheTokens int) bool {
 	if usage == nil {
 		return false
 	}
@@ -47,24 +51,38 @@ func ValidClaudeTextUsage(usage *dto.Usage) bool {
 		cacheRead = max(cacheRead, usage.InputTokensDetails.CachedTokens)
 		cacheWrite = max(cacheWrite, usage.InputTokensDetails.CacheCreationTokensTotal())
 	}
-	for _, tokens := range []int{input, cacheRead, cacheWrite, usage.CompletionTokens,
-		usage.ClaudeCacheCreation5mTokens, usage.ClaudeCacheCreation1hTokens} {
+	ordinaryTokens := []int{input, usage.InputTokens, usage.CompletionTokens, usage.OutputTokens,
+		usage.PromptTokensDetails.TextTokens, usage.PromptTokensDetails.AudioTokens, usage.PromptTokensDetails.ImageTokens,
+		usage.CompletionTokenDetails.TextTokens, usage.CompletionTokenDetails.AudioTokens,
+		usage.CompletionTokenDetails.ImageTokens, usage.CompletionTokenDetails.ReasoningTokens}
+	if usage.InputTokensDetails != nil {
+		ordinaryTokens = append(ordinaryTokens, usage.InputTokensDetails.TextTokens, usage.InputTokensDetails.AudioTokens, usage.InputTokensDetails.ImageTokens)
+	}
+	for _, tokens := range ordinaryTokens {
 		if tokens < 0 || tokens > maxGPTTextUsageTokens {
 			return false
 		}
 	}
-	if usage.ClaudeCacheCreation5mTokens > maxGPTTextUsageTokens-usage.ClaudeCacheCreation1hTokens {
+	if input > maxGPTTextUsageTokens-usage.CompletionTokens {
+		return false
+	}
+	for _, tokens := range []int{cacheRead, cacheWrite, usage.ClaudeCacheCreation5mTokens, usage.ClaudeCacheCreation1hTokens} {
+		if tokens < 0 || tokens > maxCacheTokens {
+			return false
+		}
+	}
+	if usage.ClaudeCacheCreation5mTokens > maxCacheTokens-usage.ClaudeCacheCreation1hTokens {
 		return false
 	}
 	cacheWrite = max(cacheWrite, usage.ClaudeCacheCreation5mTokens+usage.ClaudeCacheCreation1hTokens)
-	if input > maxGPTTextUsageTokens-cacheRead || input+cacheRead > maxGPTTextUsageTokens-cacheWrite {
+	if input > maxCacheTokens-cacheRead || input+cacheRead > maxCacheTokens-cacheWrite {
 		return false
 	}
 	if usage.InputTokens != 0 && usage.InputTokens != input {
 		return false
 	}
 	input += cacheRead + cacheWrite
-	if input > maxGPTTextUsageTokens-usage.CompletionTokens {
+	if input > maxCacheTokens-usage.CompletionTokens {
 		return false
 	}
 	if usage.TotalTokens != 0 && usage.TotalTokens != usage.PromptTokens+usage.CompletionTokens &&
@@ -77,13 +95,17 @@ func ValidClaudeTextUsage(usage *dto.Usage) bool {
 	normalized.PromptTokens = input
 	normalized.InputTokens = input
 	normalized.TotalTokens = input + usage.CompletionTokens
-	return ValidGPTTextUsage(&normalized)
+	return validGPTTextUsageWithLimit(&normalized, maxCacheTokens)
 }
 
 // ValidGPTTextUsage accepts only a structurally complete, bounded usage report
 // for GPT text settlement. It is intentionally separate from ValidUsage so
 // media/provider-specific usage handling keeps its existing semantics.
 func ValidGPTTextUsage(usage *dto.Usage) bool {
+	return validGPTTextUsageWithLimit(usage, maxGPTTextUsageTokens)
+}
+
+func validGPTTextUsageWithLimit(usage *dto.Usage, maxTokens int) bool {
 	if usage == nil {
 		return false
 	}
@@ -108,7 +130,7 @@ func ValidGPTTextUsage(usage *dto.Usage) bool {
 		usage.ClaudeCacheCreation1hTokens,
 	}
 	for _, value := range values {
-		if value < 0 || value > maxGPTTextUsageTokens {
+		if value < 0 || value > maxTokens {
 			return false
 		}
 	}
@@ -130,7 +152,7 @@ func ValidGPTTextUsage(usage *dto.Usage) bool {
 	if inputTokens == 0 && outputTokens == 0 {
 		return false
 	}
-	if inputTokens > maxGPTTextUsageTokens-outputTokens {
+	if inputTokens > maxTokens-outputTokens {
 		return false
 	}
 	if usage.TotalTokens == 0 || usage.TotalTokens != inputTokens+outputTokens {
@@ -155,7 +177,7 @@ func ValidGPTTextUsage(usage *dto.Usage) bool {
 			usage.InputTokensDetails.ImageTokens,
 		}
 		for _, value := range inputDetails {
-			if value < 0 || value > maxGPTTextUsageTokens {
+			if value < 0 || value > maxTokens {
 				return false
 			}
 		}

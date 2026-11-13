@@ -3729,6 +3729,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "Доплата за инструменты добавляется к стоимости модели по фактическим вызовам. Цены указаны в USD за 1 000 вызовов с учётом коэффициента группы запроса.",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "Доплата за инструменты основана на фактическом использовании у поставщика. Цены указаны в USD за 1 000 расчётных единиц с учётом коэффициента группы запроса.",
     "Unable to load tool prices": "Не удалось загрузить цены инструментов",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "Используйте tool_name или tool_name:model-prefix* без пробелов."
+    "Use tool_name or tool_name:model-prefix* without spaces.": "Используйте tool_name или tool_name:model-prefix* без пробелов.",
+    "Claude cache token multiplier": "Множитель токенов кэша Claude",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Множитель токенов кэша Claude должен быть больше 0 и не превышать 100.",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Изменяет только токены чтения и записи кэша Claude, включая запись на 5 минут и 1 час. Обычные входные, выходные токены, токены размышлений и вызовы инструментов не меняются. По умолчанию 1; значение 1 отключает изменение."
   }
 }

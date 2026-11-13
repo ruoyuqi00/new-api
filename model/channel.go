@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/samber/lo"
+	"github.com/tidwall/gjson"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -343,12 +344,18 @@ func (channel *Channel) GetAutoBan() bool {
 }
 
 func (channel *Channel) Save() error {
+	if err := channel.validateClaudeCacheTokenMultiplier(); err != nil {
+		return err
+	}
 	return DB.Save(channel).Error
 }
 
 func (channel *Channel) SaveWithoutKey() error {
 	if channel.Id == 0 {
 		return errors.New("channel ID is 0")
+	}
+	if err := channel.validateClaudeCacheTokenMultiplier(); err != nil {
+		return err
 	}
 	return DB.Omit("key").Save(channel).Error
 }
@@ -426,6 +433,11 @@ func GetChannelById(id int, selectAll bool) (*Channel, error) {
 func BatchInsertChannels(channels []Channel) error {
 	if len(channels) == 0 {
 		return nil
+	}
+	for _, channel := range channels {
+		if err := channel.validateClaudeCacheTokenMultiplier(); err != nil {
+			return err
+		}
 	}
 	tx := DB.Begin()
 	if tx.Error != nil {
@@ -524,6 +536,9 @@ func (channel *Channel) GetStatusCodeMapping() string {
 }
 
 func (channel *Channel) Insert() error {
+	if err := channel.validateClaudeCacheTokenMultiplier(); err != nil {
+		return err
+	}
 	var err error
 	err = DB.Create(channel).Error
 	if err != nil {
@@ -534,6 +549,9 @@ func (channel *Channel) Insert() error {
 }
 
 func (channel *Channel) Update() error {
+	if err := channel.validateClaudeCacheTokenMultiplier(); err != nil {
+		return err
+	}
 	// If this is a multi-key channel, recalculate MultiKeySize based on the current key list to avoid inconsistency after editing keys
 	if channel.ChannelInfo.IsMultiKey {
 		var keyStr string
@@ -959,6 +977,29 @@ func SearchTags(keyword string, group string, model string, idSort bool) ([]*str
 	return tags, nil
 }
 
+// Persistence guards validate only the newly introduced field. Runtime status
+// saves must not start rejecting unrelated settings already in the database.
+func (channel *Channel) validateClaudeCacheTokenMultiplier() error {
+	if channel.Setting == nil {
+		return nil
+	}
+	provided := false
+	gjson.Parse(*channel.Setting).ForEach(func(key, value gjson.Result) bool {
+		provided = strings.EqualFold(key.Str, "claude_cache_token_multiplier")
+		return !provided
+	})
+	if !provided {
+		return nil
+	}
+	var settings struct {
+		ClaudeCacheTokenMultiplier *float64 `json:"claude_cache_token_multiplier"`
+	}
+	if err := common.UnmarshalJsonStr(*channel.Setting, &settings); err != nil {
+		return fmt.Errorf("invalid claude_cache_token_multiplier: %w", err)
+	}
+	return (dto.ChannelSettings{ClaudeCacheTokenMultiplier: settings.ClaudeCacheTokenMultiplier}).ValidateClaudeCacheTokenMultiplier()
+}
+
 func (channel *Channel) ValidateSettings() error {
 	channelParams := &dto.ChannelSettings{}
 	if channel.Setting != nil && *channel.Setting != "" {
@@ -966,6 +1007,9 @@ func (channel *Channel) ValidateSettings() error {
 		if err != nil {
 			return err
 		}
+	}
+	if err := channelParams.ValidateClaudeCacheTokenMultiplier(); err != nil {
+		return err
 	}
 	if _, err := common.ParseProxyURLStrict(channelParams.Proxy); err != nil {
 		return fmt.Errorf("invalid channel proxy: %w", err)

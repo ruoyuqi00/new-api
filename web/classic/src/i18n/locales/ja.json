@@ -3678,6 +3678,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "ツール追加料金は実行回数に応じてモデル料金に加算されます。価格は1,000回あたりの米ドル額で、リクエストのグループ倍率が適用されます。",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "ツール追加料金は上流の実際の使用量に基づきます。価格は1,000課金単位あたりの米ドル額で、リクエストのグループ倍率が適用されます。",
     "Unable to load tool prices": "ツール価格を読み込めません",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "空白を含まないtool_nameまたはtool_name:model-prefix*を使用してください。"
+    "Use tool_name or tool_name:model-prefix* without spaces.": "空白を含まないtool_nameまたはtool_name:model-prefix*を使用してください。",
+    "Claude cache token multiplier": "Claudeキャッシュトークン倍率",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Claudeキャッシュトークン倍率は0より大きく100以下で指定してください。",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Claudeのキャッシュ読み取り・書き込みトークン（5分・1時間の書き込みを含む）のみを調整します。通常の入力・出力・思考トークンとツール呼び出しは変更しません。既定値は1で、1に設定すると調整を無効にします。"
   }
 }

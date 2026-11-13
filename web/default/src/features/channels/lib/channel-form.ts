@@ -19,6 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { z } from 'zod'
 
 import {
+  CLAUDE_CACHE_MULTIPLIER_ERROR,
+  mergeChannelExtraSettings,
+} from '../../../../../shared/channel-extra-settings'
+import {
   CHANNEL_STATUS,
   ERROR_MESSAGES,
   MODEL_FETCHABLE_TYPES,
@@ -192,6 +196,12 @@ export const channelFormSchema = z
     thinking_to_content: z.boolean().optional(),
     proxy: z.string().optional(),
     pass_through_body_enabled: z.boolean().optional(),
+    claude_cache_token_multiplier: z
+      .number()
+      .finite(CLAUDE_CACHE_MULTIPLIER_ERROR)
+      .positive(CLAUDE_CACHE_MULTIPLIER_ERROR)
+      .max(100, CLAUDE_CACHE_MULTIPLIER_ERROR)
+      .optional(),
     system_prompt: z.string().optional(),
     system_prompt_override: z.boolean().optional(),
     // Type-specific settings (stored in settings JSON)
@@ -332,6 +342,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   batch_add_set_key_prefix_2_name: false,
   key_mode: 'append',
   // Channel extra settings
+  claude_cache_token_multiplier: 1,
   force_format: false,
   thinking_to_content: false,
   proxy: '',
@@ -371,6 +382,7 @@ export function transformChannelToFormDefaults(
 ): ChannelFormValues {
   // Parse channel extra settings from setting field
   let extraSettings = {
+    claude_cache_token_multiplier: 1,
     force_format: false,
     thinking_to_content: false,
     proxy: '',
@@ -383,6 +395,8 @@ export function transformChannelToFormDefaults(
     try {
       const parsed = JSON.parse(channel.setting)
       extraSettings = {
+        claude_cache_token_multiplier:
+          parsed.claude_cache_token_multiplier ?? 1,
         force_format: parsed.force_format || false,
         thinking_to_content: parsed.thinking_to_content || false,
         proxy: parsed.proxy || '',
@@ -527,14 +541,15 @@ export function transformChannelToFormDefaults(
  * Build the setting JSON string from form extra settings
  */
 function buildSettingJSON(formData: ChannelFormValues): string {
-  const settingObj = {
+  const settingObj = mergeChannelExtraSettings(formData.setting, {
+    claude_cache_token_multiplier: formData.claude_cache_token_multiplier,
     force_format: formData.force_format || false,
     thinking_to_content: formData.thinking_to_content || false,
     proxy: formData.proxy || '',
     pass_through_body_enabled: formData.pass_through_body_enabled || false,
     system_prompt: formData.system_prompt || '',
     system_prompt_override: formData.system_prompt_override || false,
-  }
+  })
   return JSON.stringify(settingObj)
 }
 

@@ -27,6 +27,7 @@ import {
   verifyJSON,
 } from '../../../../helpers';
 import { useIsMobile } from '../../../../hooks/common/useIsMobile';
+import { CLAUDE_CACHE_MULTIPLIER_ERROR, mergeChannelExtraSettings, parseChannelExtraSettings } from '../../../../../../shared/channel-extra-settings';
 import { CHANNEL_OPTIONS, MODEL_FETCHABLE_CHANNEL_TYPES } from '../../../../constants';
 import {
   SideSheet,
@@ -192,6 +193,7 @@ const EditChannelModal = (props) => {
     thinking_to_content: false,
     proxy: '',
     pass_through_body_enabled: false,
+    claude_cache_token_multiplier: 1,
     system_prompt: '',
     system_prompt_override: false,
     settings: '',
@@ -514,6 +516,7 @@ const EditChannelModal = (props) => {
     thinking_to_content: false,
     proxy: '',
     pass_through_body_enabled: false,
+    claude_cache_token_multiplier: 1,
     system_prompt: '',
   });
   const showApiConfigCard = true; // 控制是否显示 API 配置卡片
@@ -533,7 +536,7 @@ const EditChannelModal = (props) => {
     setInputs((prev) => ({ ...prev, [key]: value }));
 
     // 生成setting JSON并更新
-    const newSettings = { ...channelSettings, [key]: value };
+    const newSettings = { ...parseChannelExtraSettings(inputs.setting), ...channelSettings, [key]: value };
     const settingsJson = JSON.stringify(newSettings);
     handleInputChange('setting', settingsJson);
   };
@@ -855,10 +858,12 @@ const EditChannelModal = (props) => {
         setBatch(false);
         setMultiToSingle(false);
       }
+      data.claude_cache_token_multiplier = 1;
       // 解析渠道额外设置并合并到data中
       if (data.setting) {
         try {
           const parsedSettings = JSON.parse(data.setting);
+          data.claude_cache_token_multiplier = parsedSettings.claude_cache_token_multiplier ?? 1;
           data.force_format = parsedSettings.force_format || false;
           data.thinking_to_content =
             parsedSettings.thinking_to_content || false;
@@ -987,6 +992,8 @@ const EditChannelModal = (props) => {
       setBasicModels(getChannelModels(data.type));
       // 同步更新channelSettings状态显示
       setChannelSettings({
+        ...parseChannelExtraSettings(data.setting),
+        claude_cache_token_multiplier: data.claude_cache_token_multiplier,
         force_format: data.force_format,
         thinking_to_content: data.thinking_to_content,
         proxy: data.proxy,
@@ -1021,6 +1028,7 @@ const EditChannelModal = (props) => {
 
       // Smart expand: auto-open advanced settings if any advanced field has a value
       const hasAdvancedValues =
+        data.claude_cache_token_multiplier !== 1 ||
         (data.model_mapping && data.model_mapping.trim()) ||
         (data.param_override && data.param_override.trim()) ||
         (data.status_code_mapping && data.status_code_mapping.trim()) ||
@@ -1375,6 +1383,7 @@ const EditChannelModal = (props) => {
       thinking_to_content: false,
       proxy: '',
       pass_through_body_enabled: false,
+    claude_cache_token_multiplier: 1,
       system_prompt: '',
       system_prompt_override: false,
     });
@@ -1740,15 +1749,20 @@ const EditChannelModal = (props) => {
     }
 
     // 生成渠道额外设置JSON
-    const channelExtraSettings = {
-      force_format: localInputs.force_format || false,
-      thinking_to_content: localInputs.thinking_to_content || false,
-      proxy: localInputs.proxy || '',
-      pass_through_body_enabled: localInputs.pass_through_body_enabled || false,
-      system_prompt: localInputs.system_prompt || '',
-      system_prompt_override: localInputs.system_prompt_override || false,
-    };
-    localInputs.setting = JSON.stringify(channelExtraSettings);
+    try {
+      localInputs.setting = JSON.stringify(mergeChannelExtraSettings(inputs.setting, {
+        force_format: localInputs.force_format || false,
+        thinking_to_content: localInputs.thinking_to_content || false,
+        proxy: localInputs.proxy || '',
+        pass_through_body_enabled: localInputs.pass_through_body_enabled || false,
+        system_prompt: localInputs.system_prompt || '',
+        system_prompt_override: localInputs.system_prompt_override || false,
+        claude_cache_token_multiplier: localInputs.claude_cache_token_multiplier,
+      }));
+    } catch (error) {
+      showError(t(error.message));
+      return;
+    }
 
     // 处理 settings 字段（包括企业账户设置和字段透传控制）
     let settings = {};
@@ -1822,6 +1836,7 @@ const EditChannelModal = (props) => {
     localInputs.settings = JSON.stringify(settings);
 
     // 清理不需要发送到后端的字段
+    delete localInputs.claude_cache_token_multiplier;
     delete localInputs.force_format;
     delete localInputs.thinking_to_content;
     delete localInputs.proxy;
@@ -2518,6 +2533,16 @@ const EditChannelModal = (props) => {
 
                   <Form.Switch field='thinking_to_content' label={t('思考内容转换')} checkedText={t('开')} uncheckedText={t('关')} onChange={(value) => handleChannelSettingsChange('thinking_to_content', value)} extraText={t('将 reasoning_content 转换为 <think> 标签拼接到内容中')} />
                   <Form.Switch field='pass_through_body_enabled' label={t('透传请求体')} checkedText={t('开')} uncheckedText={t('关')} onChange={(value) => handleChannelSettingsChange('pass_through_body_enabled', value)} extraText={t('启用请求体透传功能')} />
+
+                  <Form.InputNumber
+                    field='claude_cache_token_multiplier'
+                    label={t('Claude cache token multiplier')}
+                    aria-label={t('Claude cache token multiplier')}
+                    step={0.1}
+                    onChange={(value) => handleChannelSettingsChange('claude_cache_token_multiplier', value)}
+                    rules={[{ validator: (_, value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 100, message: t(CLAUDE_CACHE_MULTIPLIER_ERROR) }]}
+                    extraText={t('Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.')}
+                  />
 
                   <Form.Input field='proxy' label={t('代理地址')} placeholder={t('例如: socks5://user:pass@host:port')} onChange={(value) => handleChannelSettingsChange('proxy', value)} showClear extraText={t('用于配置网络代理，支持 socks5 协议')} />
 

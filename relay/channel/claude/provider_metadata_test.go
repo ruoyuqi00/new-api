@@ -35,7 +35,7 @@ func TestClaudeRemovesProviderExtensionFieldsWithoutFailing(t *testing.T) {
 					c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 					info := &relaycommon.RelayInfo{OriginModelName: "claude-opus-5-5", RelayFormat: format, IsStream: stream, ShouldIncludeUsage: true,
 						ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-opus-5-5",
-							ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true}}}
+							ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true, ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 					body := strings.TrimSuffix(metadataResponseFixture, "}") + `,"kiro_thinking":{"trace":"PRIVATE_VENDOR_PAYLOAD"},"DeepSeek.trace":true,"metadata":{"region":"keep","nested":[{"\u006biro_flag":true,"stable":7}]}}`
 					if stream {
 						body = "data: {\"type\":\"message_start\",\"kiro_thinking\":true,\"message\":" + body + "}\n\n" +
@@ -53,10 +53,7 @@ func TestClaudeRemovesProviderExtensionFieldsWithoutFailing(t *testing.T) {
 					}
 					require.Nil(t, failure)
 					require.NotNil(t, usage)
-					input, output, cache := 2, 100, 800
-					if channelID == 2695 {
-						input, output, cache = 3, 120, 960
-					}
+					input, output, cache := 2, 100, 960
 					assert.Equal(t, input, usage.PromptTokens)
 					assert.Equal(t, output, usage.CompletionTokens)
 					assert.Equal(t, cache, usage.PromptTokensDetails.CachedTokens)

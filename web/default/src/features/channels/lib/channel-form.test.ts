@@ -22,6 +22,8 @@ import { describe, test } from 'node:test'
 import type { Channel } from '../types'
 import {
   CHANNEL_FORM_DEFAULT_VALUES,
+  channelFormSchema,
+  transformFormDataToUpdatePayload,
   transformChannelToFormDefaults,
   transformFormDataToCreatePayload,
 } from './channel-form'
@@ -120,5 +122,109 @@ describe('channel client output limit control', () => {
       unknown
     >
     assert.equal('ignore_client_max_output_tokens' in settings, false)
+  })
+})
+
+describe('Claude cache multiplier channel form', () => {
+  const setting = {
+    proxy: 'socks5://proxy.test:1080',
+    pass_through_body_enabled: true,
+    future_flag: { preserve: true },
+    claude_cache_token_multiplier: 1.2,
+  }
+  const channel = {
+    id: 2695,
+    status: 1,
+    name: 'Claude fixture',
+    type: 14,
+    models: 'claude-opus',
+    group: 'default',
+    setting: JSON.stringify(setting),
+    channel_info: { multi_key_mode: 'random' },
+  } as unknown as Channel
+
+  test('loads and saves multiplier alongside proxy, passthrough and unknown settings', () => {
+    const defaults = transformChannelToFormDefaults(channel)
+    assert.equal(defaults.claude_cache_token_multiplier, 1.2)
+    const update = transformFormDataToUpdatePayload(
+      { ...defaults, remark: 'unrelated edit' },
+      channel.id
+    )
+    assert.deepEqual(JSON.parse(String(update.setting)), {
+      force_format: false,
+      thinking_to_content: false,
+      system_prompt: '',
+      system_prompt_override: false,
+      ...setting,
+    })
+  })
+
+  test('setting one disables adjustment and cloning preserves the channel configuration', () => {
+    const defaults = transformChannelToFormDefaults(channel)
+    const update = transformFormDataToUpdatePayload(
+      { ...defaults, claude_cache_token_multiplier: 1 },
+      channel.id
+    )
+    const settings = JSON.parse(String(update.setting))
+    assert.equal(settings.claude_cache_token_multiplier, 1)
+    assert.deepEqual(settings.future_flag, setting.future_flag)
+    const clone = transformFormDataToCreatePayload({
+      ...defaults,
+      name: 'cloned Claude fixture',
+      key: 'fixture-key',
+    })
+    assert.equal(
+      JSON.parse(String(clone.channel.setting)).claude_cache_token_multiplier,
+      1.2
+    )
+    assert.deepEqual(
+      JSON.parse(String(clone.channel.setting)).future_flag,
+      setting.future_flag
+    )
+  })
+
+  test('new, missing and null settings default to one', () => {
+    assert.equal(CHANNEL_FORM_DEFAULT_VALUES.claude_cache_token_multiplier, 1)
+    for (const raw of [
+      undefined,
+      '{}',
+      '{"claude_cache_token_multiplier":null}',
+    ]) {
+      assert.equal(
+        transformChannelToFormDefaults({ ...channel, setting: raw })
+          .claude_cache_token_multiplier,
+        1
+      )
+    }
+  })
+
+  test('rejects zero, negative and values above one hundred before saving', () => {
+    const form = {
+      ...transformChannelToFormDefaults(channel),
+      key: 'fixture-key',
+    }
+    for (const value of [0, -1, 100.1, Infinity, Number.NaN]) {
+      const parsed = channelFormSchema.safeParse({
+        ...form,
+        claude_cache_token_multiplier: value,
+      })
+      assert.equal(parsed.success, false)
+      if (!parsed.success) {
+        assert.ok(
+          parsed.error.issues.some(
+            (issue) => issue.path[0] === 'claude_cache_token_multiplier'
+          )
+        )
+      }
+    }
+    for (const value of [0.5, 1, 1.2, 100]) {
+      assert.equal(
+        channelFormSchema.safeParse({
+          ...form,
+          claude_cache_token_multiplier: value,
+        }).success,
+        true
+      )
+    }
   })
 })

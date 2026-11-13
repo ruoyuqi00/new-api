@@ -32,7 +32,7 @@ func TestClaudeServerToolUsageCountsJSONAndSSEWithoutMultiplyingCalls(t *testing
 				c, _ := gin.CreateTestContext(writer)
 				c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
 				info := &relaycommon.RelayInfo{OriginModelName: "claude-test", RelayFormat: types.RelayFormatClaude, IsStream: stream,
-					ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-test", ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true}}}
+					ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-test", ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true, ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 				usageJSON := `{"input_tokens":10,"output_tokens":5,"server_tool_use":` + toolUsage + `}`
 				body := `{"type":"message","id":"msg_test","model":"claude-test","role":"assistant","content":[{"type":"text","text":"done"}],"stop_reason":"end_turn","usage":` + usageJSON + `}`
 				if stream {
@@ -136,7 +136,7 @@ func TestClaudeCompletedHostedResultsFallbackAndReportedZeroJSONAndSSE(t *testin
 				c, _ := gin.CreateTestContext(httptest.NewRecorder())
 				c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
 				info := &relaycommon.RelayInfo{OriginModelName: "claude-test", RelayFormat: types.RelayFormatClaude, IsStream: stream, DisablePing: true,
-					ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "claude-test", ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true}}}
+					ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "claude-test", ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true, ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 				search := `{"type":"web_search_tool_result","tool_use_id":"srv_search","content":[]}`
 				fetch := `{"type":"web_fetch_tool_result","tool_use_id":"srv_fetch","content":{"type":"web_fetch_result","url":"https://example.invalid"}}`
 				failure := `{"type":"web_search_tool_result","tool_use_id":"srv_error","content":{"type":"web_search_tool_result_error","error_code":"unavailable"}}`

@@ -18,11 +18,23 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func TestRelayChannel2695BillsAdjustedUsageOnce(t *testing.T) {
+func TestRelayConfiguredClaudeCacheUsageBillsOnce(t *testing.T) {
 	service.InitTokenEncoders()
-	for _, channelID := range []int{2695, 2694} {
+	for _, tc := range []struct {
+		name       string
+		channelID  int
+		setting    string
+		quota      int
+		cacheRead  int64
+		cacheWrite int64
+	}{
+		{"configured former channel", 2695, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.2}`, 354, 240, 24},
+		{"former channel disabled", 2695, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1}`, 345, 200, 20},
+		{"another channel configured", 2694, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.5}`, 368, 300, 30},
+		{"unconfigured channel", 2694, `{"pass_through_body_enabled":true}`, 345, 200, 20},
+	} {
 		for _, stream := range []bool{false, true} {
-			t.Run(fmt.Sprintf("channel=%d/stream=%t", channelID, stream), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
 				db := setupModelListControllerTestDB(t)
 				require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.ChannelAccountPoolBinding{}, &model.AccountPool{}))
 				restoreRelayInputModerationGlobals(t)
@@ -51,24 +63,22 @@ func TestRelayChannel2695BillsAdjustedUsageOnce(t *testing.T) {
 				t.Cleanup(upstream.Close)
 				const userID, tokenID, initialQuota = 11503, 11504, 1000000
 				seedRelayInputModerationUserAndToken(t, db, userID, tokenID, initialQuota)
-				channel := model.Channel{Id: channelID, Name: "usage-fixture", Type: constant.ChannelTypeAnthropic, Key: "fixture-key", Status: common.ChannelStatusEnabled,
-					BaseURL: common.GetPointer(upstream.URL), Models: modelName, Group: "default", Setting: common.GetPointer(`{"pass_through_body_enabled":true}`)}
+				channel := model.Channel{Id: tc.channelID, Name: "usage-fixture", Type: constant.ChannelTypeAnthropic, Key: "fixture-key", Status: common.ChannelStatusEnabled,
+					BaseURL: common.GetPointer(upstream.URL), Models: modelName, Group: "default", Setting: common.GetPointer(tc.setting)}
 				require.NoError(t, db.Create(&channel).Error)
 				c, recorder := newRelayInputModerationContext(t, userID, tokenID, initialQuota, false)
 				c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(fmt.Sprintf(`{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"hi"}],"max_tokens":128,"stream":%t}`, stream)))
 				c.Request.Header.Set("Content-Type", "application/json")
 				common.SetContextKey(c, constant.ContextKeyOriginalModel, modelName)
-				common.SetContextKey(c, constant.ContextKeyChannelId, channelID)
+				common.SetContextKey(c, constant.ContextKeyChannelId, tc.channelID)
+				common.SetContextKey(c, constant.ContextKeyChannelSetting, channel.GetSetting())
 				common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeAnthropic)
 				common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, upstream.URL)
 				common.SetContextKey(c, constant.ContextKeyChannelKey, "fixture-key")
 				c.Set("auto_ban", false)
 				Relay(c, types.RelayFormatClaude)
 				require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-				wantQuota, input, output := 345, 100, 50
-				if channelID == 2695 {
-					wantQuota, input, output = 414, 120, 60
-				}
+				wantQuota, input, output := tc.quota, 100, 50
 				var logs []model.Log
 				require.NoError(t, db.Where("user_id=? AND type=?", userID, model.LogTypeConsume).Find(&logs).Error)
 				require.Len(t, logs, 1)
@@ -83,10 +93,30 @@ func TestRelayChannel2695BillsAdjustedUsageOnce(t *testing.T) {
 				assert.Equal(t, wantQuota, user.UsedQuota)
 				assert.Equal(t, initialQuota-wantQuota, token.RemainQuota)
 				assert.Equal(t, wantQuota, token.UsedQuota)
-				if channelID == 2695 {
-					assert.EqualValues(t, 100, gjson.Get(logs[0].Other, "admin_info.usage_adjustment.upstream.usage.input_tokens").Int())
-					assert.EqualValues(t, 120, gjson.Get(logs[0].Other, "admin_info.usage_adjustment.adjusted.usage.input_tokens").Int())
+				assert.Equal(t, tc.cacheRead, gjson.Get(logs[0].Other, "cache_tokens").Int())
+				assert.Equal(t, tc.cacheWrite, gjson.Get(logs[0].Other, "cache_creation_tokens").Int())
+				if tc.cacheRead != 200 {
+					assert.EqualValues(t, 200, gjson.Get(logs[0].Other, "admin_info.usage_adjustment.upstream.usage.cache_read_input_tokens").Int())
+					assert.EqualValues(t, tc.cacheRead, gjson.Get(logs[0].Other, "admin_info.usage_adjustment.adjusted.usage.cache_read_input_tokens").Int())
+				} else {
+					assert.False(t, gjson.Get(logs[0].Other, "admin_info.usage_adjustment").Exists())
 				}
+				for key := range recorder.Header() {
+					assert.NotContains(t, strings.ToLower(key), "multiplier")
+				}
+				assert.NotContains(t, recorder.Body.String(), "multiplier")
+				assert.NotContains(t, recorder.Body.String(), "usage_adjustment")
+				if !stream {
+					assert.EqualValues(t, 100, gjson.Get(recorder.Body.String(), "usage.input_tokens").Int())
+					assert.EqualValues(t, 50, gjson.Get(recorder.Body.String(), "usage.output_tokens").Int())
+					assert.Equal(t, tc.cacheRead, gjson.Get(recorder.Body.String(), "usage.cache_read_input_tokens").Int())
+					assert.Equal(t, tc.cacheWrite, gjson.Get(recorder.Body.String(), "usage.cache_creation_input_tokens").Int())
+				}
+				publicLogs, err := model.GetLogByTokenId(tokenID)
+				require.NoError(t, err)
+				require.Len(t, publicLogs, 1)
+				assert.NotContains(t, publicLogs[0].Other, "usage_adjustment")
+				assert.NotContains(t, publicLogs[0].Other, "multiplier")
 			})
 		}
 	}

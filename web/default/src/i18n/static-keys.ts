@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  'Claude cache token multiplier must be greater than 0 and at most 100.',
   'Image generation uses model resolution pricing, not per-tool prices.',
   'Tool prices must be a JSON object.',
   'Tool prices must be finite nonnegative numbers.',

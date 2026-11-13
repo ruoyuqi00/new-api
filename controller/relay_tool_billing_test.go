@@ -97,7 +97,7 @@ func TestRelayToolBillingDebitsOnceAndHonorsModelZeroOverride(t *testing.T) {
 	}
 }
 
-func TestClaudeToolBillingKeepsChannel2695MultiplierOnTokensOnly(t *testing.T) {
+func TestClaudeCacheMultiplierDoesNotChangeUncachedTokensOrToolFees(t *testing.T) {
 	service.InitTokenEncoders()
 	for _, stream := range []bool{false, true} {
 		for _, channelID := range []int{2694, 2695} {
@@ -132,13 +132,14 @@ func TestClaudeToolBillingKeepsChannel2695MultiplierOnTokensOnly(t *testing.T) {
 				const userID, tokenID, initialQuota = 11923, 11924, 1000000
 				seedRelayInputModerationUserAndToken(t, db, userID, tokenID, initialQuota)
 				channel := model.Channel{Id: channelID, Name: "claude-tools-fixture", Type: constant.ChannelTypeAnthropic, Key: "fixture-key", Status: common.ChannelStatusEnabled,
-					BaseURL: common.GetPointer(upstream.URL), Models: "claude-test", Group: "default"}
+					BaseURL: common.GetPointer(upstream.URL), Models: "claude-test", Group: "default", Setting: common.GetPointer(`{"claude_cache_token_multiplier":1.2}`)}
 				require.NoError(t, db.Create(&channel).Error)
 				c, recorder := newRelayInputModerationContext(t, userID, tokenID, initialQuota, false)
 				c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(fmt.Sprintf(`{"model":"claude-test","max_tokens":100,"messages":[{"role":"user","content":"search"}],"stream":%t}`, stream)))
 				c.Request.Header.Set("Content-Type", "application/json")
 				common.SetContextKey(c, constant.ContextKeyOriginalModel, "claude-test")
 				common.SetContextKey(c, constant.ContextKeyChannelId, channelID)
+				common.SetContextKey(c, constant.ContextKeyChannelSetting, channel.GetSetting())
 				common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeAnthropic)
 				common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, upstream.URL)
 				common.SetContextKey(c, constant.ContextKeyChannelKey, "fixture-key")
@@ -149,9 +150,6 @@ func TestClaudeToolBillingKeepsChannel2695MultiplierOnTokensOnly(t *testing.T) {
 				require.NoError(t, db.Where("user_id=? AND type=?", userID, model.LogTypeConsume).Find(&logs).Error)
 				require.Len(t, logs, 1)
 				want, wantInput, wantOutput := 6300, 100, 50
-				if channelID == 2695 {
-					want, wantInput, wantOutput = 6360, 120, 60
-				}
 				assert.Equal(t, want, logs[0].Quota)
 				assert.Equal(t, wantInput, logs[0].PromptTokens)
 				assert.Equal(t, wantOutput, logs[0].CompletionTokens)

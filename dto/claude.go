@@ -578,15 +578,21 @@ type ClaudeCacheCreationUsage struct {
 }
 
 func (u *ClaudeUsage) GetCacheCreation5mTokens() int {
-	if u == nil || u.CacheCreation == nil {
+	if u == nil {
 		return 0
+	}
+	if u.CacheCreation == nil {
+		return u.ClaudeCacheCreation5mTokens
 	}
 	return u.CacheCreation.Ephemeral5mInputTokens
 }
 
 func (u *ClaudeUsage) GetCacheCreation1hTokens() int {
-	if u == nil || u.CacheCreation == nil {
+	if u == nil {
 		return 0
+	}
+	if u.CacheCreation == nil {
+		return u.ClaudeCacheCreation1hTokens
 	}
 	return u.CacheCreation.Ephemeral1hInputTokens
 }

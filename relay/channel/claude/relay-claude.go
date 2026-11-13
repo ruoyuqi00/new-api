@@ -591,7 +591,7 @@ type ClaudeResponseInfo struct {
 	ResponseText      strings.Builder
 	Usage             *dto.Usage
 	Done              bool
-	cacheUsage        channel2695CacheUsage
+	cacheUsage        channelCacheUsage
 	billableToolCalls map[int]*claudeBilledToolCall
 }
 
@@ -803,7 +803,7 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	}
 	data = removeClaudeProviderExtensionFields(c, info, data)
 	upstreamData := data
-	data, adjustmentErr := adjustChannel2695Usage(c, info, &claudeInfo.cacheUsage, data)
+	data, adjustmentErr := adjustChannelCacheUsage(c, info, &claudeInfo.cacheUsage, data)
 	if adjustmentErr != nil {
 		return types.NewError(adjustmentErr, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
 	}
@@ -914,14 +914,6 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 		}
 		// 只补缺失字段，不整份覆盖——保留 message_start 已拿到的 cache 字段
 		fallback := service.ResponseText2Usage(c, claudeInfo.ResponseText.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
-		if info.ChannelId == 2695 {
-			promptTokens, promptErr := channel2695TokenCount(int64(fallback.PromptTokens))
-			completionTokens, completionErr := channel2695TokenCount(int64(fallback.CompletionTokens))
-			if promptErr != nil || completionErr != nil {
-				return types.NewError(fmt.Errorf("estimated token count exceeds supported range"), types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
-			}
-			fallback.PromptTokens, fallback.CompletionTokens = int(promptTokens), int(completionTokens)
-		}
 		if claudeInfo.Usage.CompletionTokens == 0 ||
 			(!claudeInfo.Done && fallback.CompletionTokens > claudeInfo.Usage.CompletionTokens) {
 			claudeInfo.Usage.CompletionTokens = fallback.CompletionTokens
@@ -1015,7 +1007,7 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		diagnostic.ObserveResponse("upstream", data)
 	}
 	upstreamData := removeClaudeProviderExtensionFields(c, info, string(data))
-	adjustedData, adjustmentErr := adjustChannel2695Usage(c, info, &claudeInfo.cacheUsage, upstreamData)
+	adjustedData, adjustmentErr := adjustChannelCacheUsage(c, info, &claudeInfo.cacheUsage, upstreamData)
 	if adjustmentErr != nil {
 		return types.NewError(adjustmentErr, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
 	}

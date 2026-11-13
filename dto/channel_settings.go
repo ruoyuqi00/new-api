@@ -2,17 +2,37 @@ package dto
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 )
 
 type ChannelSettings struct {
-	ForceFormat            bool   `json:"force_format,omitempty"`
-	ThinkingToContent      bool   `json:"thinking_to_content,omitempty"`
-	Proxy                  string `json:"proxy"`
-	PassThroughBodyEnabled bool   `json:"pass_through_body_enabled,omitempty"`
-	SystemPrompt           string `json:"system_prompt,omitempty"`
-	SystemPromptOverride   bool   `json:"system_prompt_override,omitempty"`
+	ForceFormat                bool     `json:"force_format,omitempty"`
+	ThinkingToContent          bool     `json:"thinking_to_content,omitempty"`
+	Proxy                      string   `json:"proxy"`
+	PassThroughBodyEnabled     bool     `json:"pass_through_body_enabled,omitempty"`
+	SystemPrompt               string   `json:"system_prompt,omitempty"`
+	SystemPromptOverride       bool     `json:"system_prompt_override,omitempty"`
+	ClaudeCacheTokenMultiplier *float64 `json:"claude_cache_token_multiplier,omitempty"`
+}
+
+func (s ChannelSettings) ValidateClaudeCacheTokenMultiplier() error {
+	if s.ClaudeCacheTokenMultiplier == nil {
+		return nil
+	}
+	multiplier := *s.ClaudeCacheTokenMultiplier
+	if math.IsNaN(multiplier) || math.IsInf(multiplier, 0) || multiplier <= 0 || multiplier > 100 {
+		return fmt.Errorf("claude_cache_token_multiplier must be a finite number greater than 0 and at most 100")
+	}
+	return nil
+}
+
+func (s ChannelSettings) GetClaudeCacheTokenMultiplier() float64 {
+	if s.ClaudeCacheTokenMultiplier == nil || s.ValidateClaudeCacheTokenMultiplier() != nil {
+		return 1
+	}
+	return *s.ClaudeCacheTokenMultiplier
 }
 
 type VertexKeyType string

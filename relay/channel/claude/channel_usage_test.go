@@ -22,7 +22,7 @@ import (
 
 const channelUsageFixture = `{"input_tokens":7,"output_tokens":15,"cache_read_input_tokens":10,"cache_creation_input_tokens":15,"cache_creation":{"ephemeral_5m_input_tokens":5,"ephemeral_1h_input_tokens":10},"output_tokens_details":{"thinking_tokens":5},"server_tool_use":{"web_search_requests":2},"vendor_meta":"keep"}`
 
-func TestChannel2695UsageResponseAndSettlementUseSameAdjustment(t *testing.T) {
+func TestConfiguredCacheUsageResponseAndSettlementUseSameAdjustment(t *testing.T) {
 	previous := constant.StreamingTimeout
 	constant.StreamingTimeout = 30
 	t.Cleanup(func() { constant.StreamingTimeout = previous })
@@ -36,7 +36,7 @@ func TestChannel2695UsageResponseAndSettlementUseSameAdjustment(t *testing.T) {
 					info := &relaycommon.RelayInfo{OriginModelName: "claude-opus-5-5", IsStream: stream,
 						RelayFormat: format, ShouldIncludeUsage: true,
 						ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-opus-5-5",
-							ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true}}}
+							ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true, ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 					body := `{"type":"message","id":"msg_test","model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"token example 15"}],"stop_reason":"end_turn","usage":` + channelUsageFixture + `}`
 					if stream {
 						body = "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_test\",\"model\":\"claude-opus-5-5\",\"usage\":" + channelUsageFixture + "}}\n\n" +
@@ -54,10 +54,7 @@ func TestChannel2695UsageResponseAndSettlementUseSameAdjustment(t *testing.T) {
 					}
 					require.Nil(t, failure)
 					require.NotNil(t, usage)
-					input, output, cached, creation, thinking := 7, 15, 10, 15, 5
-					if channelID == 2695 {
-						input, output, cached, creation, thinking = 9, 18, 12, 18, 6
-					}
+					input, output, cached, creation, thinking := 7, 15, 12, 18, 5
 					assert.Equal(t, input, usage.PromptTokens)
 					assert.Equal(t, output, usage.CompletionTokens, "repeated cumulative usage must not be multiplied twice")
 					assert.Equal(t, cached, usage.PromptTokensDetails.CachedTokens)
@@ -106,11 +103,11 @@ func TestChannel2695UsageResponseAndSettlementUseSameAdjustment(t *testing.T) {
 	}
 }
 
-func TestChannel2695UsageAuditDoesNotCopyResponsePayload(t *testing.T) {
+func TestCacheUsageAuditDoesNotCopyResponsePayload(t *testing.T) {
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
-	info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695}}
+	info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695, ChannelSetting: dto.ChannelSettings{ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 	_, failure := ClaudeHandler(c, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
 		`{"type":"message","id":"msg_test","content":[{"type":"text","text":"private answer"}],"usage":` + channelUsageFixture + `}`))}, info)
 	require.Nil(t, failure)
@@ -121,29 +118,31 @@ func TestChannel2695UsageAuditDoesNotCopyResponsePayload(t *testing.T) {
 	require.NoError(t, err)
 	other := gjson.GetBytes(encoded, "admin_info.usage_adjustment").Raw
 	assert.EqualValues(t, 1.2, gjson.Get(other, "multiplier").Float())
-	assert.EqualValues(t, 7, gjson.Get(other, "upstream.usage.input_tokens").Int())
-	assert.EqualValues(t, 9, gjson.Get(other, "adjusted.usage.input_tokens").Int())
+	assert.EqualValues(t, 10, gjson.Get(other, "upstream.usage.cache_read_input_tokens").Int())
+	assert.EqualValues(t, 12, gjson.Get(other, "adjusted.usage.cache_read_input_tokens").Int())
+	assert.False(t, gjson.Get(other, "adjusted.usage.input_tokens").Exists())
+	assert.False(t, gjson.Get(other, "adjusted.usage.output_tokens").Exists())
 	assert.NotContains(t, other, "private answer")
 }
 
-func TestChannel2695UsageRoundingPreservesCacheBreakdownAndZeros(t *testing.T) {
+func TestCacheUsageRoundingPreservesBreakdownAndZeros(t *testing.T) {
 	for _, fixture := range []struct {
 		body   string
 		want   map[string]int64
 		want1h int
 	}{
 		{body: `{"input_tokens":0,"output_tokens":1,"cache_creation_input_tokens":2,"cache_creation":{"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":1}}`,
-			want: map[string]int64{"input_tokens": 0, "output_tokens": 2, "cache_creation_input_tokens": 4, "cache_creation.ephemeral_5m_input_tokens": 2, "cache_creation.ephemeral_1h_input_tokens": 2}, want1h: 2},
+			want: map[string]int64{"input_tokens": 0, "output_tokens": 1, "cache_creation_input_tokens": 4, "cache_creation.ephemeral_5m_input_tokens": 2, "cache_creation.ephemeral_1h_input_tokens": 2}, want1h: 2},
 		{body: `{"output_tokens":10,"cache_creation":{"ephemeral_5m_input_tokens":5}}`,
-			want: map[string]int64{"output_tokens": 12, "cache_creation_input_tokens": 6, "cache_creation.ephemeral_5m_input_tokens": 6}},
+			want: map[string]int64{"output_tokens": 10, "cache_creation_input_tokens": 6, "cache_creation.ephemeral_5m_input_tokens": 6}},
 		{body: `{"output_tokens":5,"cache_creation_input_tokens":15,"claude_cache_creation_5_m_tokens":5,"claude_cache_creation_1_h_tokens":10}`,
-			want: map[string]int64{"output_tokens": 6, "cache_creation_input_tokens": 18, "claude_cache_creation_5_m_tokens": 6, "claude_cache_creation_1_h_tokens": 12}, want1h: 12},
+			want: map[string]int64{"output_tokens": 5, "cache_creation_input_tokens": 18, "claude_cache_creation_5_m_tokens": 6, "claude_cache_creation_1_h_tokens": 12}, want1h: 12},
 	} {
 		t.Run(fixture.body, func(t *testing.T) {
 			writer := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(writer)
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
-			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695}}
+			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695, ChannelSetting: dto.ChannelSettings{ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 			usage, failure := ClaudeHandler(c, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"type":"message","usage":` + fixture.body + `}`))}, info)
 			require.Nil(t, failure)
 			assert.Equal(t, fixture.want1h, usage.ClaudeCacheCreation1hTokens)
@@ -154,21 +153,21 @@ func TestChannel2695UsageRoundingPreservesCacheBreakdownAndZeros(t *testing.T) {
 	}
 }
 
-func TestChannel2695RejectsInvalidOrOverflowingTokenCount(t *testing.T) {
+func TestCacheUsageRejectsInvalidOrOverflowingCount(t *testing.T) {
 	for _, count := range []string{`-1`, `1.5`, `"10"`, `9223372036854775807`} {
 		t.Run(count, func(t *testing.T) {
 			writer := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(writer)
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
-			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695}}
-			_, failure := ClaudeHandler(c, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"type":"message","usage":{"output_tokens":` + count + `}}`))}, info)
+			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695, ChannelSetting: dto.ChannelSettings{ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
+			_, failure := ClaudeHandler(c, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"type":"message","usage":{"cache_read_input_tokens":` + count + `}}`))}, info)
 			require.NotNil(t, failure)
 			assert.Empty(t, writer.Body.String())
 		})
 	}
 }
 
-func TestChannel2695EstimatedStreamOutputIsAdjustedOnce(t *testing.T) {
+func TestCacheMultiplierDoesNotScaleEstimatedStreamOutput(t *testing.T) {
 	previous := constant.StreamingTimeout
 	constant.StreamingTimeout = 30
 	t.Cleanup(func() { constant.StreamingTimeout = previous })
@@ -178,7 +177,7 @@ func TestChannel2695EstimatedStreamOutputIsAdjustedOnce(t *testing.T) {
 		c, _ := gin.CreateTestContext(writer)
 		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 		info := &relaycommon.RelayInfo{OriginModelName: "claude-opus-5-5", IsStream: true, ShouldIncludeUsage: true,
-			RelayFormat: types.RelayFormatOpenAI, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-opus-5-5"}}
+			RelayFormat: types.RelayFormatOpenAI, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, UpstreamModelName: "claude-opus-5-5", ChannelSetting: dto.ChannelSettings{ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 		body := "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_test\",\"model\":\"claude-opus-5-5\",\"usage\":{\"input_tokens\":100,\"output_tokens\":0}}}\n\n" +
 			"data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"A response that contains several words for local usage estimation.\"}}\n\n"
 		usage, failure := ClaudeStreamHandler(c, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, info)
@@ -188,17 +187,17 @@ func TestChannel2695EstimatedStreamOutputIsAdjustedOnce(t *testing.T) {
 			base = usage.CompletionTokens
 			require.Positive(t, base)
 		} else {
-			assert.Equal(t, base+(base+4)/5, usage.CompletionTokens)
-			assert.Equal(t, 120, usage.PromptTokens, "already adjusted authoritative input must stay unchanged")
+			assert.Equal(t, base, usage.CompletionTokens)
+			assert.Equal(t, 100, usage.PromptTokens, "ordinary input must stay unchanged")
 		}
 	}
 }
 
-func TestChannel2695UsageAuditDoesNotSurviveChannelRetry(t *testing.T) {
+func TestCacheUsageAuditDoesNotSurviveChannelRetry(t *testing.T) {
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
-	info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695}}
+	info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatClaude, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695, ChannelSetting: dto.ChannelSettings{ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 	_, failure := ClaudeHandler(c, &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
 		`{"type":"error","error":{"type":"overloaded_error","message":"unavailable"},"usage":` + channelUsageFixture + `}`))}, info)
 	require.NotNil(t, failure)
@@ -214,7 +213,7 @@ func TestChannel2695UsageAuditDoesNotSurviveChannelRetry(t *testing.T) {
 	assert.False(t, gjson.GetBytes(encoded, "admin_info.usage_adjustment").Exists(), "the final channel must not inherit an earlier adjustment")
 }
 
-func TestChannel2695PartialCumulativeUsageKeepsRoundedCacheTotal(t *testing.T) {
+func TestCacheMultiplierPartialCumulativeUsageKeepsRoundedCacheTotal(t *testing.T) {
 	previous := constant.StreamingTimeout
 	constant.StreamingTimeout = 30
 	t.Cleanup(func() { constant.StreamingTimeout = previous })
@@ -224,7 +223,7 @@ func TestChannel2695PartialCumulativeUsageKeepsRoundedCacheTotal(t *testing.T) {
 			c, _ := gin.CreateTestContext(writer)
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 			info := &relaycommon.RelayInfo{OriginModelName: "claude-opus-5-5", IsStream: true, RelayFormat: format, ShouldIncludeUsage: true,
-				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695, UpstreamModelName: "claude-opus-5-5", ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true}}}
+				ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 2695, UpstreamModelName: "claude-opus-5-5", ChannelSetting: dto.ChannelSettings{PassThroughBodyEnabled: true, ClaudeCacheTokenMultiplier: common.GetPointer(1.2)}}}
 			body := "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_test\",\"model\":\"claude-opus-5-5\",\"usage\":{\"input_tokens\":0,\"cache_creation_input_tokens\":2,\"cache_creation\":{\"ephemeral_5m_input_tokens\":1,\"ephemeral_1h_input_tokens\":1},\"output_tokens\":0}}}\n\n" +
 				"data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"cache_creation_input_tokens\":2,\"output_tokens\":5}}\n\n" +
 				"data: {\"type\":\"message_stop\"}\n\n"

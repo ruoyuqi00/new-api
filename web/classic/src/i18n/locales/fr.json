@@ -3709,6 +3709,9 @@
     "Tool surcharges are added to model charges using actual executed calls. Prices are in USD per 1,000 calls and use the request group ratio.": "Les frais des outils s’ajoutent à ceux du modèle selon les appels exécutés. Les prix sont en USD pour 1 000 appels, avec le coefficient du groupe de la requête.",
     "Tool surcharges use actual upstream usage. Prices are in USD per 1,000 billable units and use the request group ratio.": "Les suppléments suivent l’usage réel déclaré par le fournisseur. Les prix sont en USD pour 1 000 unités facturables, avec le coefficient du groupe de la requête.",
     "Unable to load tool prices": "Impossible de charger les prix des outils",
-    "Use tool_name or tool_name:model-prefix* without spaces.": "Utilisez tool_name ou tool_name:model-prefix* sans espaces."
+    "Use tool_name or tool_name:model-prefix* without spaces.": "Utilisez tool_name ou tool_name:model-prefix* sans espaces.",
+    "Claude cache token multiplier": "Multiplicateur des tokens de cache Claude",
+    "Claude cache token multiplier must be greater than 0 and at most 100.": "Le multiplicateur des tokens de cache Claude doit être supérieur à 0 et inférieur ou égal à 100.",
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Applique un facteur uniquement aux tokens de lecture et d’écriture du cache Claude, y compris les écritures de 5 minutes et 1 heure. Les tokens d’entrée, de sortie et de réflexion ordinaires ainsi que les appels d’outils restent inchangés. Valeur par défaut : 1 ; mettez 1 pour désactiver."
   }
 }
