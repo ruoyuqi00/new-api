@@ -992,12 +992,20 @@ func (channel *Channel) validateClaudeCacheTokenMultiplier() error {
 		return nil
 	}
 	var settings struct {
-		ClaudeCacheTokenMultiplier *float64 `json:"claude_cache_token_multiplier"`
+		ClaudeCacheTokenMultiplier       *float64 `json:"claude_cache_token_multiplier"`
+		ClaudeInputOutputTokenMultiplier *float64 `json:"claude_input_output_token_multiplier"`
 	}
 	if err := common.UnmarshalJsonStr(*channel.Setting, &settings); err != nil {
 		return fmt.Errorf("invalid claude_cache_token_multiplier: %w", err)
 	}
-	return (dto.ChannelSettings{ClaudeCacheTokenMultiplier: settings.ClaudeCacheTokenMultiplier}).ValidateClaudeCacheTokenMultiplier()
+	parsed := dto.ChannelSettings{
+		ClaudeCacheTokenMultiplier:       settings.ClaudeCacheTokenMultiplier,
+		ClaudeInputOutputTokenMultiplier: settings.ClaudeInputOutputTokenMultiplier,
+	}
+	if err := parsed.ValidateClaudeCacheTokenMultiplier(); err != nil {
+		return err
+	}
+	return parsed.ValidateClaudeInputOutputTokenMultiplier()
 }
 
 func (channel *Channel) ValidateSettings() error {

@@ -3858,6 +3858,9 @@
     "Use tool_name or tool_name:model-prefix* without spaces.": "Use tool_name or tool_name:model-prefix* without spaces.",
     "Claude cache token multiplier": "Claude cache token multiplier",
     "Claude cache token multiplier must be greater than 0 and at most 100.": "Claude cache token multiplier must be greater than 0 and at most 100.",
-    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable."
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.",
+    "Claude input/output token multiplier": "Claude input/output token multiplier",
+    "Claude input/output token multiplier must be greater than 0 and at most 100.": "Claude input/output token multiplier must be greater than 0 and at most 100.",
+    "Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable."
   }
 }

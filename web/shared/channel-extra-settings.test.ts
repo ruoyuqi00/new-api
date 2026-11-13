@@ -22,6 +22,7 @@ import { describe, test } from 'node:test'
 import {
   mergeChannelExtraSettings,
   normalizeClaudeCacheMultiplier,
+  normalizeClaudeInputOutputMultiplier,
   parseChannelExtraSettings,
 } from './channel-extra-settings'
 
@@ -32,14 +33,17 @@ describe('channel extra settings serialization', () => {
       pass_through_body_enabled: true,
       extra: { future: [1, false] },
       claude_cache_token_multiplier: 1.2,
+      claude_input_output_token_multiplier: 1.3,
     }
     const updated = mergeChannelExtraSettings(JSON.stringify(source), {
       claude_cache_token_multiplier: 1.5,
+      claude_input_output_token_multiplier: 1.3,
     })
     assert.deepEqual(updated, { ...source, claude_cache_token_multiplier: 1.5 })
     assert.deepEqual(
       mergeChannelExtraSettings(JSON.stringify(updated), {
         claude_cache_token_multiplier: 1,
+        claude_input_output_token_multiplier: 1.3,
       }),
       { ...source, claude_cache_token_multiplier: 1 }
     )
@@ -61,6 +65,14 @@ describe('channel extra settings serialization', () => {
       false,
     ]) {
       assert.throws(() => normalizeClaudeCacheMultiplier(value))
+    }
+  })
+  test('validates the independent input/output multiplier', () => {
+    assert.equal(normalizeClaudeInputOutputMultiplier(undefined), 1)
+    assert.equal(normalizeClaudeInputOutputMultiplier(null), 1)
+    assert.equal(normalizeClaudeInputOutputMultiplier(1.5), 1.5)
+    for (const value of [0, -1, 100.1, Number.NaN, Infinity, '', '1.2', false]) {
+      assert.throws(() => normalizeClaudeInputOutputMultiplier(value))
     }
   })
   test('rejects malformed setting objects instead of silently overwriting them', () => {

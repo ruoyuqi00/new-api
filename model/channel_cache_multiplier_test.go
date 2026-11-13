@@ -21,7 +21,7 @@ func TestChannelSettingsValidateClaudeCacheTokenMultiplier(t *testing.T) {
 
 func TestChannelCacheMultiplierRejectsInvalidPersistence(t *testing.T) {
 	db := setupGroupCatalogModelTestDB(t)
-	valid := `{"claude_cache_token_multiplier":1.2,"force_format":true,"future_option":{"keep":true}}`
+	valid := `{"claude_cache_token_multiplier":1.2,"claude_input_output_token_multiplier":1.5,"force_format":true,"future_option":{"keep":true}}`
 	channel := Channel{Name: "cache-multiplier", Key: "fixture", Group: "default", Models: "claude-test", Setting: &valid}
 	require.NoError(t, channel.Insert())
 	invalid := `{"claude_cache_token_multiplier":0}`
@@ -34,6 +34,7 @@ func TestChannelCacheMultiplierRejectsInvalidPersistence(t *testing.T) {
 	require.NotNil(t, persisted.Setting)
 	assert.JSONEq(t, valid, *persisted.Setting)
 	assert.Equal(t, 1.2, persisted.GetSetting().GetClaudeCacheTokenMultiplier())
+	assert.Equal(t, 1.5, persisted.GetSetting().GetClaudeInputOutputTokenMultiplier())
 	assert.True(t, persisted.GetSetting().ForceFormat)
 	assert.Error(t, (&Channel{Name: "bad-single", Key: "fixture", Setting: &invalid}).Insert())
 	assert.Error(t, BatchInsertChannels([]Channel{{Name: "bad-batch", Key: "fixture", Setting: &invalid}}))

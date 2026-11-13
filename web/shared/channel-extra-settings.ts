@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 export const CLAUDE_CACHE_MULTIPLIER_ERROR =
   'Claude cache token multiplier must be greater than 0 and at most 100.'
+export const CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR =
+  'Claude input/output token multiplier must be greater than 0 and at most 100.'
 
 export function normalizeClaudeCacheMultiplier(value: unknown): number {
   if (value === undefined || value === null) return 1
@@ -28,6 +30,19 @@ export function normalizeClaudeCacheMultiplier(value: unknown): number {
     value > 100
   ) {
     throw new Error(CLAUDE_CACHE_MULTIPLIER_ERROR)
+  }
+  return value
+}
+
+export function normalizeClaudeInputOutputMultiplier(value: unknown): number {
+  if (value === undefined || value === null) return 1
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value <= 0 ||
+    value > 100
+  ) {
+    throw new Error(CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR)
   }
   return value
 }
@@ -52,6 +67,9 @@ export function mergeChannelExtraSettings(
     ...fields,
     claude_cache_token_multiplier: normalizeClaudeCacheMultiplier(
       fields.claude_cache_token_multiplier
+    ),
+    claude_input_output_token_multiplier: normalizeClaudeInputOutputMultiplier(
+      fields.claude_input_output_token_multiplier
     ),
   }
 }

@@ -131,6 +131,7 @@ describe('Claude cache multiplier channel form', () => {
     pass_through_body_enabled: true,
     future_flag: { preserve: true },
     claude_cache_token_multiplier: 1.2,
+    claude_input_output_token_multiplier: 1.3,
   }
   const channel = {
     id: 2695,
@@ -146,6 +147,7 @@ describe('Claude cache multiplier channel form', () => {
   test('loads and saves multiplier alongside proxy, passthrough and unknown settings', () => {
     const defaults = transformChannelToFormDefaults(channel)
     assert.equal(defaults.claude_cache_token_multiplier, 1.2)
+    assert.equal(defaults.claude_input_output_token_multiplier, 1.3)
     const update = transformFormDataToUpdatePayload(
       { ...defaults, remark: 'unrelated edit' },
       channel.id
@@ -196,6 +198,27 @@ describe('Claude cache multiplier channel form', () => {
         1
       )
     }
+  })
+
+  test('loads and validates the independent input/output multiplier', () => {
+    assert.equal(CHANNEL_FORM_DEFAULT_VALUES.claude_input_output_token_multiplier, 1)
+    const defaults = transformChannelToFormDefaults(channel)
+    assert.equal(defaults.claude_input_output_token_multiplier, 1.3)
+    const form = { ...defaults, key: 'fixture-key' }
+    for (const value of [0, -1, 100.1, Infinity, Number.NaN]) {
+      const parsed = channelFormSchema.safeParse({
+        ...form,
+        claude_input_output_token_multiplier: value,
+      })
+      assert.equal(parsed.success, false)
+    }
+    assert.equal(
+      channelFormSchema.safeParse({
+        ...form,
+        claude_input_output_token_multiplier: 1.5,
+      }).success,
+      true
+    )
   })
 
   test('rejects zero, negative and values above one hundred before saving', () => {

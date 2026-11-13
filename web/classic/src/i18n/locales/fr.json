@@ -3712,6 +3712,9 @@
     "Use tool_name or tool_name:model-prefix* without spaces.": "Utilisez tool_name ou tool_name:model-prefix* sans espaces.",
     "Claude cache token multiplier": "Multiplicateur des tokens de cache Claude",
     "Claude cache token multiplier must be greater than 0 and at most 100.": "Le multiplicateur des tokens de cache Claude doit être supérieur à 0 et inférieur ou égal à 100.",
-    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Applique un facteur uniquement aux tokens de lecture et d’écriture du cache Claude, y compris les écritures de 5 minutes et 1 heure. Les tokens d’entrée, de sortie et de réflexion ordinaires ainsi que les appels d’outils restent inchangés. Valeur par défaut : 1 ; mettez 1 pour désactiver."
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Applique un facteur uniquement aux tokens de lecture et d’écriture du cache Claude, y compris les écritures de 5 minutes et 1 heure. Les tokens d’entrée, de sortie et de réflexion ordinaires ainsi que les appels d’outils restent inchangés. Valeur par défaut : 1 ; mettez 1 pour désactiver.",
+    "Claude input/output token multiplier": "Multiplicateur des tokens d’entrée/sortie Claude",
+    "Claude input/output token multiplier must be greater than 0 and at most 100.": "Le multiplicateur des tokens d’entrée/sortie Claude doit être supérieur à 0 et inférieur ou égal à 100.",
+    "Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Ajuste uniquement les tokens d’entrée et de sortie ordinaires de Claude. Les tokens de lecture/écriture du cache et les appels d’outils restent inchangés. Valeur par défaut : 1 ; mettez 1 pour désactiver."
   }
 }

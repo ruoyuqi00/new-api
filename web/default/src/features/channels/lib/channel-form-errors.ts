@@ -40,6 +40,7 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'pass_through_body_enabled',
   'proxy',
   'claude_cache_token_multiplier',
+  'claude_input_output_token_multiplier',
   'system_prompt',
   'system_prompt_override',
   'allow_service_tier',

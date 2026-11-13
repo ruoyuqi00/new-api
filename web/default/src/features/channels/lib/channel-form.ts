@@ -20,6 +20,7 @@ import { z } from 'zod'
 
 import {
   CLAUDE_CACHE_MULTIPLIER_ERROR,
+  CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR,
   mergeChannelExtraSettings,
 } from '../../../../../shared/channel-extra-settings'
 import {
@@ -202,6 +203,12 @@ export const channelFormSchema = z
       .positive(CLAUDE_CACHE_MULTIPLIER_ERROR)
       .max(100, CLAUDE_CACHE_MULTIPLIER_ERROR)
       .optional(),
+    claude_input_output_token_multiplier: z
+      .number()
+      .finite(CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR)
+      .positive(CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR)
+      .max(100, CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR)
+      .optional(),
     system_prompt: z.string().optional(),
     system_prompt_override: z.boolean().optional(),
     // Type-specific settings (stored in settings JSON)
@@ -343,6 +350,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   key_mode: 'append',
   // Channel extra settings
   claude_cache_token_multiplier: 1,
+  claude_input_output_token_multiplier: 1,
   force_format: false,
   thinking_to_content: false,
   proxy: '',
@@ -383,6 +391,7 @@ export function transformChannelToFormDefaults(
   // Parse channel extra settings from setting field
   let extraSettings = {
     claude_cache_token_multiplier: 1,
+    claude_input_output_token_multiplier: 1,
     force_format: false,
     thinking_to_content: false,
     proxy: '',
@@ -397,6 +406,8 @@ export function transformChannelToFormDefaults(
       extraSettings = {
         claude_cache_token_multiplier:
           parsed.claude_cache_token_multiplier ?? 1,
+        claude_input_output_token_multiplier:
+          parsed.claude_input_output_token_multiplier ?? 1,
         force_format: parsed.force_format || false,
         thinking_to_content: parsed.thinking_to_content || false,
         proxy: parsed.proxy || '',
@@ -543,6 +554,8 @@ export function transformChannelToFormDefaults(
 function buildSettingJSON(formData: ChannelFormValues): string {
   const settingObj = mergeChannelExtraSettings(formData.setting, {
     claude_cache_token_multiplier: formData.claude_cache_token_multiplier,
+    claude_input_output_token_multiplier:
+      formData.claude_input_output_token_multiplier,
     force_format: formData.force_format || false,
     thinking_to_content: formData.thinking_to_content || false,
     proxy: formData.proxy || '',

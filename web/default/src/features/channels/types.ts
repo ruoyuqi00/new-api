@@ -81,6 +81,7 @@ export type Channel = z.infer<typeof channelSchema>
 
 export interface ChannelSettings {
   claude_cache_token_multiplier?: number | null
+  claude_input_output_token_multiplier?: number | null
   force_format?: boolean
   thinking_to_content?: boolean
   proxy?: string

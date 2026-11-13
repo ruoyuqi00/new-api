@@ -27,11 +27,14 @@ func TestRelayConfiguredClaudeCacheUsageBillsOnce(t *testing.T) {
 		quota      int
 		cacheRead  int64
 		cacheWrite int64
+		input      int
+		output     int
 	}{
-		{"configured former channel", 2695, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.2}`, 354, 240, 24},
-		{"former channel disabled", 2695, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1}`, 345, 200, 20},
-		{"another channel configured", 2694, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.5}`, 368, 300, 30},
-		{"unconfigured channel", 2694, `{"pass_through_body_enabled":true}`, 345, 200, 20},
+		{"configured former channel", 2695, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.2}`, 354, 240, 24, 100, 50},
+		{"former channel disabled", 2695, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1}`, 345, 200, 20, 100, 50},
+		{"another channel configured", 2694, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.5}`, 368, 300, 30, 100, 50},
+		{"unconfigured channel", 2694, `{"pass_through_body_enabled":true}`, 345, 200, 20, 100, 50},
+		{"input output configured", 2694, `{"pass_through_body_enabled":true,"claude_cache_token_multiplier":1.2,"claude_input_output_token_multiplier":1.5}`, 504, 240, 24, 150, 75},
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
@@ -78,7 +81,7 @@ func TestRelayConfiguredClaudeCacheUsageBillsOnce(t *testing.T) {
 				c.Set("auto_ban", false)
 				Relay(c, types.RelayFormatClaude)
 				require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-				wantQuota, input, output := tc.quota, 100, 50
+				wantQuota, input, output := tc.quota, tc.input, tc.output
 				var logs []model.Log
 				require.NoError(t, db.Where("user_id=? AND type=?", userID, model.LogTypeConsume).Find(&logs).Error)
 				require.Len(t, logs, 1)
@@ -107,8 +110,8 @@ func TestRelayConfiguredClaudeCacheUsageBillsOnce(t *testing.T) {
 				assert.NotContains(t, recorder.Body.String(), "multiplier")
 				assert.NotContains(t, recorder.Body.String(), "usage_adjustment")
 				if !stream {
-					assert.EqualValues(t, 100, gjson.Get(recorder.Body.String(), "usage.input_tokens").Int())
-					assert.EqualValues(t, 50, gjson.Get(recorder.Body.String(), "usage.output_tokens").Int())
+					assert.EqualValues(t, input, gjson.Get(recorder.Body.String(), "usage.input_tokens").Int())
+					assert.EqualValues(t, output, gjson.Get(recorder.Body.String(), "usage.output_tokens").Int())
 					assert.Equal(t, tc.cacheRead, gjson.Get(recorder.Body.String(), "usage.cache_read_input_tokens").Int())
 					assert.Equal(t, tc.cacheWrite, gjson.Get(recorder.Body.String(), "usage.cache_creation_input_tokens").Int())
 				}

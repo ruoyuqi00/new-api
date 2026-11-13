@@ -31,7 +31,7 @@ func TestChannelCacheMultiplierAdminCRUDAndCacheRefresh(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Log{}, &model.AccountPool{}, &model.ChannelAccountPoolBinding{}))
 	common.MemoryCacheEnabled = true
-	const setting = `{"claude_cache_token_multiplier":1.2,"force_format":true,"system_prompt":"keep me","future_option":{"keep":true}}`
+	const setting = `{"claude_cache_token_multiplier":1.2,"claude_input_output_token_multiplier":1.5,"force_format":true,"system_prompt":"keep me","future_option":{"keep":true}}`
 	request := AddChannelRequest{Mode: "single", Channel: &model.Channel{
 		Type: constant.ChannelTypeAnthropic, Name: "cache-multiplier-admin", Key: "fixture-key", Models: "claude-test", Group: "default", Setting: common.GetPointer(setting),
 	}}
@@ -52,6 +52,7 @@ func TestChannelCacheMultiplierAdminCRUDAndCacheRefresh(t *testing.T) {
 	cached, err := model.CacheGetChannel(stored.Id)
 	require.NoError(t, err)
 	assert.Equal(t, 1.2, cached.GetSetting().GetClaudeCacheTokenMultiplier())
+	assert.Equal(t, 1.5, cached.GetSetting().GetClaudeInputOutputTokenMultiplier())
 
 	for _, invalid := range []string{`{"claude_cache_token_multiplier":0}`, `{"claude_cache_token_multiplier":101}`, `{"claude_cache_token_multiplier":"1.2"}`, `{"claude_cache_token_multiplier":1e309}`} {
 		t.Run("reject "+invalid, func(t *testing.T) {

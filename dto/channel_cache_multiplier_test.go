@@ -40,3 +40,20 @@ func TestClaudeCacheTokenMultiplierRejectsInvalidValues(t *testing.T) {
 		assert.Equal(t, 1.0, settings.GetClaudeCacheTokenMultiplier(), "invalid legacy settings cannot propagate a nonfinite multiplier")
 	}
 }
+
+func TestClaudeInputOutputTokenMultiplierDefaultsRoundTripAndRejectsInvalidValues(t *testing.T) {
+	for _, raw := range []string{`{}`, `{"claude_input_output_token_multiplier":null}`, `{"claude_input_output_token_multiplier":1}`, `{"claude_input_output_token_multiplier":1.5}`, `{"claude_input_output_token_multiplier":100}`} {
+		var settings ChannelSettings
+		require.NoError(t, common.UnmarshalJsonStr(raw, &settings))
+		require.NoError(t, settings.ValidateClaudeInputOutputTokenMultiplier())
+		assert.Greater(t, settings.GetClaudeInputOutputTokenMultiplier(), 0.0)
+	}
+	for _, raw := range []string{`{"claude_input_output_token_multiplier":0}`, `{"claude_input_output_token_multiplier":-1}`, `{"claude_input_output_token_multiplier":101}`, `{"claude_input_output_token_multiplier":"1.5"}`, `{"claude_input_output_token_multiplier":1e309}`} {
+		var settings ChannelSettings
+		err := common.UnmarshalJsonStr(raw, &settings)
+		if err == nil {
+			assert.Error(t, settings.ValidateClaudeInputOutputTokenMultiplier(), raw)
+		}
+		assert.Equal(t, 1.0, settings.GetClaudeInputOutputTokenMultiplier())
+	}
+}

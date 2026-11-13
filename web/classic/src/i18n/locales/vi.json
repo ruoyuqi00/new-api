@@ -4246,6 +4246,9 @@
     "Use tool_name or tool_name:model-prefix* without spaces.": "Dùng tool_name hoặc tool_name:model-prefix* không có khoảng trắng.",
     "Claude cache token multiplier": "Hệ số token bộ nhớ đệm Claude",
     "Claude cache token multiplier must be greater than 0 and at most 100.": "Hệ số token bộ nhớ đệm Claude phải lớn hơn 0 và không vượt quá 100.",
-    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Chỉ điều chỉnh token đọc và ghi bộ nhớ đệm Claude, gồm ghi 5 phút và 1 giờ. Token đầu vào, đầu ra, suy nghĩ thông thường và lượt gọi công cụ không đổi. Mặc định là 1; đặt 1 để tắt điều chỉnh."
+    "Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Chỉ điều chỉnh token đọc và ghi bộ nhớ đệm Claude, gồm ghi 5 phút và 1 giờ. Token đầu vào, đầu ra, suy nghĩ thông thường và lượt gọi công cụ không đổi. Mặc định là 1; đặt 1 để tắt điều chỉnh.",
+    "Claude input/output token multiplier": "Hệ số token đầu vào/đầu ra Claude",
+    "Claude input/output token multiplier must be greater than 0 and at most 100.": "Hệ số token đầu vào/đầu ra Claude phải lớn hơn 0 và không vượt quá 100.",
+    "Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable.": "Chỉ điều chỉnh token đầu vào và đầu ra thông thường của Claude. Token đọc/ghi bộ nhớ đệm và lượt gọi công cụ không đổi. Mặc định là 1; đặt 1 để tắt điều chỉnh."
   }
 }

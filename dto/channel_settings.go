@@ -8,13 +8,14 @@ import (
 )
 
 type ChannelSettings struct {
-	ForceFormat                bool     `json:"force_format,omitempty"`
-	ThinkingToContent          bool     `json:"thinking_to_content,omitempty"`
-	Proxy                      string   `json:"proxy"`
-	PassThroughBodyEnabled     bool     `json:"pass_through_body_enabled,omitempty"`
-	SystemPrompt               string   `json:"system_prompt,omitempty"`
-	SystemPromptOverride       bool     `json:"system_prompt_override,omitempty"`
-	ClaudeCacheTokenMultiplier *float64 `json:"claude_cache_token_multiplier,omitempty"`
+	ForceFormat                      bool     `json:"force_format,omitempty"`
+	ThinkingToContent                bool     `json:"thinking_to_content,omitempty"`
+	Proxy                            string   `json:"proxy"`
+	PassThroughBodyEnabled           bool     `json:"pass_through_body_enabled,omitempty"`
+	SystemPrompt                     string   `json:"system_prompt,omitempty"`
+	SystemPromptOverride             bool     `json:"system_prompt_override,omitempty"`
+	ClaudeCacheTokenMultiplier       *float64 `json:"claude_cache_token_multiplier,omitempty"`
+	ClaudeInputOutputTokenMultiplier *float64 `json:"claude_input_output_token_multiplier,omitempty"`
 }
 
 func (s ChannelSettings) ValidateClaudeCacheTokenMultiplier() error {
@@ -33,6 +34,24 @@ func (s ChannelSettings) GetClaudeCacheTokenMultiplier() float64 {
 		return 1
 	}
 	return *s.ClaudeCacheTokenMultiplier
+}
+
+func (s ChannelSettings) ValidateClaudeInputOutputTokenMultiplier() error {
+	if s.ClaudeInputOutputTokenMultiplier == nil {
+		return nil
+	}
+	multiplier := *s.ClaudeInputOutputTokenMultiplier
+	if math.IsNaN(multiplier) || math.IsInf(multiplier, 0) || multiplier <= 0 || multiplier > 100 {
+		return fmt.Errorf("claude_input_output_token_multiplier must be a finite number greater than 0 and at most 100")
+	}
+	return nil
+}
+
+func (s ChannelSettings) GetClaudeInputOutputTokenMultiplier() float64 {
+	if s.ClaudeInputOutputTokenMultiplier == nil || s.ValidateClaudeInputOutputTokenMultiplier() != nil {
+		return 1
+	}
+	return *s.ClaudeInputOutputTokenMultiplier
 }
 
 type VertexKeyType string

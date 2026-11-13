@@ -28,16 +28,29 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 	if info == nil || info.ChannelMeta == nil || !gjson.Valid(data) {
 		return data, nil
 	}
-	multiplier := info.ChannelSetting.GetClaudeCacheTokenMultiplier()
-	if multiplier == 1 {
+	cacheMultiplier := info.ChannelSetting.GetClaudeCacheTokenMultiplier()
+	inputOutputMultiplier := info.ChannelSetting.GetClaudeInputOutputTokenMultiplier()
+	if cacheMultiplier == 1 && inputOutputMultiplier == 1 {
 		return data, nil
 	}
 	var audit map[string]any
 	if value, ok := common.GetContextKeyType[map[string]any](c, constant.ContextKeyClaudeUsageAdjustment); ok {
 		audit = value
 	} else {
-		audit = map[string]any{"channel_id": info.ChannelId, "multiplier": multiplier, "scope": "cache",
+		scope := "cache"
+		if cacheMultiplier == 1 {
+			scope = "input_output"
+		} else if inputOutputMultiplier != 1 {
+			scope = "cache,input_output"
+		}
+		audit = map[string]any{"channel_id": info.ChannelId, "scope": scope,
 			"upstream": map[string]any{}, "adjusted": map[string]any{}}
+		if cacheMultiplier != 1 {
+			audit["multiplier"] = cacheMultiplier
+		}
+		if inputOutputMultiplier != 1 {
+			audit["input_output_multiplier"] = inputOutputMultiplier
+		}
 	}
 	for _, root := range []string{"usage", "message.usage"} {
 		usage := gjson.Get(data, root)
@@ -45,6 +58,7 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 			continue
 		}
 		original, adjusted := map[string]int64{}, map[string]int64{}
+		cacheOriginal, cacheAdjusted := map[string]int64{}, map[string]int64{}
 		for _, path := range []string{
 			"cache_read_input_tokens", "cache_creation_input_tokens",
 			"cache_creation.ephemeral_5m_input_tokens", "cache_creation.ephemeral_1h_input_tokens",
@@ -58,17 +72,51 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 			if err != nil || count < 0 {
 				return "", fmt.Errorf("invalid upstream token count")
 			}
-			scaled, err := multiplyCacheTokenCount(count, multiplier)
+			scaled, err := multiplyCacheTokenCount(count, cacheMultiplier)
 			if err != nil {
 				return "", err
 			}
-			original[path], adjusted[path] = count, scaled
+			cacheOriginal[path], cacheAdjusted[path] = count, scaled
+			if cacheMultiplier != 1 {
+				original[path], adjusted[path] = count, scaled
+			}
+		}
+		for _, path := range []string{"input_tokens", "output_tokens"} {
+			value := usage.Get(path)
+			if !value.Exists() || value.Type == gjson.Null {
+				continue
+			}
+			count, err := strconv.ParseInt(value.Raw, 10, 64)
+			if err != nil || count < 0 {
+				return "", fmt.Errorf("invalid upstream token count")
+			}
+			if inputOutputMultiplier != 1 {
+				scaled, scaleErr := multiplyCacheTokenCount(count, inputOutputMultiplier)
+				if scaleErr != nil {
+					return "", scaleErr
+				}
+				original[path], adjusted[path] = count, scaled
+			}
 		}
 		cumulative := root == "usage" && gjson.Get(data, "type").String() == "message_delta"
-		if err := cache.reconcile(original, adjusted, cumulative, multiplier); err != nil {
+		if err := cache.reconcile(cacheOriginal, cacheAdjusted, cumulative, cacheMultiplier); err != nil {
 			return "", err
 		}
-		if err := cache.validateUsageTotal(usage, adjusted, cumulative, multiplier); err != nil {
+		if cacheMultiplier != 1 {
+			for path, count := range cacheAdjusted {
+				adjusted[path] = count
+			}
+		}
+		effectiveAdjusted := make(map[string]int64, len(cacheAdjusted)+2)
+		for path, count := range cacheAdjusted {
+			effectiveAdjusted[path] = count
+		}
+		for _, path := range []string{"input_tokens", "output_tokens"} {
+			if count, exists := adjusted[path]; exists {
+				effectiveAdjusted[path] = count
+			}
+		}
+		if err := cache.validateUsageTotal(usage, effectiveAdjusted, cumulative, cacheMultiplier); err != nil {
 			return "", err
 		}
 		if len(original) == 0 {
@@ -164,13 +212,15 @@ func (cache *channelCacheUsage) validateUsageTotal(usage gjson.Result, adjusted 
 	for index, field := range []string{"input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {
 		count, exists := adjusted[field]
 		if index < 2 {
-			value := usage.Get(field)
-			exists = value.Exists() && value.Type != gjson.Null
-			if exists {
-				var err error
-				count, err = strconv.ParseInt(value.Raw, 10, 64)
-				if err != nil || count < 0 {
-					return fmt.Errorf("invalid upstream token count")
+			if !exists {
+				value := usage.Get(field)
+				exists = value.Exists() && value.Type != gjson.Null
+				if exists {
+					var err error
+					count, err = strconv.ParseInt(value.Raw, 10, 64)
+					if err != nil || count < 0 {
+						return fmt.Errorf("invalid upstream token count")
+					}
 				}
 			}
 		}

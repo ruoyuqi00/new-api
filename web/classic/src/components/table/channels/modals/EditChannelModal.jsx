@@ -27,7 +27,7 @@ import {
   verifyJSON,
 } from '../../../../helpers';
 import { useIsMobile } from '../../../../hooks/common/useIsMobile';
-import { CLAUDE_CACHE_MULTIPLIER_ERROR, mergeChannelExtraSettings, parseChannelExtraSettings } from '../../../../../../shared/channel-extra-settings';
+import { CLAUDE_CACHE_MULTIPLIER_ERROR, CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR, mergeChannelExtraSettings, parseChannelExtraSettings } from '../../../../../../shared/channel-extra-settings';
 import { CHANNEL_OPTIONS, MODEL_FETCHABLE_CHANNEL_TYPES } from '../../../../constants';
 import {
   SideSheet,
@@ -194,6 +194,7 @@ const EditChannelModal = (props) => {
     proxy: '',
     pass_through_body_enabled: false,
     claude_cache_token_multiplier: 1,
+    claude_input_output_token_multiplier: 1,
     system_prompt: '',
     system_prompt_override: false,
     settings: '',
@@ -517,6 +518,7 @@ const EditChannelModal = (props) => {
     proxy: '',
     pass_through_body_enabled: false,
     claude_cache_token_multiplier: 1,
+    claude_input_output_token_multiplier: 1,
     system_prompt: '',
   });
   const showApiConfigCard = true; // 控制是否显示 API 配置卡片
@@ -859,11 +861,13 @@ const EditChannelModal = (props) => {
         setMultiToSingle(false);
       }
       data.claude_cache_token_multiplier = 1;
+      data.claude_input_output_token_multiplier = 1;
       // 解析渠道额外设置并合并到data中
       if (data.setting) {
         try {
           const parsedSettings = JSON.parse(data.setting);
           data.claude_cache_token_multiplier = parsedSettings.claude_cache_token_multiplier ?? 1;
+          data.claude_input_output_token_multiplier = parsedSettings.claude_input_output_token_multiplier ?? 1;
           data.force_format = parsedSettings.force_format || false;
           data.thinking_to_content =
             parsedSettings.thinking_to_content || false;
@@ -1029,6 +1033,7 @@ const EditChannelModal = (props) => {
       // Smart expand: auto-open advanced settings if any advanced field has a value
       const hasAdvancedValues =
         data.claude_cache_token_multiplier !== 1 ||
+        data.claude_input_output_token_multiplier !== 1 ||
         (data.model_mapping && data.model_mapping.trim()) ||
         (data.param_override && data.param_override.trim()) ||
         (data.status_code_mapping && data.status_code_mapping.trim()) ||
@@ -1383,7 +1388,8 @@ const EditChannelModal = (props) => {
       thinking_to_content: false,
       proxy: '',
       pass_through_body_enabled: false,
-    claude_cache_token_multiplier: 1,
+      claude_cache_token_multiplier: 1,
+      claude_input_output_token_multiplier: 1,
       system_prompt: '',
       system_prompt_override: false,
     });
@@ -1758,6 +1764,7 @@ const EditChannelModal = (props) => {
         system_prompt: localInputs.system_prompt || '',
         system_prompt_override: localInputs.system_prompt_override || false,
         claude_cache_token_multiplier: localInputs.claude_cache_token_multiplier,
+        claude_input_output_token_multiplier: localInputs.claude_input_output_token_multiplier,
       }));
     } catch (error) {
       showError(t(error.message));
@@ -1837,6 +1844,7 @@ const EditChannelModal = (props) => {
 
     // 清理不需要发送到后端的字段
     delete localInputs.claude_cache_token_multiplier;
+    delete localInputs.claude_input_output_token_multiplier;
     delete localInputs.force_format;
     delete localInputs.thinking_to_content;
     delete localInputs.proxy;
@@ -2542,6 +2550,16 @@ const EditChannelModal = (props) => {
                     onChange={(value) => handleChannelSettingsChange('claude_cache_token_multiplier', value)}
                     rules={[{ validator: (_, value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 100, message: t(CLAUDE_CACHE_MULTIPLIER_ERROR) }]}
                     extraText={t('Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.')}
+                  />
+
+                  <Form.InputNumber
+                    field='claude_input_output_token_multiplier'
+                    label={t('Claude input/output token multiplier')}
+                    aria-label={t('Claude input/output token multiplier')}
+                    step={0.1}
+                    onChange={(value) => handleChannelSettingsChange('claude_input_output_token_multiplier', value)}
+                    rules={[{ validator: (_, value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 100, message: t(CLAUDE_INPUT_OUTPUT_MULTIPLIER_ERROR) }]}
+                    extraText={t('Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable.')}
                   />
 
                   <Form.Input field='proxy' label={t('代理地址')} placeholder={t('例如: socks5://user:pass@host:port')} onChange={(value) => handleChannelSettingsChange('proxy', value)} showClear extraText={t('用于配置网络代理，支持 socks5 协议')} />

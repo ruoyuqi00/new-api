@@ -278,6 +278,7 @@ const SENSITIVE_FORM_FIELDS = [
   'thinking_to_content',
   'proxy',
   'claude_cache_token_multiplier',
+  'claude_input_output_token_multiplier',
   'pass_through_body_enabled',
   'system_prompt',
   'system_prompt_override',
@@ -322,6 +323,8 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
   return Boolean(
     (values.claude_cache_token_multiplier != null &&
       values.claude_cache_token_multiplier !== 1) ||
+    (values.claude_input_output_token_multiplier != null &&
+      values.claude_input_output_token_multiplier !== 1) ||
     hasConfiguredOverrideValue(values.param_override) ||
     hasConfiguredOverrideValue(values.header_override) ||
     values.advanced_custom?.trim() ||
@@ -4209,6 +4212,45 @@ export function ChannelMutateDrawer({
                                   <FormDescription>
                                     {t(
                                       'Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.'
+                                    )}
+                                  </FormDescription>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+
+                            <FormField
+                              control={form.control}
+                              name='claude_input_output_token_multiplier'
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>
+                                    {t('Claude input/output token multiplier')}
+                                  </FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type='number'
+                                      step='any'
+                                      min={0}
+                                      max={100}
+                                      {...field}
+                                      value={
+                                        Number.isNaN(field.value)
+                                          ? ''
+                                          : (field.value ?? 1)
+                                      }
+                                      onChange={(event) =>
+                                        field.onChange(
+                                          event.target.value === ''
+                                            ? Number.NaN
+                                            : Number(event.target.value)
+                                        )
+                                      }
+                                    />
+                                  </FormControl>
+                                  <FormDescription>
+                                    {t(
+                                      'Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable.'
                                     )}
                                   </FormDescription>
                                   <FormMessage />
