@@ -19,4 +19,5 @@ type PackageManifest struct {
 	ArchiveSize   int64     `json:"archive_size"`
 	ArchiveSHA256 string    `json:"archive_sha256"`
 	Parts         []Part    `json:"parts"`
+	Summaries     []string  `json:"summaries,omitempty"`
 }

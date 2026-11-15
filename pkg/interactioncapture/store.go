@@ -36,13 +36,49 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{cfg: cfg, summary: Summary{Timezone: cfg.Timezone.String(), RawTextPersisted: true, Models: map[string]ModelSummary{}, Dropped: map[string]int64{}}}
-	ents, _ := filepath.Glob(filepath.Join(cfg.RootDir, cfg.SourceID, "part-*.json"))
-	for _, p := range ents {
-		var m PartManifest
-		if b, e := os.ReadFile(p); e == nil && common.Unmarshal(b, &m) == nil && m.Sequence >= s.next {
-			s.next = m.Sequence + 1
+	filepath.Walk(filepath.Join(cfg.RootDir, cfg.SourceID), func(p string, info os.FileInfo, e error) error {
+		if e != nil {
+			return nil
 		}
+		if info.IsDir() {
+			return nil
+		}
+		if filepath.Ext(p) == ".tmp" {
+			_ = os.Remove(p)
+			return nil
+		}
+		if filepath.Ext(p) != ".json" || filepath.Base(p) == "summary.json" {
+			return nil
+		}
+		var m PartManifest
+		if b, e := os.ReadFile(p); e == nil && common.Unmarshal(b, &m) == nil && m.Complete {
+			if m.Sequence >= s.next {
+				s.next = m.Sequence + 1
+			}
+		}
+		return nil
+	})
+	var latest Summary
+	filepath.Walk(filepath.Join(cfg.RootDir, cfg.SourceID), func(p string, info os.FileInfo, e error) error {
+		if e != nil || info.IsDir() || filepath.Base(p) != "summary.json" {
+			return nil
+		}
+		var candidate Summary
+		if b, e := os.ReadFile(p); e == nil && common.Unmarshal(b, &candidate) == nil && candidate.TotalRequests >= latest.TotalRequests {
+			latest = candidate
+		}
+		return nil
+	})
+	if latest.Models == nil {
+		latest.Models = map[string]ModelSummary{}
 	}
+	if latest.Dropped == nil {
+		latest.Dropped = map[string]int64{}
+	}
+	if latest.Timezone == "" {
+		latest.Timezone = cfg.Timezone.String()
+	}
+	s.summary = latest
 	return s, nil
 }
 func (s *Store) Append(e Event) error {
@@ -102,16 +138,26 @@ func (s *Store) Append(e Event) error {
 		return err
 	}
 	s.next++
-	m := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), Complete: true}
+	stat, statErr := os.Stat(part)
+	if statErr != nil {
+		return statErr
+	}
+	m := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), CompressedBytes: stat.Size(), EncryptedBytes: stat.Size(), Complete: true}
 	mb, _ := common.Marshal(m)
 	if err = atomicWrite(filepath.Join(dir, "part-"+formatSeq(seq)+".json"), mb); err != nil {
+		_ = os.Remove(part)
 		return err
 	}
+	prevBytes, _ := common.Marshal(s.summary)
+	var previous Summary
+	_ = common.Unmarshal(prevBytes, &previous)
 	s.summary.Date = date
 	s.summary.TotalRequests++
 	s.summary.InputBytes += e.InputBytes
 	s.summary.OutputBytes += e.OutputBytes
 	s.summary.JSONLBytes += int64(len(jsonl))
+	s.summary.CompressedBytes += stat.Size()
+	s.summary.EncryptedBytes += stat.Size()
 	ms := s.summary.Models[e.Model]
 	ms.Requests++
 	ms.InputBytes += e.InputBytes
@@ -126,7 +172,14 @@ func (s *Store) Append(e Event) error {
 	if e.Timestamp.After(s.summary.WindowEnd) {
 		s.summary.WindowEnd = e.Timestamp
 	}
-	return s.writeSummary(dir)
+	if err := s.writeSummary(dir); err != nil {
+		s.summary = previous
+		s.next = seq
+		_ = os.Remove(part)
+		_ = os.Remove(filepath.Join(dir, "part-"+formatSeq(seq)+".json"))
+		return err
+	}
+	return nil
 }
 func (s *Store) writeSummary(dir string) error {
 	b, e := common.Marshal(s.summary)
