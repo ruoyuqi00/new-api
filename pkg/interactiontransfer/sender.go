@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -108,7 +109,19 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 		if err != nil {
 			return nil, err
 		}
-		cfg.HTTPClient = &http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig, Proxy: nil, DisableCompression: true, MaxIdleConnsPerHost: 2}, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		cfg.HTTPClient = &http.Client{
+			Transport: &http.Transport{
+				TLSClientConfig:       tlsConfig,
+				DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ResponseHeaderTimeout: 30 * time.Second,
+				Proxy:                 nil,
+				DisableCompression:    true,
+				MaxIdleConnsPerHost:   2,
+			},
+			Timeout:       10 * time.Minute,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	} else if !cfg.TestOnlyHTTPClient {
 		return nil, errors.New("custom sender HTTP client requires test-only configuration")
 	} else if cfg.HTTPClient.CheckRedirect == nil {
