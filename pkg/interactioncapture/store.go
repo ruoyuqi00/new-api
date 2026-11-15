@@ -1,10 +1,12 @@
 package interactioncapture
 
 import (
+	"bytes"
 	"errors"
 	"filippo.io/age"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/klauspost/compress/zstd"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,7 +37,7 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 	if err := os.Chmod(filepath.Join(cfg.RootDir, cfg.SourceID), 0700); err != nil {
 		return nil, err
 	}
-	s := &Store{cfg: cfg, summary: Summary{Timezone: cfg.Timezone.String(), RawTextPersisted: true, Models: map[string]ModelSummary{}, Dropped: map[string]int64{}}}
+	s := &Store{cfg: cfg, next: 1, summary: Summary{Timezone: cfg.Timezone.String(), RawTextPersisted: true, Models: map[string]ModelSummary{}, Dropped: map[string]int64{}}}
 	filepath.Walk(filepath.Join(cfg.RootDir, cfg.SourceID), func(p string, info os.FileInfo, e error) error {
 		if e != nil {
 			return nil
@@ -108,22 +110,23 @@ func (s *Store) Append(e Event) error {
 		return err
 	}
 	defer os.Remove(tmp)
-	aw, err := age.Encrypt(f, s.cfg.Recipient)
+	var compressed bytes.Buffer
+	zw, err := zstd.NewWriter(&compressed)
 	if err != nil {
-		f.Close()
-		return err
-	}
-	zw, err := zstd.NewWriter(aw)
-	if err != nil {
-		aw.Close()
-		f.Close()
 		return err
 	}
 	if _, err = zw.Write(jsonl); err == nil {
 		err = zw.Close()
 	}
-	if e2 := aw.Close(); err == nil {
-		err = e2
+	if err != nil {
+		return err
+	}
+	aw, err := age.Encrypt(f, s.cfg.Recipient)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(aw, bytes.NewReader(compressed.Bytes())); err == nil {
+		err = aw.Close()
 	}
 	if e2 := f.Sync(); err == nil {
 		err = e2
@@ -142,7 +145,7 @@ func (s *Store) Append(e Event) error {
 	if statErr != nil {
 		return statErr
 	}
-	m := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), CompressedBytes: stat.Size(), EncryptedBytes: stat.Size(), Complete: true}
+	m := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), CompressedBytes: int64(compressed.Len()), EncryptedBytes: stat.Size(), Complete: true}
 	mb, _ := common.Marshal(m)
 	if err = atomicWrite(filepath.Join(dir, "part-"+formatSeq(seq)+".json"), mb); err != nil {
 		_ = os.Remove(part)
@@ -156,7 +159,7 @@ func (s *Store) Append(e Event) error {
 	s.summary.InputBytes += e.InputBytes
 	s.summary.OutputBytes += e.OutputBytes
 	s.summary.JSONLBytes += int64(len(jsonl))
-	s.summary.CompressedBytes += stat.Size()
+	s.summary.CompressedBytes += int64(compressed.Len())
 	s.summary.EncryptedBytes += stat.Size()
 	ms := s.summary.Models[e.Model]
 	ms.Requests++

@@ -46,7 +46,7 @@ func TestStoreRestartRecoversSequenceAndSummary(t *testing.T) {
 	if got := s.Snapshot().TotalRequests; got != 2 {
 		t.Fatalf("requests=%d", got)
 	}
-	if _, err := os.Stat(filepath.Join(root, "src", "2026-11-16", "part-000001.jsonl.zst.age")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "src", "2026-11-16", "part-000002.jsonl.zst.age")); err != nil {
 		t.Fatal(err)
 	}
 }

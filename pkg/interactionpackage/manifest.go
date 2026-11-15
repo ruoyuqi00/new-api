@@ -40,6 +40,27 @@ func ParseManifest(data []byte, m *PackageManifest) error {
 			return ErrMalformedManifest
 		}
 	}
+	seen := map[string]map[int]bool{}
+	for _, p := range m.Parts {
+		if p.Sequence <= 0 {
+			return ErrMalformedManifest
+		}
+		if seen[p.Date] == nil {
+			seen[p.Date] = map[int]bool{}
+		}
+		if seen[p.Date][p.Sequence] {
+			return ErrMalformedManifest
+		}
+		seen[p.Date][p.Sequence] = true
+	}
+	for date, seqs := range seen {
+		for i := 1; i <= len(seqs); i++ {
+			if !seqs[i] {
+				_ = date
+				return ErrMalformedManifest
+			}
+		}
+	}
 	for _, name := range m.Summaries {
 		parts := strings.Split(name, "/")
 		if len(parts) != 2 || parts[1] != "summary.json" || !safeID.MatchString(parts[0]) {

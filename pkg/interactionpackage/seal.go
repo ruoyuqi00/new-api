@@ -70,6 +70,7 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 	m = PackageManifest{SchemaVersion: 1, SourceID: c.SourceID, BatchID: c.BatchID, WindowStart: c.WindowStart, WindowEnd: c.WindowEnd, ArchiveName: archive}
 	re := regexp.MustCompile(`^part-[0-9]{6}\.jsonl\.zst\.age$`)
 	seenDates := map[string]bool{}
+	seenSeq := map[string]map[int]bool{}
 	for _, p := range files {
 		date := filepath.Base(filepath.Dir(p))
 		if _, e := time.Parse("2006-01-02", date); e != nil {
@@ -100,9 +101,16 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 			EncryptedBytes int64  `json:"encrypted_bytes"`
 			Complete       bool   `json:"complete"`
 		}
-		if common.Unmarshal(mb, &pm) != nil || !pm.Complete || pm.SourceID != c.SourceID || pm.Date != date || pm.File != filepath.Base(p) {
+		if common.Unmarshal(mb, &pm) != nil || !pm.Complete || pm.Sequence <= 0 || pm.SourceID != c.SourceID || pm.Date != date || pm.File != filepath.Base(p) {
 			return PackageManifest{}, errors.New("invalid part manifest")
 		}
+		if seenSeq[date] == nil {
+			seenSeq[date] = map[int]bool{}
+		}
+		if seenSeq[date][pm.Sequence] {
+			return m, errors.New("duplicate sequence")
+		}
+		seenSeq[date][pm.Sequence] = true
 		st, e := os.Lstat(p)
 		if e != nil || st.Mode()&os.ModeSymlink != 0 {
 			return PackageManifest{}, errors.New("invalid part")
@@ -136,6 +144,12 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 			if se != nil {
 				return m, errors.New("missing summary")
 			}
+			lowSummary := strings.ToLower(string(sb))
+			for _, fk := range forbiddenKeys {
+				if strings.Contains(lowSummary, `"`+fk+`"`) {
+					return m, errors.New("forbidden summary metadata")
+				}
+			}
 			var summary struct {
 				Date string `json:"date"`
 			}
@@ -152,6 +166,13 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 				return m, e
 			}
 			m.Summaries = append(m.Summaries, summaryName)
+		}
+	}
+	for _, seqs := range seenSeq {
+		for i := 1; i <= len(seqs); i++ {
+			if !seqs[i] {
+				return PackageManifest{}, errors.New("missing sequence")
+			}
 		}
 	}
 	if err = tw.Close(); err == nil {
