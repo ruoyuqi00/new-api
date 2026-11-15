@@ -172,15 +172,90 @@ func (s *Store) AppendBatch(events []Event) error {
 			return err
 		}
 	}
+	snapshot := s.snapshotLocked()
 	for _, event := range events {
 		if event.EventID != "" && s.seen[event.EventID] {
 			continue
 		}
 		if err := s.appendLocked(event); err != nil {
+			_ = s.restoreLocked(snapshot)
 			return err
 		}
 	}
-	return s.persistSeenLocked()
+	if err := s.persistSeenLocked(); err != nil {
+		_ = s.restoreLocked(snapshot)
+		return err
+	}
+	return nil
+}
+
+type storeSnapshot struct {
+	summary Summary
+	daily   map[string]Summary
+	next    map[string]int
+	seen    map[string]bool
+	files   map[string][]byte
+}
+
+func cloneSummary(src Summary) Summary {
+	dst := src
+	dst.Models = map[string]ModelSummary{}
+	for key, value := range src.Models {
+		dst.Models[key] = value
+	}
+	dst.Dropped = map[string]int64{}
+	for key, value := range src.Dropped {
+		dst.Dropped[key] = value
+	}
+	return dst
+}
+
+func (s *Store) snapshotLocked() storeSnapshot {
+	daily := make(map[string]Summary, len(s.daily))
+	for key, value := range s.daily {
+		daily[key] = cloneSummary(value)
+	}
+	next := make(map[string]int, len(s.next))
+	for key, value := range s.next {
+		next[key] = value
+	}
+	seen := make(map[string]bool, len(s.seen))
+	for key, value := range s.seen {
+		seen[key] = value
+	}
+	files := make(map[string][]byte)
+	root := filepath.Join(s.cfg.RootDir, s.cfg.SourceID)
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err == nil && info.Mode().IsRegular() {
+			if b, readErr := os.ReadFile(path); readErr == nil {
+				files[path] = b
+			}
+		}
+		return nil
+	})
+	return storeSnapshot{summary: cloneSummary(s.summary), daily: daily, next: next, seen: seen, files: files}
+}
+
+func (s *Store) restoreLocked(snapshot storeSnapshot) error {
+	root := filepath.Join(s.cfg.RootDir, s.cfg.SourceID)
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err == nil && info.Mode().IsRegular() {
+			if _, ok := snapshot.files[path]; !ok {
+				_ = os.Remove(path)
+			}
+		}
+		return nil
+	})
+	for path, data := range snapshot.files {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			return err
+		}
+	}
+	s.summary = snapshot.summary
+	s.daily = snapshot.daily
+	s.next = snapshot.next
+	s.seen = snapshot.seen
+	return nil
 }
 
 func (s *Store) appendLocked(e Event) error {

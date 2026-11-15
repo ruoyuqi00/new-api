@@ -251,6 +251,19 @@ func TestSensitiveRelayErrorsDoNotEmbedPayloadOrAddress(t *testing.T) {
 	}
 }
 
+func TestSenderUnitUsesProvisionedSharedCaptureState(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	unit, err := os.ReadFile(filepath.Join(root, "scripts", "interaction-package-sender.service"))
+	require.NoError(t, err)
+	text := string(unit)
+	require.Contains(t, text, "User=interaction-capture")
+	require.Contains(t, text, "WorkingDirectory=/var/lib/new-api/interaction-capture")
+	require.Contains(t, text, "StateDirectory=interaction-capture")
+	require.Contains(t, text, "EnvironmentFile=/etc/new-api/interaction-package-sender.env")
+}
+
 func TestSenderReconcileCleansOnlyConfirmedPackage(t *testing.T) {
 	dir := t.TempDir()
 	body := []byte("sealed package bytes")

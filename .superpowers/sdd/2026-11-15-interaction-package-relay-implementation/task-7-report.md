@@ -45,3 +45,5 @@ Residual documentation review: the sender runbook now states that preserved requ
 Focused interaction, collector, relay, Gemini, and sender tests passed; targeted builds and `git diff --check` passed. Broad vet still reports the repository's pre-existing unreachable code in `controller/yucore_media.go`; the broad controller suite remains noisy/failing on existing fixture/database behavior.
 
 Final cleanup removed the extra trailing blank EOF lines from the sender service and timer units; `git diff --check` passes.
+
+Final hardening added a sender unit assertion for the systemd-provisioned shared capture state directory and all-or-nothing `AppendBatch` rollback with a second-event capacity regression. Focused package/cmd tests, targeted vet, trimmed builds, and `git diff --check` pass.
