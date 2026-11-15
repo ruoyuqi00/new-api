@@ -6,6 +6,8 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -29,7 +31,7 @@ func loadRelayServer() (*http.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &http.Server{Addr: ":8443", Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Minute, WriteTimeout: 10 * time.Minute, IdleTimeout: 60 * time.Second}, nil
+	return &http.Server{Addr: ":8443", Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Minute, WriteTimeout: 10 * time.Minute, IdleTimeout: 60 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}, nil
 }
 
 func loadTLSConfig(certFile, keyFile, clientCA string) (*tls.Config, error) {
