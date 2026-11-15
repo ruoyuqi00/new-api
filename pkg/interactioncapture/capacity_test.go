@@ -149,3 +149,27 @@ func TestStoreRollbackPreservesCommittedDedupAndAllowsRetryAfterRestart(t *testi
 	assert.Len(t, store.Parts(), 2)
 	assert.Equal(t, int64(2), store.Snapshot().TotalRequests)
 }
+
+func TestStoreRestartDiscardsSummaryAfterRollbackRemovedAllParts(t *testing.T) {
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	root := t.TempDir()
+	cfg := StoreConfig{RootDir: root, SourceID: "src", Recipient: identity.Recipient()}
+	store, err := NewStore(cfg)
+	require.NoError(t, err)
+	event := Event{EventID: "first", Timestamp: time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), Model: "m", Endpoint: "/v1/chat/completions", Status: "success"}
+	require.NoError(t, store.AppendBatch([]Event{event}))
+	dateDir := filepath.Join(root, "src", "2026-11-15")
+	// A crash during rollback can leave the aggregate after deleting its journals.
+	require.NoError(t, os.Remove(filepath.Join(dateDir, "part-000001.jsonl.zst.age")))
+	require.NoError(t, os.Remove(filepath.Join(dateDir, "part-000001.json")))
+	store, err = NewStore(cfg)
+	require.NoError(t, err)
+	assert.Empty(t, store.Parts())
+	assert.Equal(t, int64(0), store.Snapshot().TotalRequests)
+	_, err = os.Stat(filepath.Join(dateDir, "summary.json"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	require.NoError(t, store.AppendBatch([]Event{event}))
+	assert.Len(t, store.Parts(), 1)
+	assert.Equal(t, int64(1), store.Snapshot().TotalRequests)
+}

@@ -163,7 +163,15 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 			return nil
 		}
 		date := filepath.Base(filepath.Dir(p))
-		if journalComplete[date] {
+		complete, hasParts := journalComplete[date]
+		if !hasParts {
+			if _, err := time.Parse("2006-01-02", date); err != nil {
+				return nil
+			}
+			// Rollback may have removed the last committed journal before its aggregate.
+			return os.Remove(p)
+		}
+		if complete {
 			return nil
 		}
 		var candidate Summary
