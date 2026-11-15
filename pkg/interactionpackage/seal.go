@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"filippo.io/age"
 	"github.com/QuantumNous/new-api/common"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,6 +26,39 @@ type SealConfig struct {
 	MaxArchiveBytes                       int64
 }
 
+type sealPart struct {
+	path, date string
+	manifest   sealPartManifest
+	size       int64
+	hash       string
+}
+
+type sealPartManifest struct {
+	SchemaVersion   int    `json:"schema_version"`
+	SourceID        string `json:"source_id"`
+	Date            string `json:"date"`
+	Sequence        int    `json:"sequence"`
+	File            string `json:"file"`
+	EventCount      int64  `json:"event_count"`
+	Bytes           int64  `json:"bytes"`
+	CompressedBytes int64  `json:"compressed_bytes"`
+	EncryptedBytes  int64  `json:"encrypted_bytes"`
+	Complete        bool   `json:"complete"`
+}
+
+func validPartManifestKeys(raw map[string]json.RawMessage) bool {
+	allowed := map[string]bool{"schema_version": true, "source_id": true, "date": true, "sequence": true, "file": true, "event_count": true, "bytes": true, "compressed_bytes": true, "encrypted_bytes": true, "complete": true}
+	if len(raw) != len(allowed) {
+		return false
+	}
+	for key := range raw {
+		if !allowed[key] {
+			return false
+		}
+	}
+	return true
+}
+
 func Seal(c SealConfig) (m PackageManifest, err error) {
 	if c.RootDir == "" || c.OutputDir == "" || !safeID.MatchString(c.SourceID) || !safeID.MatchString(c.BatchID) || c.Recipient == nil || c.WindowStart.IsZero() || !c.WindowEnd.After(c.WindowStart) {
 		return m, errors.New("invalid seal config")
@@ -31,78 +66,45 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 	if c.MaxArchiveBytes <= 0 {
 		c.MaxArchiveBytes = 1 << 30
 	}
-	if err = os.MkdirAll(c.OutputDir, 0700); err != nil {
+	files, err := filepath.Glob(filepath.Join(c.RootDir, c.SourceID, "*", "part-*.jsonl.zst.age"))
+	if err != nil {
 		return m, err
 	}
-	files, _ := filepath.Glob(filepath.Join(c.RootDir, c.SourceID, "*", "part-*.jsonl.zst.age"))
 	if len(files) == 0 {
 		return m, errors.New("no completed parts")
 	}
 	sort.Strings(files)
-	archive := c.BatchID + ".tar.zst.age"
-	tmp := filepath.Join(c.OutputDir, archive+".tmp")
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return m, err
-	}
-	published := false
-	defer func() {
-		if !published {
-			os.Remove(tmp)
-		}
-	}()
-	h := sha256.New()
-	aw, err := age.Encrypt(io.MultiWriter(f, h), c.Recipient)
-	if err != nil {
-		f.Close()
-		return m, err
-	}
-	defer aw.Close()
-	zw, err := zstd.NewWriter(aw)
-	if err != nil {
-		aw.Close()
-		f.Close()
-		return m, err
-	}
-	defer zw.Close()
-	tw := tar.NewWriter(zw)
-	defer tw.Close()
-	m = PackageManifest{SchemaVersion: 1, SourceID: c.SourceID, BatchID: c.BatchID, WindowStart: c.WindowStart, WindowEnd: c.WindowEnd, ArchiveName: archive}
-	re := regexp.MustCompile(`^part-[0-9]{6}\.jsonl\.zst\.age$`)
+	parts := make([]sealPart, 0, len(files))
 	seenDates := map[string]bool{}
 	seenSeq := map[string]map[int]bool{}
 	for _, p := range files {
 		date := filepath.Base(filepath.Dir(p))
-		if _, e := time.Parse("2006-01-02", date); e != nil {
-			return PackageManifest{}, e
+		if _, err := time.Parse("2006-01-02", date); err != nil {
+			return m, errors.New("invalid part date")
 		}
-		loc := c.WindowStart.Location()
-		day, _ := time.ParseInLocation("2006-01-02", date, loc)
-		stt := c.WindowStart.In(loc)
-		ett := c.WindowEnd.In(loc)
-		startDay := time.Date(stt.Year(), stt.Month(), stt.Day(), 0, 0, 0, 0, loc)
-		endDay := time.Date(ett.Year(), ett.Month(), ett.Day(), 0, 0, 0, 0, loc)
-		if day.Before(startDay) || day.After(endDay) {
-			return PackageManifest{}, errors.New("part outside window")
+		if !dateOverlapsWindow(date, c.WindowStart, c.WindowEnd) {
+			return m, errors.New("part outside window")
 		}
-		if !re.MatchString(filepath.Base(p)) {
-			return PackageManifest{}, errors.New("invalid part name")
+		base := filepath.Base(p)
+		if !regexp.MustCompile(`^part-[0-9]{6}\.jsonl\.zst\.age$`).MatchString(base) {
+			return m, errors.New("invalid part name")
 		}
-		base := strings.TrimSuffix(filepath.Base(p), ".jsonl.zst.age")
-		mb, e := os.ReadFile(filepath.Join(filepath.Dir(p), base+".json"))
-		if e != nil {
-			return PackageManifest{}, errors.New("missing part manifest")
+		pathSequence, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(base, "part-"), ".jsonl.zst.age"))
+		st, err := os.Lstat(p)
+		if err != nil {
+			return m, err
 		}
-		var pm struct {
-			SourceID       string `json:"source_id"`
-			Date           string `json:"date"`
-			File           string `json:"file"`
-			Sequence       int    `json:"sequence"`
-			EncryptedBytes int64  `json:"encrypted_bytes"`
-			Complete       bool   `json:"complete"`
+		if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+			return m, errors.New("invalid part")
 		}
-		if common.Unmarshal(mb, &pm) != nil || !pm.Complete || pm.Sequence <= 0 || pm.SourceID != c.SourceID || pm.Date != date || pm.File != filepath.Base(p) {
-			return PackageManifest{}, errors.New("invalid part manifest")
+		mb, err := os.ReadFile(filepath.Join(filepath.Dir(p), strings.TrimSuffix(base, ".jsonl.zst.age")+".json"))
+		if err != nil {
+			return m, errors.New("missing part manifest")
+		}
+		var pm sealPartManifest
+		var rawManifest map[string]json.RawMessage
+		if common.Unmarshal(mb, &rawManifest) != nil || !validPartManifestKeys(rawManifest) || scanForbidden(rawManifest) != nil || common.Unmarshal(mb, &pm) != nil || pm.SchemaVersion != 1 || !pm.Complete || pm.Sequence <= 0 || pm.Sequence != pathSequence || pm.EventCount <= 0 || pm.SourceID != c.SourceID || pm.Date != date || pm.File != base || pm.EncryptedBytes != st.Size() || pm.Bytes <= 0 || pm.CompressedBytes <= 0 {
+			return m, errors.New("invalid part manifest")
 		}
 		if seenSeq[date] == nil {
 			seenSeq[date] = map[int]bool{}
@@ -111,117 +113,199 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 			return m, errors.New("duplicate sequence")
 		}
 		seenSeq[date][pm.Sequence] = true
-		st, e := os.Lstat(p)
-		if e != nil || st.Mode()&os.ModeSymlink != 0 {
-			return PackageManifest{}, errors.New("invalid part")
+		in, err := os.Open(p)
+		if err != nil {
+			return m, err
 		}
-		in, e := os.Open(p)
-		if e != nil {
-			return m, e
+		h := sha256.New()
+		_, copyErr := io.Copy(h, in)
+		closeErr := in.Close()
+		if copyErr != nil {
+			return m, copyErr
 		}
-		if pm.EncryptedBytes > 0 && pm.EncryptedBytes != st.Size() {
-			in.Close()
-			return m, errors.New("part size mismatch")
+		if closeErr != nil {
+			return m, closeErr
 		}
-		rel := date + "/" + filepath.Base(p)
-		if e = tw.WriteHeader(&tar.Header{Name: rel, Mode: 0600, Size: st.Size(), ModTime: time.Unix(0, 0)}); e == nil {
-			_, e = io.Copy(tw, in)
-		}
-		in.Close()
-		if e != nil {
-			return m, e
-		}
-		ph := sha256.New()
-		vf, _ := os.Open(p)
-		io.Copy(ph, vf)
-		vf.Close()
-		m.Parts = append(m.Parts, Part{Name: rel, Date: date, Sequence: pm.Sequence, Size: st.Size(), SHA256: hex.EncodeToString(ph.Sum(nil))})
+		parts = append(parts, sealPart{path: p, date: date, manifest: pm, size: st.Size(), hash: hex.EncodeToString(h.Sum(nil))})
 		if !seenDates[date] {
 			seenDates[date] = true
-			summaryName := date + "/summary.json"
 			summaryPath := filepath.Join(filepath.Dir(p), "summary.json")
-			sb, se := os.ReadFile(summaryPath)
-			if se != nil {
+			sb, err := os.ReadFile(summaryPath)
+			if err != nil {
 				return m, errors.New("missing summary")
 			}
-			lowSummary := strings.ToLower(string(sb))
-			for _, fk := range forbiddenKeys {
-				if strings.Contains(lowSummary, `"`+fk+`"`) {
-					return m, errors.New("forbidden summary metadata")
-				}
+			if err := validateSummary(sb, date, c); err != nil {
+				return m, err
 			}
-			var summary struct {
-				Date string `json:"date"`
-			}
-			if common.Unmarshal(sb, &summary) != nil || summary.Date != "" && summary.Date != date {
-				return m, errors.New("invalid summary")
-			}
-			if len(sb) == 0 {
-				return m, errors.New("empty summary")
-			}
-			if e = tw.WriteHeader(&tar.Header{Name: summaryName, Mode: 0600, Size: int64(len(sb)), ModTime: time.Unix(0, 0)}); e != nil {
-				return m, e
-			}
-			if _, e = tw.Write(sb); e != nil {
-				return m, e
-			}
-			m.Summaries = append(m.Summaries, summaryName)
 		}
 	}
-	for _, seqs := range seenSeq {
+	for date, seqs := range seenSeq {
 		for i := 1; i <= len(seqs); i++ {
 			if !seqs[i] {
-				return PackageManifest{}, errors.New("missing sequence")
+				return m, errors.New("missing sequence")
 			}
 		}
+		_ = date
+	}
+	if len(parts) == 0 {
+		return m, errors.New("no completed parts")
+	}
+	if err := os.MkdirAll(c.OutputDir, 0700); err != nil {
+		return m, err
+	}
+	archive := c.BatchID + ".tar.zst.age"
+	tmp := filepath.Join(c.OutputDir, archive+".tmp")
+	final := filepath.Join(c.OutputDir, archive)
+	manifestPath := filepath.Join(c.OutputDir, c.BatchID+".manifest.json")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return m, err
+	}
+	published := false
+	writersClosed := false
+	defer func() {
+		if !writersClosed {
+			_ = f.Close()
+		}
+		if !published {
+			_ = os.Remove(tmp)
+			_ = os.Remove(final)
+		}
+	}()
+	hashWriter := sha256.New()
+	aw, err := age.Encrypt(io.MultiWriter(f, hashWriter), c.Recipient)
+	if err != nil {
+		return m, err
+	}
+	zw, err := zstd.NewWriter(aw)
+	if err != nil {
+		_ = aw.Close()
+		return m, err
+	}
+	tw := tar.NewWriter(zw)
+	m = PackageManifest{SchemaVersion: 1, SourceID: c.SourceID, BatchID: c.BatchID, WindowStart: c.WindowStart, WindowEnd: c.WindowEnd, ArchiveName: archive}
+	for _, p := range parts {
+		rel := p.date + "/" + filepath.Base(p.path)
+		if err = tw.WriteHeader(&tar.Header{Name: rel, Mode: 0600, Size: p.size, ModTime: time.Unix(0, 0)}); err != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, err
+		}
+		in, openErr := os.Open(p.path)
+		if openErr != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, openErr
+		}
+		_, copyErr := io.Copy(tw, in)
+		closeErr := in.Close()
+		if copyErr != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, copyErr
+		}
+		if closeErr != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, closeErr
+		}
+		m.Parts = append(m.Parts, Part{Name: rel, Date: p.date, Sequence: p.manifest.Sequence, Size: p.size, SHA256: p.hash})
+	}
+	for _, date := range sortedDates(seenDates) {
+		summaryName := date + "/summary.json"
+		sb, readErr := os.ReadFile(filepath.Join(c.RootDir, c.SourceID, date, "summary.json"))
+		if readErr != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, readErr
+		}
+		if err = tw.WriteHeader(&tar.Header{Name: summaryName, Mode: 0600, Size: int64(len(sb)), ModTime: time.Unix(0, 0)}); err != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, err
+		}
+		if _, err = tw.Write(sb); err != nil {
+			_ = tw.Close()
+			_ = zw.Close()
+			_ = aw.Close()
+			return PackageManifest{}, err
+		}
+		m.Summaries = append(m.Summaries, summaryName)
 	}
 	if err = tw.Close(); err == nil {
 		err = zw.Close()
+	} else {
+		_ = zw.Close()
 	}
 	if err == nil {
 		err = aw.Close()
+	} else {
+		_ = aw.Close()
 	}
 	if err == nil {
 		err = f.Sync()
 	}
-	if e := f.Close(); err == nil {
-		err = e
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
+	writersClosed = true
 	if err != nil {
 		return PackageManifest{}, err
 	}
-	st, e := os.Stat(tmp)
-	if e != nil {
-		return m, e
+	st, err := os.Stat(tmp)
+	if err != nil {
+		return m, err
 	}
 	m.ArchiveSize = st.Size()
-	m.ArchiveSHA256 = hex.EncodeToString(h.Sum(nil))
+	m.ArchiveSHA256 = hex.EncodeToString(hashWriter.Sum(nil))
 	if m.ArchiveSize > c.MaxArchiveBytes {
 		return PackageManifest{}, errors.New("archive too large")
 	}
-	final := filepath.Join(c.OutputDir, archive)
 	if err = os.Rename(tmp, final); err != nil {
 		return m, err
 	}
-	b, e := common.Marshal(m)
-	if e != nil {
-		os.Remove(final)
-		return m, e
+	b, err := common.Marshal(m)
+	if err != nil {
+		return m, err
 	}
-	if err = atomicWrite(filepath.Join(c.OutputDir, c.BatchID+".manifest.json"), b); err != nil {
-		os.Remove(final)
+	if err = atomicWrite(manifestPath, b); err != nil {
 		return m, err
 	}
 	published = true
 	return m, nil
 }
+
+func dateOverlapsWindow(date string, start, end time.Time) bool {
+	loc := start.Location()
+	day, err := time.ParseInLocation("2006-01-02", date, loc)
+	if err != nil {
+		return false
+	}
+	return day.Before(end.In(loc)) && day.AddDate(0, 0, 1).After(start.In(loc))
+}
+
+func sortedDates(dates map[string]bool) []string {
+	out := make([]string, 0, len(dates))
+	for date := range dates {
+		out = append(out, date)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func atomicWrite(path string, b []byte) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0600); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return err
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -18,7 +19,8 @@ type Store struct {
 	cfg     StoreConfig
 	mu      sync.Mutex
 	summary Summary
-	next    int
+	daily   map[string]Summary
+	next    map[string]int
 }
 
 func NewStore(cfg StoreConfig) (*Store, error) {
@@ -31,58 +33,117 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 	if cfg.MaxPartBytes <= 0 {
 		cfg.MaxPartBytes = 8 << 20
 	}
-	if err := os.MkdirAll(filepath.Join(cfg.RootDir, cfg.SourceID), 0700); err != nil {
+	root := filepath.Join(cfg.RootDir, cfg.SourceID)
+	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(filepath.Join(cfg.RootDir, cfg.SourceID), 0700); err != nil {
+	if err := os.Chmod(root, 0700); err != nil {
 		return nil, err
 	}
-	s := &Store{cfg: cfg, next: 1, summary: Summary{Timezone: cfg.Timezone.String(), RawTextPersisted: true, Models: map[string]ModelSummary{}, Dropped: map[string]int64{}}}
-	filepath.Walk(filepath.Join(cfg.RootDir, cfg.SourceID), func(p string, info os.FileInfo, e error) error {
-		if e != nil {
-			return nil
+	s := &Store{cfg: cfg, daily: make(map[string]Summary), next: make(map[string]int), summary: emptySummary(cfg.Timezone.String())}
+	if err := filepath.Walk(root, func(p string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
 		if info.IsDir() {
 			return nil
 		}
 		if filepath.Ext(p) == ".tmp" {
-			_ = os.Remove(p)
+			return os.Remove(p)
+		}
+		if filepath.Ext(p) == ".age" {
+			base := strings.TrimSuffix(filepath.Base(p), ".jsonl.zst.age")
+			manifest := filepath.Join(filepath.Dir(p), base+".json")
+			m, err := readPartManifest(manifest)
+			if err != nil || !m.Complete || m.File != filepath.Base(p) || m.Date != filepath.Base(filepath.Dir(p)) {
+				return os.Remove(p)
+			}
 			return nil
 		}
 		if filepath.Ext(p) != ".json" || filepath.Base(p) == "summary.json" {
 			return nil
 		}
-		var m PartManifest
-		if b, e := os.ReadFile(p); e == nil && common.Unmarshal(b, &m) == nil && m.Complete {
-			if m.Sequence >= s.next {
-				s.next = m.Sequence + 1
-			}
-		}
-		return nil
-	})
-	var latest Summary
-	filepath.Walk(filepath.Join(cfg.RootDir, cfg.SourceID), func(p string, info os.FileInfo, e error) error {
-		if e != nil || info.IsDir() || filepath.Base(p) != "summary.json" {
+		m, err := readPartManifest(p)
+		if err != nil || !m.Complete || m.Sequence <= 0 {
 			return nil
 		}
-		var candidate Summary
-		if b, e := os.ReadFile(p); e == nil && common.Unmarshal(b, &candidate) == nil && candidate.TotalRequests >= latest.TotalRequests {
-			latest = candidate
+		date := filepath.Base(filepath.Dir(p))
+		if m.Date != date {
+			return nil
+		}
+		if m.Sequence >= s.next[date] {
+			s.next[date] = m.Sequence + 1
 		}
 		return nil
-	})
-	if latest.Models == nil {
-		latest.Models = map[string]ModelSummary{}
+	}); err != nil {
+		return nil, err
 	}
-	if latest.Dropped == nil {
-		latest.Dropped = map[string]int64{}
+	if err := filepath.Walk(root, func(p string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if info.IsDir() || filepath.Base(p) != "summary.json" {
+			return nil
+		}
+		date := filepath.Base(filepath.Dir(p))
+		var candidate Summary
+		b, err := os.ReadFile(p)
+		if err != nil || common.Unmarshal(b, &candidate) != nil || candidate.Date != date {
+			return nil
+		}
+		if candidate.Models == nil {
+			candidate.Models = map[string]ModelSummary{}
+		}
+		if candidate.Dropped == nil {
+			candidate.Dropped = map[string]int64{}
+		}
+		s.daily[date] = candidate
+		mergeSummary(&s.summary, candidate)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-	if latest.Timezone == "" {
-		latest.Timezone = cfg.Timezone.String()
+	if s.summary.Timezone == "" {
+		s.summary.Timezone = cfg.Timezone.String()
 	}
-	s.summary = latest
 	return s, nil
 }
+
+func emptySummary(timezone string) Summary {
+	return Summary{Timezone: timezone, RawTextPersisted: true, Models: map[string]ModelSummary{}, Dropped: map[string]int64{}}
+}
+
+func mergeSummary(dst *Summary, src Summary) {
+	dst.UnsealedParts += src.UnsealedParts
+	dst.TotalRequests += src.TotalRequests
+	dst.InputBytes += src.InputBytes
+	dst.OutputBytes += src.OutputBytes
+	dst.JSONLBytes += src.JSONLBytes
+	dst.CompressedBytes += src.CompressedBytes
+	dst.EncryptedBytes += src.EncryptedBytes
+	if src.Date > dst.Date {
+		dst.Date = src.Date
+	}
+	if dst.WindowStart.IsZero() || (!src.WindowStart.IsZero() && src.WindowStart.Before(dst.WindowStart)) {
+		dst.WindowStart = src.WindowStart
+	}
+	if src.WindowEnd.After(dst.WindowEnd) {
+		dst.WindowEnd = src.WindowEnd
+	}
+	for model, counts := range src.Models {
+		current := dst.Models[model]
+		current.Requests += counts.Requests
+		current.InputBytes += counts.InputBytes
+		current.OutputBytes += counts.OutputBytes
+		current.PromptTokens += counts.PromptTokens
+		current.CompletionTokens += counts.CompletionTokens
+		dst.Models[model] = current
+	}
+	for reason, count := range src.Dropped {
+		dst.Dropped[reason] += count
+	}
+}
+
 func (s *Store) Append(e Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -94,7 +155,13 @@ func (s *Store) Append(e Event) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	seq := s.next
+	if err := os.Chmod(dir, 0700); err != nil {
+		return err
+	}
+	seq := s.next[date]
+	if seq == 0 {
+		seq = 1
+	}
 	jsonl, err := common.Marshal(e)
 	if err != nil {
 		return err
@@ -109,24 +176,36 @@ func (s *Store) Append(e Event) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
+	removeTmp := true
+	defer func() {
+		if removeTmp {
+			_ = os.Remove(tmp)
+		}
+	}()
 	var compressed bytes.Buffer
 	zw, err := zstd.NewWriter(&compressed)
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
 	if _, err = zw.Write(jsonl); err == nil {
 		err = zw.Close()
+	} else {
+		_ = zw.Close()
 	}
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
 	aw, err := age.Encrypt(f, s.cfg.Recipient)
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
 	if _, err = io.Copy(aw, bytes.NewReader(compressed.Bytes())); err == nil {
 		err = aw.Close()
+	} else {
+		_ = aw.Close()
 	}
 	if e2 := f.Sync(); err == nil {
 		err = e2
@@ -140,83 +219,116 @@ func (s *Store) Append(e Event) error {
 	if err = os.Rename(tmp, part); err != nil {
 		return err
 	}
-	s.next++
-	stat, statErr := os.Stat(part)
-	if statErr != nil {
-		return statErr
+	removeTmp = false
+	stat, err := os.Stat(part)
+	if err != nil {
+		return err
 	}
-	m := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), CompressedBytes: int64(compressed.Len()), EncryptedBytes: stat.Size(), Complete: true}
-	mb, _ := common.Marshal(m)
-	if err = atomicWrite(filepath.Join(dir, "part-"+formatSeq(seq)+".json"), mb); err != nil {
+	pm := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), CompressedBytes: int64(compressed.Len()), EncryptedBytes: stat.Size(), Complete: true}
+	mb, err := common.Marshal(pm)
+	if err != nil {
 		_ = os.Remove(part)
 		return err
 	}
-	prevBytes, _ := common.Marshal(s.summary)
-	var previous Summary
-	_ = common.Unmarshal(prevBytes, &previous)
-	s.summary.Date = date
-	s.summary.TotalRequests++
-	s.summary.InputBytes += e.InputBytes
-	s.summary.OutputBytes += e.OutputBytes
-	s.summary.JSONLBytes += int64(len(jsonl))
-	s.summary.CompressedBytes += int64(compressed.Len())
-	s.summary.EncryptedBytes += stat.Size()
-	ms := s.summary.Models[e.Model]
-	ms.Requests++
-	ms.InputBytes += e.InputBytes
-	ms.OutputBytes += e.OutputBytes
-	ms.PromptTokens += int64(e.PromptTokens)
-	ms.CompletionTokens += int64(e.CompletionTokens)
-	s.summary.Models[e.Model] = ms
-	s.summary.UnsealedParts++
-	if s.summary.WindowStart.IsZero() || e.Timestamp.Before(s.summary.WindowStart) {
-		s.summary.WindowStart = e.Timestamp
-	}
-	if e.Timestamp.After(s.summary.WindowEnd) {
-		s.summary.WindowEnd = e.Timestamp
-	}
-	if err := s.writeSummary(dir); err != nil {
-		s.summary = previous
-		s.next = seq
+	if err = atomicWrite(manifestPath(dir, seq), mb); err != nil {
 		_ = os.Remove(part)
-		_ = os.Remove(filepath.Join(dir, "part-"+formatSeq(seq)+".json"))
+		return err
+	}
+	previous := s.summary
+	previousDaily := s.daily[date]
+	daily := previousDaily
+	if daily.Models == nil {
+		daily = emptySummary(s.cfg.Timezone.String())
+	}
+	applyEvent(&daily, e, date, int64(len(jsonl)), int64(compressed.Len()), stat.Size())
+	applyEvent(&s.summary, e, date, int64(len(jsonl)), int64(compressed.Len()), stat.Size())
+	s.daily[date] = daily
+	if err = s.writeSummary(dir, daily); err != nil {
+		s.summary = previous
+		if previousDaily.Models == nil {
+			delete(s.daily, date)
+		} else {
+			s.daily[date] = previousDaily
+		}
+		_ = os.Remove(part)
+		_ = os.Remove(manifestPath(dir, seq))
+		return err
+	}
+	s.next[date] = seq + 1
+	return nil
+}
+
+func applyEvent(summary *Summary, e Event, date string, jsonlBytes, compressedBytes, encryptedBytes int64) {
+	if summary.Models == nil {
+		summary.Models = map[string]ModelSummary{}
+	}
+	if summary.Dropped == nil {
+		summary.Dropped = map[string]int64{}
+	}
+	summary.RawTextPersisted = true
+	summary.Date = date
+	summary.TotalRequests++
+	summary.InputBytes += e.InputBytes
+	summary.OutputBytes += e.OutputBytes
+	summary.JSONLBytes += jsonlBytes
+	summary.CompressedBytes += compressedBytes
+	summary.EncryptedBytes += encryptedBytes
+	summary.UnsealedParts++
+	if summary.WindowStart.IsZero() || e.Timestamp.Before(summary.WindowStart) {
+		summary.WindowStart = e.Timestamp
+	}
+	if e.Timestamp.After(summary.WindowEnd) {
+		summary.WindowEnd = e.Timestamp
+	}
+	model := summary.Models[e.Model]
+	model.Requests++
+	model.InputBytes += e.InputBytes
+	model.OutputBytes += e.OutputBytes
+	model.PromptTokens += int64(e.PromptTokens)
+	model.CompletionTokens += int64(e.CompletionTokens)
+	summary.Models[e.Model] = model
+}
+
+func (s *Store) writeSummary(dir string, summary Summary) error {
+	b, err := common.Marshal(summary)
+	if err != nil {
+		return err
+	}
+	return atomicWrite(filepath.Join(dir, "summary.json"), b)
+}
+
+func (s *Store) Snapshot() Summary { s.mu.Lock(); defer s.mu.Unlock(); return s.summary }
+func (s *Store) Close() error      { return nil }
+
+func atomicWrite(path string, b []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(b); err == nil {
+		err = f.Sync()
+	}
+	if e2 := f.Close(); err == nil {
+		err = e2
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err = os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	return nil
 }
-func (s *Store) writeSummary(dir string) error {
-	b, e := common.Marshal(s.summary)
-	if e != nil {
-		return e
-	}
-	return atomicWrite(filepath.Join(dir, "summary.json"), b)
-}
-func (s *Store) Snapshot() Summary { s.mu.Lock(); defer s.mu.Unlock(); return s.summary }
-func (s *Store) Close() error      { return nil }
-func atomicWrite(path string, b []byte) error {
-	tmp := path + ".tmp"
-	f, e := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if e != nil {
-		return e
-	}
-	if _, e = f.Write(b); e == nil {
-		e = f.Sync()
-	}
-	if e2 := f.Close(); e == nil {
-		e = e2
-	}
-	if e != nil {
-		os.Remove(tmp)
-		return e
-	}
-	return os.Rename(tmp, path)
-}
+
 func (s *Store) Parts() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
-	filepath.Walk(s.cfg.RootDir, func(p string, i os.FileInfo, e error) error {
-		if e == nil && !i.IsDir() && filepath.Ext(p) == ".age" {
+	_ = filepath.Walk(s.cfg.RootDir, func(p string, i os.FileInfo, err error) error {
+		if err == nil && !i.IsDir() && filepath.Ext(p) == ".age" {
 			out = append(out, p)
 		}
 		return nil

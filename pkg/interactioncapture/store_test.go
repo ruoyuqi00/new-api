@@ -33,6 +33,11 @@ func TestStoreRestartRecoversSequenceAndSummary(t *testing.T) {
 	if err := s.Append(e1); err != nil {
 		t.Fatal(err)
 	}
+	e1b := e1
+	e1b.Timestamp = e1.Timestamp.Add(time.Hour)
+	if err := s.Append(e1b); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -43,10 +48,13 @@ func TestStoreRestartRecoversSequenceAndSummary(t *testing.T) {
 	if err := s.Append(e2); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Snapshot().TotalRequests; got != 2 {
+	if got := s.Snapshot().TotalRequests; got != 3 {
 		t.Fatalf("requests=%d", got)
 	}
-	if _, err := os.Stat(filepath.Join(root, "src", "2026-11-16", "part-000002.jsonl.zst.age")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "src", "2026-11-15", "part-000002.jsonl.zst.age")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "src", "2026-11-16", "part-000001.jsonl.zst.age")); err != nil {
 		t.Fatal(err)
 	}
 }
