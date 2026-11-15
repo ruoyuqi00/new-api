@@ -226,7 +226,11 @@ func TestDoRequestTimesOutWaitingForStreamingTextResponseHeaders(t *testing.T) {
 	var apiErr *types.NewAPIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusGatewayTimeout, apiErr.StatusCode)
-	assert.NotContains(t, apiErr.ToPublicOpenAIError("request-id").Message, server.URL)
+	assert.Equal(t, types.ErrorCodeDoRequestFailed, apiErr.GetErrorCode())
+	assert.NotContains(t, err.Error(), server.URL, "relay handlers must be able to log the error without exposing the transport URL")
+	publicError := apiErr.ToPublicOpenAIError("request-id")
+	assert.Contains(t, publicError.Message, "timed out before responding")
+	assert.NotContains(t, publicError.Message, server.URL)
 	assert.True(t, info.UpstreamRequestWasWritten())
 	assert.False(t, info.UpstreamResponseHeadersWereReceived())
 	assert.True(t, info.HasAmbiguousUpstreamSubmission())
@@ -262,6 +266,8 @@ func TestDoRequestBoundsNativeGeminiNonstreamHeaderWait(t *testing.T) {
 	var apiErr *types.NewAPIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusGatewayTimeout, apiErr.StatusCode)
+	assert.Equal(t, types.ErrorCodeDoRequestFailed, apiErr.GetErrorCode())
+	assert.NotContains(t, err.Error(), server.URL, "relay handlers must be able to log the error without exposing the transport URL")
 	assert.True(t, info.HasAmbiguousUpstreamSubmission(), "a timeout must not make resubmission safe")
 }
 

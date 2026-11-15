@@ -390,7 +390,7 @@ func DoApiRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	applyHeaderOverrideToRequest(req, headerOverride)
 	resp, err := doRequest(c, req, info)
 	if err != nil {
-		return nil, errors.New("upstream request failed")
+		return nil, err
 	}
 	return resp, nil
 }
@@ -422,7 +422,7 @@ func DoFormRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBod
 	applyHeaderOverrideToRequest(req, headerOverride)
 	resp, err := doRequest(c, req, info)
 	if err != nil {
-		return nil, errors.New("upstream form request failed")
+		return nil, err
 	}
 	return resp, nil
 }
@@ -542,7 +542,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	if info.ChannelSetting.Proxy != "" {
 		client, err = service.GetHttpClientWithProxy(info.ChannelSetting.Proxy)
 		if err != nil {
-			return nil, fmt.Errorf("new proxy http client failed: %w", err)
+			return nil, errors.New("new proxy http client failed")
 		}
 	} else {
 		client = service.GetHttpClient()
@@ -631,7 +631,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		logger.LogError(c, "upstream request failed")
 		if errors.Is(err, ErrResponseHeaderTimeout) {
 			return nil, types.NewErrorWithStatusCode(
-				err,
+				ErrResponseHeaderTimeout,
 				types.ErrorCodeDoRequestFailed,
 				http.StatusGatewayTimeout,
 				types.ErrOptionWithPublicError(types.OpenAIError{
@@ -695,7 +695,7 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 	}
 	resp, err := doRequest(c, req, info)
 	if err != nil {
-		return nil, errors.New("upstream task request failed")
+		return nil, err
 	}
 	return resp, nil
 }
