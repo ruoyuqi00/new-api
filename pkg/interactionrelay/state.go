@@ -29,6 +29,7 @@ type Batch struct {
 	Manifest   interactionpackage.PackageManifest `json:"-"`
 	Path       string                             `json:"-"`
 	ObjectKeys []string                           `json:"object_keys,omitempty"`
+	UploadedAt time.Time                          `json:"uploaded_at,omitempty"`
 	CreatedAt  time.Time                          `json:"created_at"`
 	UpdatedAt  time.Time                          `json:"updated_at"`
 }
@@ -40,6 +41,7 @@ type diskRecord struct {
 	Size       int64     `json:"archive_size"`
 	State      string    `json:"state"`
 	ObjectKeys []string  `json:"object_keys,omitempty"`
+	UploadedAt time.Time `json:"uploaded_at,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
@@ -154,6 +156,10 @@ func (s *Store) create(source string, m interactionpackage.PackageManifest) (dis
 	return r, s.writeRecord(r)
 }
 func (s *Store) setState(source, batch, state string, keys []string) error {
+	return s.setStateAt(source, batch, state, keys, time.Time{})
+}
+
+func (s *Store) setStateAt(source, batch, state string, keys []string, uploadedAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, err := s.readRecord(source, batch)
@@ -163,6 +169,9 @@ func (s *Store) setState(source, batch, state string, keys []string) error {
 	r.State = state
 	r.UpdatedAt = time.Now().UTC()
 	r.ObjectKeys = keys
+	if !uploadedAt.IsZero() {
+		r.UploadedAt = uploadedAt
+	}
 	return s.writeRecord(r)
 }
 
@@ -215,7 +224,7 @@ func (s *Store) Ready(limit int, sourceFilter, batchFilter string) []Batch {
 		if b, e := os.ReadFile(manifestPath); e != nil || common.Unmarshal(b, &manifest) != nil {
 			return nil
 		}
-		out = append(out, Batch{SourceID: r.SourceID, BatchID: r.BatchID, SHA256: r.SHA256, Size: r.Size, State: r.State, ObjectKeys: r.ObjectKeys, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Manifest: manifest, Path: archivePath})
+		out = append(out, Batch{SourceID: r.SourceID, BatchID: r.BatchID, SHA256: r.SHA256, Size: r.Size, State: r.State, ObjectKeys: r.ObjectKeys, UploadedAt: r.UploadedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Manifest: manifest, Path: archivePath})
 		return nil
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.Before(out[j].UpdatedAt) })

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/pkg/interactionrelay"
@@ -46,6 +49,14 @@ func loadTLSConfig(certFile, keyFile, clientCA string) (*tls.Config, error) {
 }
 
 func main() {
+	var err error
+	if len(os.Args) > 1 && strings.EqualFold(os.Args[1], "upload") {
+		err = runUpload(os.Args[2:])
+		if err != nil {
+			panic(err)
+		}
+		return
+	}
 	srv, err := loadRelayServer()
 	if err != nil {
 		panic(err)
@@ -64,4 +75,36 @@ func main() {
 	if err := srv.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
 		panic(err)
 	}
+}
+
+func runUpload(args []string) error {
+	selection, err := interactionrelay.ParseUploadSelection(args)
+	if err != nil {
+		return err
+	}
+	path := os.Getenv(relayConfigEnvName)
+	if path == "" {
+		return fmt.Errorf("relay configuration required")
+	}
+	cfg, err := interactionrelay.LoadConfig(path)
+	if err != nil {
+		return err
+	}
+	store, err := interactionrelay.NewStore(cfg.RootDir)
+	if err != nil {
+		return err
+	}
+	b2cfg, err := interactionrelay.LoadB2ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	b2, err := interactionrelay.NewB2Uploader(b2cfg)
+	if err != nil {
+		return err
+	}
+	report := interactionrelay.NewUploader(store, b2).Upload(context.Background(), selection)
+	if report.Failed > 0 {
+		return fmt.Errorf("%d selected batch uploads failed", report.Failed)
+	}
+	return nil
 }
