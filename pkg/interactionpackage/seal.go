@@ -313,8 +313,9 @@ func sealParts(c SealConfig, parts []sealPart, summaries map[string][]byte) (m P
 	if err != nil || ParseManifest(data, &m) != nil {
 		return PackageManifest{}, errors.New("invalid sealed manifest")
 	}
-	// A synced pending manifest certifies the completed temporary archive. On a
-	// crash, reconciliation publishes those exact bytes rather than re-encrypting.
+	// Persist certification before exposing the eligible manifest. Retain this
+	// local certificate after sender cleanup, so a published batch can never be
+	// re-encrypted with a different digest. It certifies local packaging only.
 	pending := filepath.Join(c.OutputDir, c.BatchID+".manifest.json.pending")
 	if err := writeExclusive(pending, data); err != nil {
 		return PackageManifest{}, err
@@ -323,7 +324,7 @@ func sealParts(c SealConfig, parts []sealPart, summaries map[string][]byte) (m P
 	if err := publishExclusive(tmp, final); err != nil {
 		return PackageManifest{}, err
 	}
-	if err := publishExclusive(pending, filepath.Join(c.OutputDir, c.BatchID+".manifest.json")); err != nil {
+	if err := linkExclusive(pending, filepath.Join(c.OutputDir, c.BatchID+".manifest.json")); err != nil {
 		return PackageManifest{}, err
 	}
 	return m, nil

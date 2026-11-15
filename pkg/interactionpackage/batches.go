@@ -43,7 +43,10 @@ func SealBatches(c SealConfig) ([]PackageManifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	journal := packagingJournal{SchemaVersion: 1, SourceID: c.SourceID, WindowStart: c.WindowStart, WindowEnd: c.WindowEnd, Timezone: c.Timezone.String(), ArchiveLimit: c.MaxArchiveBytes, CiphertextLimit: c.MaxCiphertextBytes}
+	// Version 2 requires retained local publication certificates. Older journals
+	// cannot distinguish unsealed assignments from published artifacts cleaned
+	// by the sender, so they must fail closed instead of being replayed.
+	journal := packagingJournal{SchemaVersion: 2, SourceID: c.SourceID, WindowStart: c.WindowStart, WindowEnd: c.WindowEnd, Timezone: c.Timezone.String(), ArchiveLimit: c.MaxArchiveBytes, CiphertextLimit: c.MaxCiphertextBytes}
 	h := sha256.New()
 	for _, part := range parts {
 		_, _ = fmt.Fprintf(h, "%s/%s %d %s %s\n", part.date, filepath.Base(part.path), part.size, part.hash, part.metadataHash)

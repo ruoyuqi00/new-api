@@ -72,6 +72,13 @@ func hashLocalFile(name string) (string, error) {
 // Hard-link publication is exclusive on both Windows and Unix; Rename may
 // replace an existing target on Unix. Only our staging link is removed.
 func publishExclusive(staging, final string) error {
+	if err := linkExclusive(staging, final); err != nil {
+		return err
+	}
+	return os.Remove(staging)
+}
+
+func linkExclusive(staging, final string) error {
 	if err := validateLocalPath(staging, false); err != nil {
 		return err
 	}
@@ -81,7 +88,7 @@ func publishExclusive(staging, final string) error {
 	if err := os.Link(staging, final); err != nil {
 		return errors.New("package destination exists or cannot be published")
 	}
-	return os.Remove(staging)
+	return nil
 }
 
 func writeExclusive(name string, data []byte) error {
@@ -138,6 +145,9 @@ func reconcilePackage(c SealConfig, expected PackageManifest) (PackageManifest, 
 	staging := archive + ".tmp"
 	archivePath := archive
 	if _, err := os.Lstat(archive); os.IsNotExist(err) && path == pending {
+		if _, err := os.Lstat(staging); os.IsNotExist(err) {
+			return PackageManifest{}, false, errors.New("published package artifact missing; local publication certificate retained")
+		}
 		archivePath = staging
 	}
 	hash, err := hashLocalFile(archivePath)
@@ -153,8 +163,15 @@ func reconcilePackage(c SealConfig, expected PackageManifest) (PackageManifest, 
 			return PackageManifest{}, false, err
 		}
 	}
+	if path == manifestPath {
+		if _, err := os.Lstat(pending); os.IsNotExist(err) {
+			if err := writeExclusive(pending, data); err != nil {
+				return PackageManifest{}, false, err
+			}
+		}
+	}
 	if path == pending {
-		if err := publishExclusive(pending, manifestPath); err != nil {
+		if err := linkExclusive(pending, manifestPath); err != nil {
 			return PackageManifest{}, false, err
 		}
 	}

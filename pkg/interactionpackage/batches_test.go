@@ -119,7 +119,14 @@ func TestSealBatchesRecoversCertifiedPublicationWithoutReencrypting(t *testing.T
 			archivePath := filepath.Join(cfg.OutputDir, manifest.ArchiveName)
 			before, err := os.ReadFile(archivePath)
 			require.NoError(t, err)
-			require.NoError(t, os.Rename(manifestPath, manifestPath+".pending"))
+			// The local certificate must already exist before eligibility. Remove
+			// only the visible manifest to model interruption before publication.
+			certificate, err := os.ReadFile(manifestPath + ".pending")
+			require.NoError(t, err)
+			visible, err := os.ReadFile(manifestPath)
+			require.NoError(t, err)
+			assert.Equal(t, visible, certificate)
+			require.NoError(t, os.Remove(manifestPath))
 			if stage == "archive-staged" {
 				require.NoError(t, os.Rename(archivePath, archivePath+".tmp"))
 			}
@@ -131,6 +138,109 @@ func TestSealBatchesRecoversCertifiedPublicationWithoutReencrypting(t *testing.T
 			assert.Equal(t, before, after)
 		})
 	}
+}
+
+func TestSealBatchesCleanedPublicationCannotRegenerateCiphertext(t *testing.T) {
+	for _, laterStage := range []string{"ready", "certified-staging", "uncertified-staging"} {
+		t.Run(laterStage, func(t *testing.T) {
+			cfg, _ := batchFixture(t, 2)
+			manifests, err := SealBatches(cfg)
+			require.NoError(t, err)
+			require.Len(t, manifests, 2)
+			firstManifest := filepath.Join(cfg.OutputDir, manifests[0].BatchID+".manifest.json")
+			firstArchive := filepath.Join(cfg.OutputDir, manifests[0].ArchiveName)
+			secondManifest := filepath.Join(cfg.OutputDir, manifests[1].BatchID+".manifest.json")
+			secondArchive := filepath.Join(cfg.OutputDir, manifests[1].ArchiveName)
+			secondBytes, err := os.ReadFile(secondArchive)
+			require.NoError(t, err)
+			if laterStage != "ready" {
+				require.NoError(t, os.Remove(secondManifest))
+				require.NoError(t, os.Rename(secondArchive, secondArchive+".tmp"))
+				secondArchive += ".tmp"
+			}
+			if laterStage == "uncertified-staging" {
+				require.NoError(t, os.Remove(secondManifest+".pending"))
+			}
+			// Sender cleanup removes eligible artifacts after authenticated
+			// confirmation, but packaging must retain its local certification.
+			require.NoError(t, os.Remove(firstArchive))
+			require.NoError(t, os.Remove(firstManifest))
+			_, err = SealBatches(cfg)
+			require.ErrorContains(t, err, "published package artifact missing")
+			_, err = os.Stat(firstArchive)
+			assert.True(t, os.IsNotExist(err), "a published BatchID must never be re-encrypted")
+			_, err = os.Stat(firstManifest)
+			assert.True(t, os.IsNotExist(err))
+			certificate, err := os.ReadFile(firstManifest + ".pending")
+			require.NoError(t, err)
+			var certified PackageManifest
+			require.NoError(t, ParseManifest(certificate, &certified))
+			assert.Equal(t, manifests[0].ArchiveSHA256, certified.ArchiveSHA256)
+			after, err := os.ReadFile(secondArchive)
+			require.NoError(t, err)
+			assert.Equal(t, secondBytes, after, "later batch progress must survive unchanged")
+		})
+	}
+}
+
+func TestSealBatchesOldJournalCannotRegeneratePreviouslyPublishedBatch(t *testing.T) {
+	cfg, _ := batchFixture(t, 2)
+	manifests, err := SealBatches(cfg)
+	require.NoError(t, err)
+	journalPath := filepath.Join(cfg.OutputDir, ".src.packaging.json")
+	data, err := os.ReadFile(journalPath)
+	require.NoError(t, err)
+	var journal packagingJournal
+	require.NoError(t, common.Unmarshal(data, &journal))
+	journal.SchemaVersion = 1 // The older format did not retain certificates.
+	data, err = common.Marshal(journal)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(journalPath, data, 0600))
+	for _, suffix := range []string{".tar.zst.age", ".manifest.json", ".manifest.json.pending"} {
+		require.NoError(t, os.Remove(filepath.Join(cfg.OutputDir, manifests[0].BatchID+suffix)))
+	}
+	_, err = SealBatches(cfg)
+	require.ErrorContains(t, err, "journal conflicts")
+	_, err = os.Stat(filepath.Join(cfg.OutputDir, manifests[0].ArchiveName))
+	assert.True(t, os.IsNotExist(err))
+}
+
+type publicationGateRecipient struct {
+	age.Recipient
+	manifestPath string
+}
+
+func (r publicationGateRecipient) Wrap(key []byte) ([]*age.Stanza, error) {
+	// Simulate another filesystem actor occupying the final destination after
+	// reconciliation, so publication must stop before the manifest is eligible.
+	if err := os.Mkdir(r.manifestPath, 0700); err != nil {
+		return nil, err
+	}
+	return r.Recipient.Wrap(key)
+}
+
+func TestSealPersistsCertificateBeforeManifestEligibility(t *testing.T) {
+	cfg, _ := batchFixture(t, 1)
+	manifestPath := filepath.Join(cfg.OutputDir, cfg.BatchID+".manifest.json")
+	recipient := cfg.Recipient
+	cfg.Recipient = publicationGateRecipient{Recipient: recipient, manifestPath: manifestPath}
+	_, err := Seal(cfg)
+	require.Error(t, err, "the occupied destination must prevent eligibility")
+	certificate, err := os.ReadFile(manifestPath + ".pending")
+	require.NoError(t, err, "certification must be durable before publication is attempted")
+	var sealed PackageManifest
+	require.NoError(t, ParseManifest(certificate, &sealed))
+	archivePath := filepath.Join(cfg.OutputDir, sealed.ArchiveName)
+	before, err := os.ReadFile(archivePath)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(manifestPath))
+	cfg.Recipient = recipient
+	recovered, err := Seal(cfg)
+	require.NoError(t, err)
+	assert.Equal(t, sealed.ArchiveSHA256, recovered.ArchiveSHA256)
+	after, err := os.ReadFile(archivePath)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
 }
 
 func TestSealBatchesRejectsSourceMetadataChangesAfterPlanning(t *testing.T) {
