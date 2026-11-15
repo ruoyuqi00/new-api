@@ -43,3 +43,5 @@ Residual documentation review: the sender runbook now states that preserved requ
 - Sanitized targeted task, Midjourney, Gemini, and upstream transport diagnostics to avoid IDs, addresses, reasons, or response payloads; added sentinel coverage.
 
 Focused interaction, collector, relay, Gemini, and sender tests passed; targeted builds and `git diff --check` passed. Broad vet still reports the repository's pre-existing unreachable code in `controller/yucore_media.go`; the broad controller suite remains noisy/failing on existing fixture/database behavior.
+
+Final cleanup removed the extra trailing blank EOF lines from the sender service and timer units; `git diff --check` passes.
