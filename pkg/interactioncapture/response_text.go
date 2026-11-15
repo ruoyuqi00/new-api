@@ -97,16 +97,35 @@ func extractStream(body []byte) (string, Usage, error) {
 			return ErrUnsupported
 		}
 		parsed = true
-		u := readUsage(root)
+		kind, _ := root["type"].(string)
+		switch kind {
+		case "response.created", "response.queued", "response.in_progress", "response.metadata",
+			"response.output_item.added", "response.output_item.done", "response.content_part.added", "response.content_part.done",
+			"response.reasoning_summary_part.added", "response.reasoning_summary_part.done",
+			"response.output_text.done", "response.refusal.done", "response.function_call_arguments.done",
+			"response.reasoning_summary_text.done", "response.reasoning_text.done", "codex.rate_limits", "ping":
+			return nil
+		}
+		usageNode := root
+		switch kind {
+		case "response.completed", "response.incomplete", "response.failed":
+			if response, ok := root["response"].(map[string]any); ok {
+				usageNode = response
+			}
+		case "message_start":
+			if message, ok := root["message"].(map[string]any); ok {
+				usageNode = message
+			}
+		}
+		u := readUsage(usageNode)
 		if u.PromptTokens > 0 {
 			usage.PromptTokens = u.PromptTokens
 		}
 		if u.CompletionTokens > 0 {
 			usage.CompletionTokens = u.CompletionTokens
 		}
-		kind, _ := root["type"].(string)
 		switch kind {
-		case "response.output_text.delta", "response.refusal.delta", "response.function_call_arguments.delta", "response.reasoning_summary_text.delta":
+		case "response.output_text.delta", "response.refusal.delta", "response.function_call_arguments.delta", "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 			if s, ok := root["delta"].(string); ok {
 				output.WriteString(s)
 			}
@@ -122,8 +141,11 @@ func extractStream(body []byte) (string, Usage, error) {
 				finalSnapshot, _, _ = responseNode(r)
 			}
 			return nil
-		case "response.output_text.done", "message_start", "message_delta", "message_stop", "content_block_stop":
+		case "message_start", "message_delta", "message_stop", "content_block_stop":
 			return nil
+		}
+		if kind != "" {
+			return ErrUnsupported
 		}
 		text, _, err := responseNode(root)
 		if err != nil {

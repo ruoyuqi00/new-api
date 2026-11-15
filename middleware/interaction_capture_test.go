@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -102,4 +103,42 @@ func TestInteractionCaptureReleasesOversizedChunksForLaterRequests(t *testing.T)
 	require.Empty(t, metadataSink.events[0].RequestText)
 	require.Equal(t, int64(5), metadataSink.events[0].InputBytes)
 	require.Equal(t, int64(2), metadataSink.events[0].OutputBytes)
+}
+
+func TestInteractionCaptureCountsHTTPErrorWithoutPublishingEnvelope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sink := &captureEvents{}
+	engine := gin.New()
+	engine.Use(InteractionCapture(sink, 8<<20))
+	body := `{"error":{"message":"PRIVATE credential sk-example user 192.0.2.1","type":"upstream_error"}}`
+	engine.POST("/v1/responses", func(c *gin.Context) {
+		CaptureRequest(c, "m", []byte(`{"input":"hello"}`))
+		c.Data(http.StatusBadGateway, "application/json", []byte(body))
+	})
+	writer := httptest.NewRecorder()
+	engine.ServeHTTP(writer, httptest.NewRequest(http.MethodPost, "/v1/responses", nil))
+	assert.Equal(t, http.StatusBadGateway, writer.Code)
+	assert.Equal(t, body, writer.Body.String())
+	assert.Empty(t, sink.events)
+	assert.Equal(t, []string{"response_error"}, sink.drops)
+}
+
+func TestInteractionCapturePreservesResponsesLifecycleBytes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sink := &captureEvents{}
+	engine := gin.New()
+	engine.Use(InteractionCapture(sink, 8<<20))
+	body := "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_PRIVATE\",\"output\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\" hello 192.0.2.1\\n \"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"msg_PRIVATE\",\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\" hello 192.0.2.1\\n \"}]}}\n\n"
+	engine.POST("/v1/responses", func(c *gin.Context) {
+		CaptureRequest(c, "m", []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"prompt 2001:db8::1"}]}],"metadata":{"text":"PRIVATE"}}`))
+		c.Data(http.StatusOK, "text/event-stream", []byte(body))
+	})
+	writer := httptest.NewRecorder()
+	engine.ServeHTTP(writer, httptest.NewRequest(http.MethodPost, "/v1/responses", nil))
+	assert.Equal(t, body, writer.Body.String())
+	assert.Empty(t, sink.drops)
+	require.Len(t, sink.events, 1)
+	assert.Equal(t, "prompt 2001:db8::1", sink.events[0].RequestText)
+	assert.Equal(t, " hello 192.0.2.1\n ", sink.events[0].ResponseText)
+	assert.Equal(t, "success", sink.events[0].Status)
 }

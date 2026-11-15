@@ -143,6 +143,10 @@ func InteractionCapture(p capturePublisher, maxResponseBytes int) gin.HandlerFun
 			p.Drop("request_unavailable")
 			return
 		}
+		if original.Status() >= http.StatusBadRequest {
+			p.Drop("response_error")
+			return
+		}
 		text, usage, err := interactioncapture.ExtractResponseText(endpoint, original.Header().Get("Content-Type"), writer.body.Bytes())
 		if err != nil {
 			if !captureMetadataOnlyEndpoint(endpoint) {
@@ -155,9 +159,6 @@ func InteractionCapture(p capturePublisher, maxResponseBytes int) gin.HandlerFun
 		s.event.ResponseText, s.event.Usage = text, usage
 		if s.event.Status == "" {
 			s.event.Status = "success"
-			if original.Status() >= 400 {
-				s.event.Status = "error"
-			}
 			if c.Request.Context().Err() != nil {
 				s.event.Status = "partial"
 			}
