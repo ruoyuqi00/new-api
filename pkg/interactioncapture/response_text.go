@@ -85,6 +85,7 @@ func extractStream(body []byte) (string, Usage, error) {
 	var output, payload strings.Builder
 	var finalSnapshot string
 	var usage Usage
+	customInputs := map[any]*strings.Builder{}
 	parsed := false
 	process := func() error {
 		data := strings.TrimSpace(payload.String())
@@ -108,7 +109,7 @@ func extractStream(body []byte) (string, Usage, error) {
 		}
 		usageNode := root
 		switch kind {
-		case "response.completed", "response.done", "response.incomplete", "response.failed":
+		case "response.completed", "response.done", "response.incomplete", "response.failed", "response.error":
 			if response, ok := root["response"].(map[string]any); ok {
 				usageNode = response
 			}
@@ -125,6 +126,54 @@ func extractStream(body []byte) (string, Usage, error) {
 			usage.CompletionTokens = u.CompletionTokens
 		}
 		switch kind {
+		case "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done":
+			index, indexed := root["output_index"].(float64)
+			if indexed && (index < 0 || index != float64(int64(index))) {
+				return ErrUnsupported
+			}
+			itemID, _ := root["item_id"].(string)
+			if !indexed && itemID == "" {
+				return ErrUnsupported
+			}
+			var input *strings.Builder
+			if indexed {
+				input = customInputs[index]
+			}
+			if itemID != "" {
+				prior := customInputs[itemID]
+				if input != nil && prior != nil && input != prior {
+					return ErrUnsupported
+				}
+				if prior != nil {
+					input = prior
+				}
+			}
+			if input == nil {
+				input = &strings.Builder{}
+			}
+			if indexed {
+				customInputs[index] = input
+			}
+			if itemID != "" {
+				customInputs[itemID] = input
+			}
+			field := "delta"
+			if kind == "response.custom_tool_call_input.done" {
+				field = "input"
+			}
+			text, ok := root[field].(string)
+			if !ok {
+				return ErrUnsupported
+			}
+			if kind == "response.custom_tool_call_input.done" {
+				if !strings.HasPrefix(text, input.String()) {
+					return ErrUnsupported
+				}
+				text = text[input.Len():]
+			}
+			input.WriteString(text)
+			output.WriteString(text)
+			return nil
 		case "response.output_text.delta", "response.refusal.delta", "response.function_call_arguments.delta", "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 			if s, ok := root["delta"].(string); ok {
 				output.WriteString(s)
@@ -136,7 +185,7 @@ func extractStream(body []byte) (string, Usage, error) {
 		case "content_block_start":
 			output.WriteString(strings.Join(extractText(root["content_block"]), ""))
 			return nil
-		case "response.completed", "response.done", "response.incomplete", "response.failed":
+		case "response.completed", "response.done", "response.incomplete", "response.failed", "response.error":
 			if r, ok := root["response"].(map[string]any); ok {
 				finalSnapshot, _, _ = responseNode(r)
 			}
