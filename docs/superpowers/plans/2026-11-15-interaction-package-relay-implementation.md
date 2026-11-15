@@ -230,7 +230,7 @@
   ```powershell
   go test ./pkg/interactioncapture ./pkg/interactionpackage ./pkg/interactiontransfer ./pkg/interactionrelay ./pkg/interactionintegration ./middleware ./controller ./relay/... -count=1
   go vet ./pkg/interactioncapture ./pkg/interactionpackage ./pkg/interactiontransfer ./pkg/interactionrelay ./cmd/interaction-capture ./cmd/interaction-package-sender ./cmd/interaction-package-relay
-  rg -n '0056d69b9239e75000000000a|K005owisEMx0snnfEQC655IGzKgVJx4|AWS_ACCESS|SECRET_ACCESS|Authorization|Cookie|X-Forwarded-For|ClientIP|requestBody:|response body:' docs scripts pkg cmd middleware controller relay
+  rg -n '<ACCESS_KEY_ID_REDACTED>|<SECRET_ACCESS_KEY_REDACTED>|AWS_ACCESS|SECRET_ACCESS|Authorization|Cookie|X-Forwarded-For|ClientIP|requestBody:|response body:' docs scripts pkg cmd middleware controller relay
   git diff --check
   ```
 
