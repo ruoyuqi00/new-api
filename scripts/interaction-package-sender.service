@@ -1,0 +1,9 @@
+[Unit]
+Description=Interaction package sender
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/interaction-package-sender
+NoNewPrivileges=true
+PrivateTmp=true
+
