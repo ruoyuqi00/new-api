@@ -7,6 +7,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/klauspost/compress/zstd"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,10 +22,14 @@ type Store struct {
 	summary Summary
 	daily   map[string]Summary
 	next    map[string]int
+	seen    map[string]bool
 }
 
 func NewStore(cfg StoreConfig) (*Store, error) {
-	if cfg.RootDir == "" || cfg.SourceID == "" || cfg.Recipient == nil {
+	if cfg.RootDir == "" || !safeEventToken.MatchString(cfg.SourceID) || cfg.Recipient == nil {
+		return nil, errors.New("invalid store config")
+	}
+	if addr, err := netip.ParseAddr(cfg.SourceID); err == nil && addr.IsValid() {
 		return nil, errors.New("invalid store config")
 	}
 	if cfg.Timezone == nil {
@@ -40,7 +45,11 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 	if err := os.Chmod(root, 0700); err != nil {
 		return nil, err
 	}
-	s := &Store{cfg: cfg, daily: make(map[string]Summary), next: make(map[string]int), summary: emptySummary(cfg.Timezone.String())}
+	s := &Store{cfg: cfg, daily: make(map[string]Summary), next: make(map[string]int), seen: make(map[string]bool), summary: emptySummary(cfg.Timezone.String())}
+	seenPath := filepath.Join(root, "event_ids.json")
+	if b, err := os.ReadFile(seenPath); err == nil {
+		_ = common.Unmarshal(b, &s.seen)
+	}
 	if err := filepath.Walk(root, func(p string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -147,6 +156,34 @@ func mergeSummary(dst *Summary, src Summary) {
 func (s *Store) Append(e Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.appendLocked(e); err != nil {
+		return err
+	}
+	return s.persistSeenLocked()
+}
+
+// AppendBatch validates the whole batch before writing, and skips event IDs
+// already committed by a prior request retry.
+func (s *Store) AppendBatch(events []Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, event := range events {
+		if err := ValidateEvent(event); err != nil {
+			return err
+		}
+	}
+	for _, event := range events {
+		if event.EventID != "" && s.seen[event.EventID] {
+			continue
+		}
+		if err := s.appendLocked(event); err != nil {
+			return err
+		}
+	}
+	return s.persistSeenLocked()
+}
+
+func (s *Store) appendLocked(e Event) error {
 	if err := ValidateEvent(e); err != nil {
 		return err
 	}
@@ -255,7 +292,18 @@ func (s *Store) Append(e Event) error {
 		return err
 	}
 	s.next[date] = seq + 1
+	if e.EventID != "" {
+		s.seen[e.EventID] = true
+	}
 	return nil
+}
+
+func (s *Store) persistSeenLocked() error {
+	b, err := common.Marshal(s.seen)
+	if err != nil {
+		return err
+	}
+	return atomicWrite(filepath.Join(s.cfg.RootDir, s.cfg.SourceID, "event_ids.json"), b)
 }
 
 func applyEvent(summary *Summary, e Event, date string, jsonlBytes, compressedBytes, encryptedBytes int64) {

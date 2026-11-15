@@ -7,8 +7,8 @@ StartLimitBurst=3
 
 [Service]
 Type=oneshot
-User=interaction-package-sender
-Group=interaction-package-sender
+User=interaction-capture
+Group=interaction-capture
 EnvironmentFile=/etc/new-api/interaction-package-sender.env
 ExecStart=/usr/local/bin/interaction-package-sender
 WorkingDirectory=/var/lib/new-api/interaction-package-sender

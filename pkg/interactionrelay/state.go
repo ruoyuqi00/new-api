@@ -227,7 +227,18 @@ func (s *Store) Ready(limit int, sourceFilter, batchFilter string) []Batch {
 		out = append(out, Batch{SourceID: r.SourceID, BatchID: r.BatchID, SHA256: r.SHA256, Size: r.Size, State: r.State, ObjectKeys: r.ObjectKeys, UploadedAt: r.UploadedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Manifest: manifest, Path: archivePath})
 		return nil
 	})
-	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.Before(out[j].UpdatedAt) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].UpdatedAt.Equal(out[j].UpdatedAt) {
+			return out[i].UpdatedAt.Before(out[j].UpdatedAt)
+		}
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		if out[i].SourceID != out[j].SourceID {
+			return out[i].SourceID < out[j].SourceID
+		}
+		return out[i].BatchID < out[j].BatchID
+	})
 	if len(out) > limit {
 		out = out[:limit]
 	}
@@ -249,7 +260,7 @@ func (s *Store) Reservations() []Batch {
 			return nil
 		}
 		r, e := s.readRecord(bits[0], bits[1])
-		if e != nil || r.SourceID != bits[0] || r.BatchID != bits[1] || (r.State != "ready" && r.State != "pending" && r.State != "failed") {
+		if e != nil || r.SourceID != bits[0] || r.BatchID != bits[1] || (r.State != "ready" && r.State != "pending" && r.State != "failed" && r.State != "confirmed") {
 			return nil
 		}
 		out = append(out, Batch{SourceID: r.SourceID, BatchID: r.BatchID, Size: r.Size, State: r.State})

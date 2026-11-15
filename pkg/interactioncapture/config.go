@@ -19,6 +19,7 @@ type StoreConfig struct {
 	SourceID     string
 	Recipient    age.Recipient
 	Timezone     *time.Location
+	Window       Window
 	MaxPartBytes int64
 }
 

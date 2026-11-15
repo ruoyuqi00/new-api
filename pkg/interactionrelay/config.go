@@ -2,6 +2,7 @@ package interactionrelay
 
 import (
 	"errors"
+	"net/netip"
 	"os"
 	"strings"
 
@@ -56,7 +57,10 @@ func (c *Config) normalize() error {
 			s.MaxConcurrent = s.ConcurrentUploads
 		}
 		s.Fingerprint = normalizeFingerprint(s.Fingerprint)
-		if s.ID == "" || s.Fingerprint == "" || seenID[s.ID] || seenFP[s.Fingerprint] {
+		if !validStoreID(s.ID) || s.Fingerprint == "" || seenID[s.ID] || seenFP[s.Fingerprint] {
+			return errors.New("invalid source configuration")
+		}
+		if addr, err := netip.ParseAddr(s.ID); err == nil && addr.IsValid() {
 			return errors.New("invalid source configuration")
 		}
 		if s.MaxBytes <= 0 || s.MaxBytes > c.MaxBytes {

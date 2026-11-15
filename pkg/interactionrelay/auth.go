@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strings"
 )
 
@@ -29,7 +30,10 @@ func NewAuthenticator(sources []SourceConfig) (*Authenticator, error) {
 			source.MaxConcurrent = source.ConcurrentUploads
 		}
 		source.Fingerprint = normalizeFingerprint(source.Fingerprint)
-		if source.ID == "" || source.Fingerprint == "" || a.byFingerprint[source.Fingerprint].ID != "" || a.byID[source.ID].ID != "" {
+		if !validStoreID(source.ID) || source.Fingerprint == "" || a.byFingerprint[source.Fingerprint].ID != "" || a.byID[source.ID].ID != "" {
+			return nil, errors.New("invalid source authentication mapping")
+		}
+		if addr, err := netip.ParseAddr(source.ID); err == nil && addr.IsValid() {
 			return nil, errors.New("invalid source authentication mapping")
 		}
 		a.byFingerprint[source.Fingerprint], a.byID[source.ID] = source, source

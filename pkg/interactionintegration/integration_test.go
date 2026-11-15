@@ -1,6 +1,7 @@
 package interactionintegration
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -18,10 +19,13 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	"github.com/QuantumNous/new-api/pkg/interactionpackage"
 	"github.com/QuantumNous/new-api/pkg/interactionrelay"
 	"github.com/QuantumNous/new-api/pkg/interactiontransfer"
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/require"
 )
 
@@ -216,6 +220,37 @@ func TestBusinessSurfaceExcludesRelayProviderSettings(t *testing.T) {
 	}
 }
 
+func TestSensitiveRelayErrorsDoNotEmbedPayloadOrAddress(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	checks := map[string][]string{
+		filepath.Join(root, "controller", "task_video.go"): {
+			"Task %s failed" + ": %s",
+		},
+		filepath.Join(root, "controller", "midjourney.go"): {
+			"unknown mj_" + "id=%s",
+			"构建" + "失败，",
+		},
+		filepath.Join(root, "relay", "channel", "gemini", "relay-gemini.go"): {
+			"string(" + "body)",
+			"source.Get" + "Identifier()",
+			"url: '" + "%s'",
+		},
+		filepath.Join(root, "relay", "channel", "api_request.go"): {
+			`"do request failed: "` + `+err.Error()`,
+			`"SSE ping error: "` + `+err.Error()`,
+		},
+	}
+	for path, forbidden := range checks {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		for _, marker := range forbidden {
+			require.NotContains(t, string(data), marker, "%s contains sensitive error marker %q", path, marker)
+		}
+	}
+}
+
 func TestSenderReconcileCleansOnlyConfirmedPackage(t *testing.T) {
 	dir := t.TempDir()
 	body := []byte("sealed package bytes")
@@ -254,4 +289,112 @@ func TestSenderReconcileCleansOnlyConfirmedPackage(t *testing.T) {
 	logData, err := os.ReadFile(filepath.Join(dir, m.BatchID+".transfer.log"))
 	require.ErrorIs(t, err, os.ErrNotExist)
 	require.Empty(t, logData)
+}
+
+func TestCollectorSealsAndSendsExactEvent(t *testing.T) {
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	root := t.TempDir()
+	packages := t.TempDir()
+	windowStart := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+	windowEnd := windowStart.Add(2 * time.Hour)
+	store, err := interactioncapture.NewStore(interactioncapture.StoreConfig{RootDir: root, SourceID: "source-a", Recipient: identity.Recipient(), Timezone: time.UTC})
+	require.NoError(t, err)
+	event := interactioncapture.Event{EventID: "event-1", Timestamp: windowStart.Add(30 * time.Minute), Model: "model-a", Endpoint: "/v1/chat/completions", RequestText: "exact request text with a name", ResponseText: "exact response text with a secret", Status: "success", InputBytes: 31, OutputBytes: 33}
+	payload, err := common.Marshal([]interactioncapture.Event{event})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "https://collector.test/v1/events", bytes.NewReader(payload))
+	rec := httptest.NewRecorder()
+	store.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusAccepted, rec.Code)
+	require.Equal(t, int64(1), store.Snapshot().TotalRequests)
+	retry := httptest.NewRecorder()
+	store.ServeHTTP(retry, httptest.NewRequest(http.MethodPost, "https://collector.test/v1/events", bytes.NewReader(payload)))
+	require.Equal(t, http.StatusAccepted, retry.Code)
+	require.Equal(t, int64(1), store.Snapshot().TotalRequests, "lost response retry must be idempotent")
+	invalidEvent := event
+	invalidEvent.Model = ""
+	partialPayload, err := common.Marshal([]interactioncapture.Event{event, invalidEvent})
+	require.NoError(t, err)
+	partial := httptest.NewRecorder()
+	store.ServeHTTP(partial, httptest.NewRequest(http.MethodPost, "https://collector.test/v1/events", bytes.NewReader(partialPayload)))
+	require.Equal(t, http.StatusBadRequest, partial.Code)
+	require.Equal(t, int64(1), store.Snapshot().TotalRequests, "invalid batch must not partially append")
+	health := httptest.NewRecorder()
+	store.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "https://collector.test/healthz", nil))
+	require.Equal(t, http.StatusOK, health.Code)
+
+	manifest, err := interactionpackage.Seal(interactionpackage.SealConfig{RootDir: root, OutputDir: packages, SourceID: "source-a", BatchID: "batch-sealed", WindowStart: windowStart, WindowEnd: windowEnd, Recipient: identity.Recipient()})
+	require.NoError(t, err)
+	require.Equal(t, "source-a", manifest.SourceID)
+	require.Equal(t, "batch-sealed", manifest.BatchID)
+	archivePath := filepath.Join(packages, manifest.ArchiveName)
+	archiveBytes, err := os.ReadFile(archivePath)
+	require.NoError(t, err)
+	hash := sha256.Sum256(archiveBytes)
+	require.Equal(t, hex.EncodeToString(hash[:]), manifest.ArchiveSHA256)
+	require.Equal(t, int64(len(archiveBytes)), manifest.ArchiveSize)
+	manifestBytes, err := common.Marshal(manifest)
+	require.NoError(t, err)
+	require.NotContains(t, strings.ToLower(string(manifestBytes)), "request_text")
+	require.NotContains(t, strings.ToLower(string(manifestBytes)), "response_text")
+	assertSealedEvent(t, archiveBytes, identity, event)
+
+	relay := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			_, _ = w.Write([]byte(`{"status":"accepted"}`))
+		case http.MethodPut:
+			_, _ = io.Copy(io.Discard, r.Body)
+			_, _ = w.Write([]byte(`{"status":"ready","source_id":"source-a","batch_id":"batch-sealed","archive_sha256":"` + manifest.ArchiveSHA256 + `","archive_size":` + strconv.FormatInt(manifest.ArchiveSize, 10) + `}`))
+		case http.MethodGet:
+			_, _ = w.Write([]byte(`{"status":"confirmed","source_id":"source-a","batch_id":"batch-sealed","archive_sha256":"` + manifest.ArchiveSHA256 + `","archive_size":` + strconv.FormatInt(manifest.ArchiveSize, 10) + `}`))
+		}
+	}))
+	defer relay.Close()
+	sender, err := interactiontransfer.NewSender(interactiontransfer.SenderConfig{RelayURL: relay.URL, SourceID: "source-a", PackageDir: packages, HTTPClient: relay.Client(), TestOnlyHTTPClient: true})
+	require.NoError(t, err)
+	require.NoError(t, sender.Submit(context.Background(), archivePath))
+	require.NoError(t, sender.Reconcile(context.Background()))
+	_, err = os.Stat(archivePath)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(filepath.Join(packages, "batch-sealed.manifest.json"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func assertSealedEvent(t *testing.T, archiveBytes []byte, identity *age.X25519Identity, want interactioncapture.Event) {
+	t.Helper()
+	decrypted, err := age.Decrypt(bytes.NewReader(archiveBytes), identity)
+	require.NoError(t, err)
+	decoder, err := zstd.NewReader(decrypted)
+	require.NoError(t, err)
+	defer decoder.Close()
+	tr := tar.NewReader(decoder)
+	found := false
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		partBytes, err := io.ReadAll(tr)
+		require.NoError(t, err)
+		if !strings.HasSuffix(header.Name, ".jsonl.zst.age") {
+			continue
+		}
+		partReader, err := age.Decrypt(bytes.NewReader(partBytes), identity)
+		require.NoError(t, err)
+		partDecoder, err := zstd.NewReader(partReader)
+		require.NoError(t, err)
+		jsonl, err := io.ReadAll(partDecoder)
+		partDecoder.Close()
+		require.NoError(t, err)
+		var got interactioncapture.Event
+		require.NoError(t, common.Unmarshal(bytes.TrimSpace(jsonl), &got))
+		require.Equal(t, want.EventID, got.EventID)
+		require.Equal(t, want.RequestText, got.RequestText)
+		require.Equal(t, want.ResponseText, got.ResponseText)
+		found = true
+	}
+	require.True(t, found, "sealed archive must contain the event part")
 }

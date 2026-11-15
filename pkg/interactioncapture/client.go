@@ -3,6 +3,8 @@ package interactioncapture
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -92,6 +94,14 @@ func (c *Client) Publish(e Event) bool {
 	if ValidateEvent(e) != nil {
 		c.stats.Dropped["invalid"]++
 		return false
+	}
+	if e.EventID == "" {
+		nonce := make([]byte, 16)
+		if _, err := rand.Read(nonce); err != nil {
+			c.stats.Dropped["randomness_unavailable"]++
+			return false
+		}
+		e.EventID = hex.EncodeToString(nonce)
 	}
 	if e.RequestText != "" || e.InputBytes == 0 {
 		e.InputBytes = int64(len([]byte(e.RequestText)))

@@ -20,7 +20,7 @@ import (
 func UpdateVideoTaskAll(ctx context.Context, platform constant.TaskPlatform, taskChannelM map[int][]string, taskM map[string]*model.Task) error {
 	for channelId, taskIds := range taskChannelM {
 		if err := updateVideoTaskAll(ctx, platform, channelId, taskIds, taskM); err != nil {
-			logger.LogError(ctx, fmt.Sprintf("Channel #%d failed to update video async tasks: %s", channelId, err.Error()))
+			logger.LogError(ctx, "Video task update batch failed")
 		}
 	}
 	return nil
@@ -55,7 +55,7 @@ func updateVideoTaskAll(ctx context.Context, platform constant.TaskPlatform, cha
 	adaptor.Init(info)
 	for _, taskId := range taskIds {
 		if err := updateVideoSingleTask(ctx, adaptor, cacheGetChannel, taskId, taskM); err != nil {
-			logger.LogError(ctx, fmt.Sprintf("Failed to update video task %s: %s", taskId, err.Error()))
+			logger.LogError(ctx, "Video task update failed")
 		}
 	}
 	return nil
@@ -70,7 +70,7 @@ func updateVideoSingleTask(ctx context.Context, adaptor channel.TaskAdaptor, cha
 
 	task := taskM[taskId]
 	if task == nil {
-		logger.LogError(ctx, fmt.Sprintf("Task %s not found in taskM", taskId))
+		logger.LogError(ctx, "Video task missing from update batch")
 		return fmt.Errorf("task %s not found", taskId)
 	}
 	key := channel.Key
@@ -238,20 +238,20 @@ func updateVideoSingleTask(ctx context.Context, adaptor channel.TaskAdaptor, cha
 			}
 		}
 	case model.TaskStatusFailure:
-		logger.LogWarn(ctx, fmt.Sprintf("Video task %s failed; response bytes: %d", taskId, len(responseBody)))
+		logger.LogWarn(ctx, fmt.Sprintf("Video task failure response bytes: %d", len(responseBody)))
 		task.Status = model.TaskStatusFailure
 		task.Progress = "100%"
 		if task.FinishTime == 0 {
 			task.FinishTime = now
 		}
 		task.FailReason = taskResult.Reason
-		logger.LogInfo(ctx, fmt.Sprintf("Task %s failed: %s", task.TaskID, task.FailReason))
+		logger.LogInfo(ctx, fmt.Sprintf("Video task failure recorded; response bytes: %d", len(responseBody)))
 		taskResult.Progress = "100%"
 		if quota != 0 {
 			if preStatus != model.TaskStatusFailure {
 				shouldRefund = true
 			} else {
-				logger.LogWarn(ctx, fmt.Sprintf("Task %s already in failure status, skip refund", task.TaskID))
+				logger.LogWarn(ctx, "Video task already in failure status; skip refund")
 			}
 		}
 	default:

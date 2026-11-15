@@ -58,3 +58,12 @@ func TestStoreRestartRecoversSequenceAndSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStoreRejectsUnsafeSourceID(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	for _, sourceID := range []string{"../escape", "/absolute", "10.0.0.1", ""} {
+		if _, err := NewStore(StoreConfig{RootDir: t.TempDir(), SourceID: sourceID, Recipient: id.Recipient()}); err == nil {
+			t.Fatalf("expected unsafe source ID %q to be rejected", sourceID)
+		}
+	}
+}

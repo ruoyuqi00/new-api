@@ -390,7 +390,7 @@ func DoApiRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	applyHeaderOverrideToRequest(req, headerOverride)
 	resp, err := doRequest(c, req, info)
 	if err != nil {
-		return nil, fmt.Errorf("do request failed: %w", err)
+		return nil, errors.New("upstream request failed")
 	}
 	return resp, nil
 }
@@ -422,7 +422,7 @@ func DoFormRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBod
 	applyHeaderOverrideToRequest(req, headerOverride)
 	resp, err := doRequest(c, req, info)
 	if err != nil {
-		return nil, fmt.Errorf("do request failed: %w", err)
+		return nil, errors.New("upstream form request failed")
 	}
 	return resp, nil
 }
@@ -495,7 +495,7 @@ func startPingKeepAlive(c *gin.Context, pingInterval time.Duration, afterPing fu
 			// 发送 ping 数据
 			case <-ticker.C:
 				if err := sendPingData(c, &pingMutex); err != nil {
-					logger.LogDebug(c, "SSE ping error, stopping goroutine: %s", err.Error())
+					logger.LogDebug(c, "SSE ping error, stopping goroutine")
 					return
 				}
 				if afterPing != nil {
@@ -525,7 +525,7 @@ func sendPingData(c *gin.Context, mutex *sync.Mutex) error {
 	helper.ExtendWriteDeadline(c)
 	err := helper.PingData(c)
 	if err != nil {
-		logger.LogError(c, "SSE ping error: "+err.Error())
+		logger.LogError(c, "SSE ping error")
 		return err
 	}
 
@@ -628,7 +628,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 			attempt.MarkAmbiguousIfPotentiallySent()
 		}
 		info.FinishStreamRecovery()
-		logger.LogError(c, "do request failed: "+err.Error())
+		logger.LogError(c, "upstream request failed")
 		if errors.Is(err, ErrResponseHeaderTimeout) {
 			return nil, types.NewErrorWithStatusCode(
 				err,
@@ -641,7 +641,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 				}),
 			)
 		}
-		return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
+		return nil, types.NewError(errors.New("upstream request failed"), types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
 	}
 	if resp == nil {
 		info.FinishStreamRecovery()
@@ -695,7 +695,7 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 	}
 	resp, err := doRequest(c, req, info)
 	if err != nil {
-		return nil, fmt.Errorf("do request failed: %w", err)
+		return nil, errors.New("upstream task request failed")
 	}
 	return resp, nil
 }

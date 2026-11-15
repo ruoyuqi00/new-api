@@ -63,9 +63,9 @@ func runMidjourneyTaskUpdateOnce(ctx context.Context, report func(processed, tot
 			"progress": "100%",
 		})
 		if err != nil {
-			logger.LogError(ctx, fmt.Sprintf("Fix null mj_id task error: %v", err))
+			logger.LogError(ctx, "Fix null task update failed")
 		} else {
-			logger.LogInfo(ctx, fmt.Sprintf("Fix null mj_id task success: %v", nullTaskIds))
+			logger.LogInfo(ctx, fmt.Sprintf("Fix null task update succeeded; count: %d", len(nullTaskIds)))
 		}
 	}
 	if len(taskChannelM) == 0 {
@@ -153,7 +153,7 @@ func runMidjourneyTaskUpdateOnce(ctx context.Context, report func(processed, tot
 		for _, responseItem := range responseItems {
 			task := taskM[responseItem.MjId]
 			if task == nil {
-				logger.LogWarn(ctx, fmt.Sprintf("Midjourney task response ignored: unknown mj_id=%s", responseItem.MjId))
+				logger.LogWarn(ctx, "Midjourney task response ignored: unknown task")
 				continue
 			}
 
@@ -203,7 +203,7 @@ func runMidjourneyTaskUpdateOnce(ctx context.Context, report func(processed, tot
 
 			shouldReturnQuota := false
 			if (task.Progress != "100%" && responseItem.FailReason != "") || (task.Progress == "100%" && task.Status == "FAILURE") {
-				logger.LogInfo(ctx, task.MjId+" 构建失败，"+task.FailReason)
+				logger.LogInfo(ctx, "Midjourney task failure recorded")
 				task.Progress = "100%"
 				if task.Quota != 0 {
 					shouldReturnQuota = true

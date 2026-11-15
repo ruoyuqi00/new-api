@@ -25,6 +25,7 @@ type B2Config struct {
 	Prefix          string `json:"prefix"`
 	AccessKeyID     string `json:"access_key_id"`
 	SecretAccessKey string `json:"secret_access_key"`
+	TestOnlyHTTP    bool   `json:"-"`
 }
 
 // LoadB2ConfigFromEnv loads destination settings and a relay-only root-owned
@@ -58,7 +59,7 @@ func NewB2Uploader(cfg B2Config) (*B2Uploader, error) {
 		return nil, errors.New("relay B2 configuration incomplete")
 	}
 	u, err := url.Parse(cfg.Endpoint)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+	if err != nil || (u.Scheme != "https" && !(cfg.TestOnlyHTTP && u.Scheme == "http")) || u.Host == "" || u.User != nil {
 		return nil, errors.New("invalid relay B2 endpoint")
 	}
 	awsCfg := aws.Config{Region: cfg.Region, Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, "")}

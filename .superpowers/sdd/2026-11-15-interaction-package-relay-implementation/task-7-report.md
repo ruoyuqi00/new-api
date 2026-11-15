@@ -33,3 +33,13 @@ Focused verification after the fixes:
 - Targeted vet, three trimmed binary builds, forbidden-setting scan, and `git diff --check` — passed.
 
 Residual documentation review: the sender runbook now states that preserved request/response text may contain identifying or secret information and that structural field removal is not content anonymization.
+
+## Final review fix wave
+
+- Implemented the collector protocol (`POST /v1/events`, `GET /healthz`) with bounded JSON input, structural event validation, durable batch append, stable event IDs, retry deduplication, and no payload logging.
+- Wired the capture command to serve through mutual TLS during the capture and drain window, recover expired windows for sealing, and seal encrypted parts into the configured sender package directory using source and batch IDs.
+- Added an end-to-end synthetic test that posts an event through the collector, retries the same batch, rejects partial invalid batches, decrypts the sealed archive to verify exact request/response text, checks manifest hashes, and submits through the sender relay path.
+- Enforced HTTPS for production object uploads; HTTP is available only through an explicit test-only B2 configuration flag. Added deterministic ready-queue tie breaking and source-ID path validation.
+- Sanitized targeted task, Midjourney, Gemini, and upstream transport diagnostics to avoid IDs, addresses, reasons, or response payloads; added sentinel coverage.
+
+Focused interaction, collector, relay, Gemini, and sender tests passed; targeted builds and `git diff --check` passed. Broad vet still reports the repository's pre-existing unreachable code in `controller/yucore_media.go`; the broad controller suite remains noisy/failing on existing fixture/database behavior.

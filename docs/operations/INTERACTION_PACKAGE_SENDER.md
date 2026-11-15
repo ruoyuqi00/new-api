@@ -14,9 +14,11 @@ Each capture source has an opaque source ID. A package receives a unique batch I
 
 ## Configuration
 
-Keep the package directory and statistics file on a dedicated filesystem owned by the service account (`0700` directories, `0600` files). Configure the one-day window with `INTERACTION_CAPTURE_START_AT` and `INTERACTION_CAPTURE_END_AT`, then set `INTERACTION_PACKAGE_SOURCE_ID` and the relay URL. The sender uses a CA file, client certificate, and private key for mutual TLS; keep all three readable only by the sender account. Never place a private key or token in a unit command line.
+Keep the package directory and statistics file on a dedicated filesystem owned by the service account (`0700` directories, `0600` files). Configure the one-day window with `INTERACTION_CAPTURE_START_AT` and `INTERACTION_CAPTURE_END_AT`, then set `INTERACTION_PACKAGE_SOURCE_ID`. `INTERACTION_CAPTURE_URL` must point to this host's local collector listener with its collector CA; it is not the package relay endpoint. Set `INTERACTION_PACKAGE_RELAY_URL` separately for the sender. The sender uses a CA file, client certificate, and private key for mutual TLS; keep all three readable only by the sender account. Never place a private key or token in a unit command line.
 
-Install `/etc/new-api/interaction-capture.env` and `/etc/new-api/interaction-package-sender.env` as root-owned `0600` files and grant each service account read access through the service-manager environment-file mechanism. The sender unit runs as `interaction-package-sender` with state rooted at `/var/lib/new-api/interaction-package-sender`; set `INTERACTION_PACKAGE_DIR` to the package subdirectory used by the capture/sealing job. Rotate environment files atomically and restart the unit after a change.
+Place `INTERACTION_CAPTURE_STATS_FILE` in a pre-created `capture-stats` directory writable by the gateway and capture account through the host's dedicated group or ACL. The statistics file contains aggregate counters only.
+
+Install `/etc/new-api/interaction-capture.env` and `/etc/new-api/interaction-package-sender.env` as root-owned `0600` files. The capture and sender units intentionally share the dedicated `interaction-capture` account so the sender can read and clean sealed packages without broadening directory permissions. The capture unit listens with mutual TLS, writes encrypted parts under `INTERACTION_CAPTURE_ROOT_DIR`, and seals one configured `INTERACTION_PACKAGE_BATCH_ID` into `INTERACTION_PACKAGE_DIR` after the window and drain period. Set the sender's `INTERACTION_PACKAGE_DIR` to that same package directory. Rotate environment files atomically and restart the unit after a change.
 
 ## Transfer and retries
 

@@ -22,7 +22,7 @@ func TestB2UploaderPutUsesEndpointBucketPrefixLengthAndChecksum(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-	b, err := NewB2Uploader(B2Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", Prefix: "ins", AccessKeyID: "fake", SecretAccessKey: "fake"})
+	b, err := NewB2Uploader(B2Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", Prefix: "ins", AccessKeyID: "fake", SecretAccessKey: "fake", TestOnlyHTTP: true})
 	require.NoError(t, err)
 	require.NoError(t, b.Put(context.Background(), "object", strings.NewReader("hello"), 5, strings.Repeat("ab", 32)))
 	require.Equal(t, "/bucket/ins/object", gotPath)
@@ -39,7 +39,7 @@ func TestB2UploaderPutDoesNotReadBackOrDelete(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-	b, err := NewB2Uploader(B2Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", Prefix: "ins", AccessKeyID: "fake", SecretAccessKey: "fake"})
+	b, err := NewB2Uploader(B2Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", Prefix: "ins", AccessKeyID: "fake", SecretAccessKey: "fake", TestOnlyHTTP: true})
 	require.NoError(t, err)
 	require.NoError(t, b.Put(context.Background(), "object", strings.NewReader("x"), 1, strings.Repeat("a", 64)))
 	require.Equal(t, []string{"PUT"}, methods)
@@ -51,7 +51,12 @@ func TestB2UploaderPutRejectsMissingChecksumResponse(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-	b, err := NewB2Uploader(B2Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", Prefix: "ins", AccessKeyID: "fake", SecretAccessKey: "fake"})
+	b, err := NewB2Uploader(B2Config{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", Prefix: "ins", AccessKeyID: "fake", SecretAccessKey: "fake", TestOnlyHTTP: true})
 	require.NoError(t, err)
 	require.ErrorIs(t, b.Put(context.Background(), "object", strings.NewReader("x"), 1, strings.Repeat("a", 64)), ErrB2ChecksumUnsupported)
+}
+
+func TestB2UploaderRejectsPlainHTTPWithoutTestOptIn(t *testing.T) {
+	_, err := NewB2Uploader(B2Config{Endpoint: "http://object.invalid", Region: "us-east-1", Bucket: "bucket", AccessKeyID: "fake", SecretAccessKey: "fake"})
+	require.Error(t, err)
 }

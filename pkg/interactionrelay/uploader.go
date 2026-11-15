@@ -71,6 +71,19 @@ func (u *Uploader) Upload(ctx context.Context, selection Selection) UploadReport
 		report.Failed++
 		return report
 	}
+	for _, confirmed := range u.store.Reservations() {
+		if confirmed.State != "confirmed" || selection.SourceID != "" && confirmed.SourceID != selection.SourceID || selection.BatchID != "" && confirmed.BatchID != selection.BatchID {
+			continue
+		}
+		archivePath := filepath.Join(u.store.readyDir(confirmed.SourceID, confirmed.BatchID), confirmed.BatchID+".tar.zst.age")
+		if _, err := os.Stat(archivePath); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := cleanupBatchFiles(u.store, confirmed.SourceID, confirmed.BatchID); err != nil {
+			report.Failed++
+			report.Failures = append(report.Failures, UploadFailure{SourceID: confirmed.SourceID, BatchID: confirmed.BatchID, Err: err})
+		}
+	}
 	batches := u.store.Ready(selection.Count, selection.SourceID, selection.BatchID)
 	if selection.BatchID != "" && len(batches) != 1 {
 		report.Failures = append(report.Failures, UploadFailure{SourceID: selection.SourceID, BatchID: selection.BatchID, Err: errors.New("complete batch not found")})

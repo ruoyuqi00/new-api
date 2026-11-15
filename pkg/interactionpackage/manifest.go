@@ -205,7 +205,7 @@ func validateSummary(data []byte, date string, c SealConfig) error {
 	if err := scanForbidden(raw); err != nil {
 		return errors.New("forbidden summary metadata")
 	}
-	if summary.Date != date || summary.Timezone == "" || summary.WindowStart.IsZero() || summary.WindowEnd.IsZero() || !summary.WindowEnd.After(summary.WindowStart) || summary.WindowStart.Before(c.WindowStart) || !summary.WindowEnd.Before(c.WindowEnd) || summary.WindowStart.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.WindowEnd.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.Models == nil || summary.Dropped == nil {
+	if summary.Date != date || summary.Timezone == "" || summary.WindowStart.IsZero() || summary.WindowEnd.IsZero() || summary.WindowEnd.Before(summary.WindowStart) || summary.WindowStart.Before(c.WindowStart) || !summary.WindowEnd.Before(c.WindowEnd) || summary.WindowStart.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.WindowEnd.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.Models == nil || summary.Dropped == nil {
 		return errors.New("summary outside window")
 	}
 	if summary.UnsealedParts <= 0 || summary.TotalRequests <= 0 || summary.InputBytes < 0 || summary.OutputBytes < 0 || summary.JSONLBytes <= 0 || summary.CompressedBytes <= 0 || summary.EncryptedBytes <= 0 {

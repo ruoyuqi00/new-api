@@ -19,6 +19,7 @@ func TestRelayCapturePathsDoNotLogPayloadSentinels(t *testing.T) {
 		"relay/channel/jimeng/sign.go",
 		"relay/channel/openai/relay-openai.go",
 		"relay/channel/api_request.go",
+		"relay/channel/gemini/relay-gemini.go",
 		"relay/channel/task/doubao/adaptor.go",
 		"relay/channel/task/hailuo/adaptor.go",
 		"relay/channel/task/xai/adaptor.go",
@@ -27,6 +28,7 @@ func TestRelayCapturePathsDoNotLogPayloadSentinels(t *testing.T) {
 		"relay/channel/task/sora/adaptor.go",
 		"relay/channel/task/vidu/adaptor.go",
 		"controller/task_video.go",
+		"controller/midjourney.go",
 		"relay/channel/aws/dto.go",
 	}
 	for _, relative := range paths {
