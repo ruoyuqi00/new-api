@@ -1,0 +1,158 @@
+package interactioncapture
+
+import (
+	"bufio"
+	"bytes"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+)
+
+func ExtractResponseText(endpoint, contentType string, body []byte) (string, Usage, error) {
+	if CanonicalEndpoint(endpoint) == "" {
+		return "", Usage{}, ErrUnsupported
+	}
+	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+		return extractStream(body)
+	}
+	if !strings.Contains(strings.ToLower(contentType), "json") {
+		return "", Usage{}, ErrUnsupported
+	}
+	var root map[string]any
+	if err := common.Unmarshal(body, &root); err != nil {
+		return "", Usage{}, ErrUnsupported
+	}
+	return responseNode(root)
+}
+
+func responseNode(root map[string]any) (string, Usage, error) {
+	var out []string
+	known := false
+	for _, key := range []string{"choices", "output", "content", "candidates", "text", "results"} {
+		value, ok := root[key]
+		if !ok {
+			continue
+		}
+		known = true
+		if key == "choices" {
+			if choices, ok := value.([]any); ok {
+				for _, x := range choices {
+					if c, ok := x.(map[string]any); ok {
+						for _, k := range []string{"message", "delta", "text"} {
+							out = append(out, extractText(c[k])...)
+						}
+					}
+				}
+			}
+		} else {
+			out = append(out, extractText(value)...)
+		}
+	}
+	if !known {
+		return "", readUsage(root), ErrUnsupported
+	}
+	return strings.Join(out, "\n"), readUsage(root), nil
+}
+
+func readUsage(root map[string]any) Usage {
+	var u Usage
+	if x, ok := root["usage"].(map[string]any); ok {
+		for _, k := range []string{"prompt_tokens", "input_tokens"} {
+			if n, ok := x[k].(float64); ok {
+				u.PromptTokens = int(n)
+			}
+		}
+		for _, k := range []string{"completion_tokens", "output_tokens"} {
+			if n, ok := x[k].(float64); ok {
+				u.CompletionTokens = int(n)
+			}
+		}
+	}
+	if x, ok := root["usageMetadata"].(map[string]any); ok {
+		if n, ok := x["promptTokenCount"].(float64); ok {
+			u.PromptTokens = int(n)
+		}
+		if n, ok := x["candidatesTokenCount"].(float64); ok {
+			u.CompletionTokens = int(n)
+		}
+	}
+	return u
+}
+
+func extractStream(body []byte) (string, Usage, error) {
+	scanner := bufio.NewScanner(bytes.NewReader(body))
+	scanner.Buffer(make([]byte, 4096), len(body)+1)
+	var output, payload strings.Builder
+	var finalSnapshot string
+	var usage Usage
+	parsed := false
+	process := func() error {
+		data := strings.TrimSpace(payload.String())
+		payload.Reset()
+		if data == "" || data == "[DONE]" {
+			return nil
+		}
+		var root map[string]any
+		if common.Unmarshal([]byte(data), &root) != nil {
+			return ErrUnsupported
+		}
+		parsed = true
+		u := readUsage(root)
+		if u.PromptTokens > 0 {
+			usage.PromptTokens = u.PromptTokens
+		}
+		if u.CompletionTokens > 0 {
+			usage.CompletionTokens = u.CompletionTokens
+		}
+		kind, _ := root["type"].(string)
+		switch kind {
+		case "response.output_text.delta", "response.refusal.delta", "response.function_call_arguments.delta", "response.reasoning_summary_text.delta":
+			if s, ok := root["delta"].(string); ok {
+				output.WriteString(s)
+			}
+			return nil
+		case "content_block_delta":
+			output.WriteString(strings.Join(extractText(root["delta"]), ""))
+			return nil
+		case "response.completed", "response.incomplete", "response.failed":
+			if r, ok := root["response"].(map[string]any); ok {
+				finalSnapshot, _, _ = responseNode(r)
+			}
+			return nil
+		}
+		text, _, err := responseNode(root)
+		if err != nil {
+			return err
+		}
+		output.WriteString(text)
+		return nil
+	}
+	for scanner.Scan() {
+		line := strings.TrimSuffix(scanner.Text(), "\r")
+		if line == "" {
+			if err := process(); err != nil {
+				return "", usage, err
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "data:") {
+			if payload.Len() > 0 {
+				payload.WriteByte('\n')
+			}
+			payload.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+		}
+	}
+	if scanner.Err() != nil {
+		return "", usage, ErrUnsupported
+	}
+	if err := process(); err != nil {
+		return "", usage, err
+	}
+	if !parsed {
+		return "", usage, ErrUnsupported
+	}
+	if output.Len() == 0 {
+		return finalSnapshot, usage, nil
+	}
+	return output.String(), usage, nil
+}
