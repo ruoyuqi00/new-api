@@ -47,3 +47,5 @@ Focused interaction, collector, relay, Gemini, and sender tests passed; targeted
 Final cleanup removed the extra trailing blank EOF lines from the sender service and timer units; `git diff --check` passes.
 
 Final hardening added a sender unit assertion for the systemd-provisioned shared capture state directory and all-or-nothing `AppendBatch` rollback with a second-event capacity regression. Focused package/cmd tests, targeted vet, trimmed builds, and `git diff --check` pass.
+
+The rollback snapshot is batch-local: it reads only affected summary/event-ID metadata and tracks candidate files, never traversing or copying historical encrypted parts. Sender/capture WorkingDirectory and package paths now use `/var/lib/interaction-capture`, matching `StateDirectory=interaction-capture`.

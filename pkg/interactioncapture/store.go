@@ -172,7 +172,7 @@ func (s *Store) AppendBatch(events []Event) error {
 			return err
 		}
 	}
-	snapshot := s.snapshotLocked()
+	snapshot := s.snapshotLocked(events)
 	for _, event := range events {
 		if event.EventID != "" && s.seen[event.EventID] {
 			continue
@@ -190,11 +190,13 @@ func (s *Store) AppendBatch(events []Event) error {
 }
 
 type storeSnapshot struct {
-	summary Summary
-	daily   map[string]Summary
-	next    map[string]int
-	seen    map[string]bool
-	files   map[string][]byte
+	summary         Summary
+	daily           map[string]Summary
+	next            map[string]int
+	seen            map[string]bool
+	metadata        map[string][]byte
+	metadataMissing []string
+	newFiles        []string
 }
 
 func cloneSummary(src Summary) Summary {
@@ -210,7 +212,7 @@ func cloneSummary(src Summary) Summary {
 	return dst
 }
 
-func (s *Store) snapshotLocked() storeSnapshot {
+func (s *Store) snapshotLocked(events []Event) storeSnapshot {
 	daily := make(map[string]Summary, len(s.daily))
 	for key, value := range s.daily {
 		daily[key] = cloneSummary(value)
@@ -223,39 +225,68 @@ func (s *Store) snapshotLocked() storeSnapshot {
 	for key, value := range s.seen {
 		seen[key] = value
 	}
-	files := make(map[string][]byte)
-	root := filepath.Join(s.cfg.RootDir, s.cfg.SourceID)
-	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err == nil && info.Mode().IsRegular() {
-			if b, readErr := os.ReadFile(path); readErr == nil {
-				files[path] = b
-			}
+	metadata := make(map[string][]byte)
+	metadataMissing := []string{}
+	metadataPath := filepath.Join(s.cfg.RootDir, s.cfg.SourceID, "event_ids.json")
+	if b, err := os.ReadFile(metadataPath); err == nil {
+		metadata[metadataPath] = b
+	} else if os.IsNotExist(err) {
+		metadataMissing = append(metadataMissing, metadataPath)
+	}
+	newFiles := []string{}
+	seenDates := map[string]bool{}
+	for _, event := range events {
+		if event.EventID != "" && s.seen[event.EventID] {
+			continue
 		}
-		return nil
-	})
-	return storeSnapshot{summary: cloneSummary(s.summary), daily: daily, next: next, seen: seen, files: files}
+		date := event.Timestamp.In(s.cfg.Timezone).Format("2006-01-02")
+		seenDates[date] = true
+		seq := next[date]
+		if seq == 0 {
+			seq = 1
+		}
+		newFiles = append(newFiles,
+			filepath.Join(s.cfg.RootDir, s.cfg.SourceID, date, "part-"+formatSeq(seq)+".jsonl.zst.age"),
+			filepath.Join(s.cfg.RootDir, s.cfg.SourceID, date, "part-"+formatSeq(seq)+".json"),
+		)
+		next[date] = seq + 1
+	}
+	for date := range seenDates {
+		path := filepath.Join(s.cfg.RootDir, s.cfg.SourceID, date, "summary.json")
+		if b, err := os.ReadFile(path); err == nil {
+			metadata[path] = b
+		} else if os.IsNotExist(err) {
+			metadataMissing = append(metadataMissing, path)
+		}
+	}
+	return storeSnapshot{summary: cloneSummary(s.summary), daily: daily, next: nextCopy(s.next), seen: seen, metadata: metadata, metadataMissing: metadataMissing, newFiles: newFiles}
 }
 
 func (s *Store) restoreLocked(snapshot storeSnapshot) error {
-	root := filepath.Join(s.cfg.RootDir, s.cfg.SourceID)
-	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err == nil && info.Mode().IsRegular() {
-			if _, ok := snapshot.files[path]; !ok {
-				_ = os.Remove(path)
-			}
-		}
-		return nil
-	})
-	for path, data := range snapshot.files {
+	for _, path := range snapshot.newFiles {
+		_ = os.Remove(path)
+	}
+	for path, data := range snapshot.metadata {
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			return err
 		}
+	}
+	for _, path := range snapshot.metadataMissing {
+		_ = os.Remove(path)
 	}
 	s.summary = snapshot.summary
 	s.daily = snapshot.daily
 	s.next = snapshot.next
 	s.seen = snapshot.seen
 	return nil
+}
+
+func nextCopy(src map[string]int) map[string]int {
+	dst := make(map[string]int, len(src))
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
 }
 
 func (s *Store) appendLocked(e Event) error {

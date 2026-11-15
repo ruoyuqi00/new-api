@@ -259,7 +259,7 @@ func TestSenderUnitUsesProvisionedSharedCaptureState(t *testing.T) {
 	require.NoError(t, err)
 	text := string(unit)
 	require.Contains(t, text, "User=interaction-capture")
-	require.Contains(t, text, "WorkingDirectory=/var/lib/new-api/interaction-capture")
+	require.Contains(t, text, "WorkingDirectory=/var/lib/interaction-capture")
 	require.Contains(t, text, "StateDirectory=interaction-capture")
 	require.Contains(t, text, "EnvironmentFile=/etc/new-api/interaction-package-sender.env")
 }
