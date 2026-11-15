@@ -108,7 +108,7 @@ func extractStream(body []byte) (string, Usage, error) {
 		}
 		usageNode := root
 		switch kind {
-		case "response.completed", "response.incomplete", "response.failed":
+		case "response.completed", "response.done", "response.incomplete", "response.failed":
 			if response, ok := root["response"].(map[string]any); ok {
 				usageNode = response
 			}
@@ -136,7 +136,7 @@ func extractStream(body []byte) (string, Usage, error) {
 		case "content_block_start":
 			output.WriteString(strings.Join(extractText(root["content_block"]), ""))
 			return nil
-		case "response.completed", "response.incomplete", "response.failed":
+		case "response.completed", "response.done", "response.incomplete", "response.failed":
 			if r, ok := root["response"].(map[string]any); ok {
 				finalSnapshot, _, _ = responseNode(r)
 			}

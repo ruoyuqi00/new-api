@@ -110,3 +110,18 @@ func TestExtractResponsesReasoningTextDeltaPreservesBody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, " reason 192.0.2.1\n ", text)
 }
+
+func TestExtractResponsesDoneAliasPreservesTerminalUsageAndSnapshot(t *testing.T) {
+	terminal := "data: {\"type\":\"response.done\",\"response\":{\"id\":\"resp_PRIVATE\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\" hello 192.0.2.1\\n \"}]}],\"usage\":{\"input_tokens\":7,\"output_tokens\":3}}}\n\n"
+	for _, test := range []struct{ name, prefix string }{
+		{name: "terminal snapshot"},
+		{name: "deltas are not duplicated", prefix: "data: {\"type\":\"response.output_text.delta\",\"delta\":\" hello 192.0.2.1\\n \"}\n\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			text, usage, err := ExtractResponseText("/v1/responses", "text/event-stream", []byte(test.prefix+terminal))
+			require.NoError(t, err)
+			assert.Equal(t, " hello 192.0.2.1\n ", text)
+			assert.Equal(t, Usage{PromptTokens: 7, CompletionTokens: 3}, usage)
+		})
+	}
+}
