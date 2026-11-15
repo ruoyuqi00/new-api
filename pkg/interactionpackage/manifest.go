@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"github.com/QuantumNous/new-api/common"
+	"net/netip"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -28,13 +29,25 @@ func ParseManifest(data []byte, m *PackageManifest) error {
 		return ErrMalformedManifest
 	}
 	for _, p := range m.Parts {
-		if p.Name == "" || filepath.IsAbs(p.Name) || path.Clean(p.Name) != p.Name || strings.HasPrefix(p.Name, "../") || p.Size <= 0 || !safeID.MatchString(path.Base(path.Dir(p.Name))) || len(p.SHA256) != 64 {
+		parts := strings.Split(p.Name, "/")
+		if len(parts) != 2 || p.Name == "" || filepath.IsAbs(p.Name) || path.Clean(p.Name) != p.Name || strings.HasPrefix(p.Name, "../") || p.Size <= 0 || !safeID.MatchString(parts[0]) || !regexp.MustCompile(`^part-[0-9]{6}\.jsonl\.zst\.age$`).MatchString(parts[1]) || len(p.SHA256) != 64 {
 			return ErrMalformedManifest
 		}
 		if _, err := hex.DecodeString(p.SHA256); err != nil {
 			return ErrMalformedManifest
 		}
 		if _, err := time.Parse("2006-01-02", p.Date); err != nil {
+			return ErrMalformedManifest
+		}
+	}
+	for _, name := range m.Summaries {
+		parts := strings.Split(name, "/")
+		if len(parts) != 2 || parts[1] != "summary.json" || !safeID.MatchString(parts[0]) {
+			return ErrMalformedManifest
+		}
+	}
+	for _, id := range []string{m.SourceID, m.BatchID} {
+		if a, err := netip.ParseAddr(id); err == nil && a.IsValid() {
 			return ErrMalformedManifest
 		}
 	}

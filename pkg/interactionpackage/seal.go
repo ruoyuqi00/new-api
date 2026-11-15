@@ -57,19 +57,32 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 		f.Close()
 		return m, err
 	}
+	defer aw.Close()
 	zw, err := zstd.NewWriter(aw)
 	if err != nil {
 		aw.Close()
 		f.Close()
 		return m, err
 	}
+	defer zw.Close()
 	tw := tar.NewWriter(zw)
+	defer tw.Close()
 	m = PackageManifest{SchemaVersion: 1, SourceID: c.SourceID, BatchID: c.BatchID, WindowStart: c.WindowStart, WindowEnd: c.WindowEnd, ArchiveName: archive}
 	re := regexp.MustCompile(`^part-[0-9]{6}\.jsonl\.zst\.age$`)
+	seenDates := map[string]bool{}
 	for _, p := range files {
 		date := filepath.Base(filepath.Dir(p))
 		if _, e := time.Parse("2006-01-02", date); e != nil {
 			return PackageManifest{}, e
+		}
+		loc := c.WindowStart.Location()
+		day, _ := time.ParseInLocation("2006-01-02", date, loc)
+		stt := c.WindowStart.In(loc)
+		ett := c.WindowEnd.In(loc)
+		startDay := time.Date(stt.Year(), stt.Month(), stt.Day(), 0, 0, 0, 0, loc)
+		endDay := time.Date(ett.Year(), ett.Month(), ett.Day(), 0, 0, 0, 0, loc)
+		if day.Before(startDay) || day.After(endDay) {
+			return PackageManifest{}, errors.New("part outside window")
 		}
 		if !re.MatchString(filepath.Base(p)) {
 			return PackageManifest{}, errors.New("invalid part name")
@@ -115,7 +128,31 @@ func Seal(c SealConfig) (m PackageManifest, err error) {
 		io.Copy(ph, vf)
 		vf.Close()
 		m.Parts = append(m.Parts, Part{Name: rel, Date: date, Sequence: pm.Sequence, Size: st.Size(), SHA256: hex.EncodeToString(ph.Sum(nil))})
-		m.Summaries = append(m.Summaries, date+"/summary.json")
+		if !seenDates[date] {
+			seenDates[date] = true
+			summaryName := date + "/summary.json"
+			summaryPath := filepath.Join(filepath.Dir(p), "summary.json")
+			sb, se := os.ReadFile(summaryPath)
+			if se != nil {
+				return m, errors.New("missing summary")
+			}
+			var summary struct {
+				Date string `json:"date"`
+			}
+			if common.Unmarshal(sb, &summary) != nil || summary.Date != "" && summary.Date != date {
+				return m, errors.New("invalid summary")
+			}
+			if len(sb) == 0 {
+				return m, errors.New("empty summary")
+			}
+			if e = tw.WriteHeader(&tar.Header{Name: summaryName, Mode: 0600, Size: int64(len(sb)), ModTime: time.Unix(0, 0)}); e != nil {
+				return m, e
+			}
+			if _, e = tw.Write(sb); e != nil {
+				return m, e
+			}
+			m.Summaries = append(m.Summaries, summaryName)
+		}
 	}
 	if err = tw.Close(); err == nil {
 		err = zw.Close()
