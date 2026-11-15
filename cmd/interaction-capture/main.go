@@ -5,12 +5,14 @@ import (
 	"errors"
 	"filippo.io/age"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	"github.com/QuantumNous/new-api/pkg/interactionpackage"
@@ -38,7 +40,7 @@ func run() error {
 	if time.Now().After(w.End.Add(interactioncapture.DrainGrace)) {
 		return sealWindow(w, recipient)
 	}
-	server := &http.Server{Addr: listenAddress(), Handler: store, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	server := newCollectorServer(store)
 	if time.Now().Before(w.End.Add(interactioncapture.DrainGrace)) {
 		tlsConfig, err := interactioncapture.LoadTLS(os.Getenv("INTERACTION_CAPTURE_CLIENT_CA_FILE"), os.Getenv("INTERACTION_CAPTURE_SERVER_CERT_FILE"), os.Getenv("INTERACTION_CAPTURE_SERVER_KEY_FILE"), true)
 		if err != nil {
@@ -59,8 +61,14 @@ func run() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = server.Shutdown(ctx)
+	if err := server.Shutdown(ctx); err != nil {
+		return errors.New("collector shutdown incomplete")
+	}
 	return sealWindow(w, recipient)
+}
+
+func newCollectorServer(store *interactioncapture.Store) *http.Server {
+	return &http.Server{Addr: listenAddress(), Handler: store, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
 }
 
 func loadStore(w interactioncapture.Window) (*interactioncapture.Store, age.Recipient, error) {
@@ -72,16 +80,26 @@ func loadStore(w interactioncapture.Window) (*interactioncapture.Store, age.Reci
 	if err != nil {
 		return nil, nil, errors.New("invalid capture recipient")
 	}
-	root := strings.TrimSpace(os.Getenv("INTERACTION_CAPTURE_ROOT_DIR"))
-	sourceID := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_SOURCE_ID"))
-	if root == "" || sourceID == "" {
-		return nil, nil, errors.New("capture root and source ID required")
-	}
-	loc, err := time.LoadLocation("Asia/Shanghai")
+	packaging, err := loadSealConfig(w, recipient)
 	if err != nil {
 		return nil, nil, err
 	}
-	store, err := interactioncapture.NewStore(interactioncapture.StoreConfig{RootDir: root, SourceID: sourceID, Recipient: recipient, Timezone: loc, Window: w})
+	cfg := interactioncapture.StoreConfig{RootDir: packaging.RootDir, SourceID: packaging.SourceID, Recipient: recipient, Timezone: packaging.Timezone, Window: w, PackageDir: packaging.OutputDir}
+	for _, limit := range []struct {
+		name        string
+		destination *int64
+	}{{"INTERACTION_CAPTURE_MAX_DISK_BYTES", &cfg.MaxDiskBytes}, {"INTERACTION_CAPTURE_MIN_FREE_BYTES", &cfg.MinFreeBytes}} {
+		value := strings.TrimSpace(os.Getenv(limit.name))
+		if value == "" {
+			continue
+		}
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed <= 0 {
+			return nil, nil, errors.New("invalid capture disk limit")
+		}
+		*limit.destination = parsed
+	}
+	store, err := interactioncapture.NewStore(cfg)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -89,22 +107,11 @@ func loadStore(w interactioncapture.Window) (*interactioncapture.Store, age.Reci
 }
 
 func sealWindow(w interactioncapture.Window, recipient age.Recipient) error {
-	output := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_DIR"))
-	sourceID := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_SOURCE_ID"))
-	batchID := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_BATCH_ID"))
-	root := strings.TrimSpace(os.Getenv("INTERACTION_CAPTURE_ROOT_DIR"))
-	if output == "" || sourceID == "" || batchID == "" || root == "" {
-		return errors.New("capture package output and batch ID required")
+	cfg, err := loadSealConfig(w, recipient)
+	if err != nil {
+		return err
 	}
-	maxArchive := int64(1 << 30)
-	if value := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_MAX_ARCHIVE_BYTES")); value != "" {
-		parsed, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || parsed <= 0 {
-			return errors.New("invalid package archive limit")
-		}
-		maxArchive = parsed
-	}
-	_, err := interactionpackage.Seal(interactionpackage.SealConfig{RootDir: root, OutputDir: output, SourceID: sourceID, BatchID: batchID, WindowStart: w.Start, WindowEnd: w.End, Recipient: recipient, MaxArchiveBytes: maxArchive})
+	_, err = interactionpackage.SealBatches(cfg)
 	if err != nil && strings.Contains(err.Error(), "no completed parts") {
 		return nil
 	}
@@ -112,6 +119,48 @@ func sealWindow(w interactioncapture.Window, recipient age.Recipient) error {
 		return fmt.Errorf("capture sealing failed: %w", err)
 	}
 	return nil
+}
+
+func loadSealConfig(w interactioncapture.Window, recipient age.Recipient) (interactionpackage.SealConfig, error) {
+	output := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_DIR"))
+	sourceID := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_SOURCE_ID"))
+	batchID := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_BATCH_ID"))
+	root := strings.TrimSpace(os.Getenv("INTERACTION_CAPTURE_ROOT_DIR"))
+	if output == "" || sourceID == "" || batchID == "" || root == "" {
+		return interactionpackage.SealConfig{}, errors.New("capture package output and batch ID required")
+	}
+	maxArchive := int64(1 << 30)
+	maxCiphertext := int64(512 << 20)
+	for _, limit := range []struct {
+		name        string
+		destination *int64
+	}{{"INTERACTION_PACKAGE_MAX_ARCHIVE_BYTES", &maxArchive}, {"INTERACTION_PACKAGE_MAX_CIPHERTEXT_BYTES", &maxCiphertext}} {
+		value := strings.TrimSpace(os.Getenv(limit.name))
+		if value == "" {
+			continue
+		}
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed <= 0 {
+			return interactionpackage.SealConfig{}, errors.New("invalid package archive limit")
+		}
+		*limit.destination = parsed
+	}
+	loc, err := captureTimezone()
+	if err != nil {
+		return interactionpackage.SealConfig{}, err
+	}
+	return interactionpackage.SealConfig{RootDir: root, OutputDir: output, SourceID: sourceID, BatchID: batchID, WindowStart: w.Start, WindowEnd: w.End, Timezone: loc, Recipient: recipient, MaxArchiveBytes: maxArchive, MaxCiphertextBytes: maxCiphertext}, nil
+}
+
+func captureTimezone() (*time.Location, error) {
+	name := strings.TrimSpace(os.Getenv("INTERACTION_CAPTURE_TIMEZONE"))
+	if name == "" {
+		name = "Asia/Shanghai"
+	}
+	if name != "UTC" && name != "Asia/Shanghai" {
+		return nil, errors.New("unsupported capture timezone")
+	}
+	return time.LoadLocation(name)
 }
 
 func listenAddress() string {

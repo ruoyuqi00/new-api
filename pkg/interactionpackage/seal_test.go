@@ -16,7 +16,7 @@ func TestSealRejectsMidnightEndDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	store, err := interactioncapture.NewStore(interactioncapture.StoreConfig{RootDir: root, SourceID: "src", Recipient: identity.Recipient()})
+	store, err := interactioncapture.NewStore(interactioncapture.StoreConfig{RootDir: root, SourceID: "src", Recipient: identity.Recipient(), MinFreeBytes: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestSealRejectsForbiddenSummaryMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	store, err := interactioncapture.NewStore(interactioncapture.StoreConfig{RootDir: root, SourceID: "src", Recipient: identity.Recipient()})
+	store, err := interactioncapture.NewStore(interactioncapture.StoreConfig{RootDir: root, SourceID: "src", Recipient: identity.Recipient(), MinFreeBytes: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

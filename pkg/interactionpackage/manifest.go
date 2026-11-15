@@ -76,7 +76,13 @@ func ParseManifest(data []byte, m *PackageManifest) error {
 		seenSeq[p.Date][p.Sequence] = true
 	}
 	for _, seqs := range seenSeq {
-		for i := 1; i <= len(seqs); i++ {
+		first := int(^uint(0) >> 1)
+		for sequence := range seqs {
+			if sequence < first {
+				first = sequence
+			}
+		}
+		for i := first; i < first+len(seqs); i++ {
 			if !seqs[i] {
 				return ErrMalformedManifest
 			}
@@ -205,12 +211,17 @@ func validateSummary(data []byte, date string, c SealConfig) error {
 	if err := scanForbidden(raw); err != nil {
 		return errors.New("forbidden summary metadata")
 	}
-	if summary.Date != date || summary.Timezone == "" || summary.WindowStart.IsZero() || summary.WindowEnd.IsZero() || summary.WindowEnd.Before(summary.WindowStart) || summary.WindowStart.Before(c.WindowStart) || !summary.WindowEnd.Before(c.WindowEnd) || summary.WindowStart.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.WindowEnd.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.Models == nil || summary.Dropped == nil {
+	timezone := "UTC"
+	if c.Timezone != nil {
+		timezone = c.Timezone.String()
+	}
+	if summary.Date != date || summary.Timezone != timezone || summary.WindowStart.IsZero() || summary.WindowEnd.IsZero() || summary.WindowEnd.Before(summary.WindowStart) || summary.WindowStart.Before(c.WindowStart) || !summary.WindowEnd.Before(c.WindowEnd) || summary.WindowStart.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.WindowEnd.In(c.WindowStart.Location()).Format("2006-01-02") != date || summary.Models == nil || summary.Dropped == nil {
 		return errors.New("summary outside window")
 	}
 	if summary.UnsealedParts <= 0 || summary.TotalRequests <= 0 || summary.InputBytes < 0 || summary.OutputBytes < 0 || summary.JSONLBytes <= 0 || summary.CompressedBytes <= 0 || summary.EncryptedBytes <= 0 {
 		return errors.New("invalid summary values")
 	}
+	var modelRequests, modelInputBytes, modelOutputBytes int64
 	for model, data := range summary.Models {
 		if forbiddenValue(model) {
 			return errors.New("forbidden summary metadata")
@@ -224,10 +235,22 @@ func validateSummary(data []byte, date string, c SealConfig) error {
 				return errors.New("invalid model summary")
 			}
 		}
-		var counts struct{ Requests, InputBytes, OutputBytes, PromptTokens, CompletionTokens int64 }
+		var counts struct {
+			Requests         int64 `json:"requests"`
+			InputBytes       int64 `json:"input_bytes"`
+			OutputBytes      int64 `json:"output_bytes"`
+			PromptTokens     int64 `json:"prompt_tokens"`
+			CompletionTokens int64 `json:"completion_tokens"`
+		}
 		if common.Unmarshal(data, &counts) != nil || counts.Requests < 0 || counts.InputBytes < 0 || counts.OutputBytes < 0 || counts.PromptTokens < 0 || counts.CompletionTokens < 0 {
 			return errors.New("invalid model summary")
 		}
+		modelRequests += counts.Requests
+		modelInputBytes += counts.InputBytes
+		modelOutputBytes += counts.OutputBytes
+	}
+	if modelRequests != summary.TotalRequests || modelInputBytes != summary.InputBytes || modelOutputBytes != summary.OutputBytes {
+		return errors.New("inconsistent model summary")
 	}
 	for reason, data := range summary.Dropped {
 		if forbiddenValue(reason) {
