@@ -21,6 +21,9 @@ type StoreConfig struct {
 	Timezone     *time.Location
 	Window       Window
 	MaxPartBytes int64
+	MaxDiskBytes int64  // Includes existing files, atomic replacements, and a future sealed copy; default 20 GiB.
+	MinFreeBytes int64  // Free space kept after capture and sealed-copy reservations; default 2 GiB.
+	PackageDir   string // Package output/staging directory, including when outside RootDir.
 }
 
 var ErrCapacity = errors.New("interaction capture capacity exceeded")

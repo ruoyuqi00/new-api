@@ -17,12 +17,15 @@ import (
 )
 
 type Store struct {
-	cfg     StoreConfig
-	mu      sync.Mutex
-	summary Summary
-	daily   map[string]Summary
-	next    map[string]int
-	seen    map[string]bool
+	cfg          StoreConfig
+	mu           sync.Mutex
+	summary      Summary
+	daily        map[string]Summary
+	next         map[string]int
+	seen         map[string]bool
+	diskUsed     int64
+	stagingBytes int64
+	fileSizes    map[string]int64
 }
 
 func NewStore(cfg StoreConfig) (*Store, error) {
@@ -38,6 +41,29 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 	if cfg.MaxPartBytes <= 0 {
 		cfg.MaxPartBytes = 8 << 20
 	}
+	if cfg.MaxDiskBytes < 0 || cfg.MinFreeBytes < 0 {
+		return nil, errors.New("invalid capture disk budget")
+	}
+	if cfg.MaxDiskBytes == 0 {
+		cfg.MaxDiskBytes = 20 << 30
+	}
+	if cfg.MinFreeBytes == 0 {
+		cfg.MinFreeBytes = 2 << 30
+	}
+	var err error
+	cfg.RootDir, err = filepath.Abs(cfg.RootDir)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.PackageDir != "" {
+		cfg.PackageDir, err = filepath.Abs(cfg.PackageDir)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(cfg.PackageDir, 0700); err != nil {
+			return nil, err
+		}
+	}
 	root := filepath.Join(cfg.RootDir, cfg.SourceID)
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
@@ -48,8 +74,15 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 	s := &Store{cfg: cfg, daily: make(map[string]Summary), next: make(map[string]int), seen: make(map[string]bool), summary: emptySummary(cfg.Timezone.String())}
 	seenPath := filepath.Join(root, "event_ids.json")
 	if b, err := os.ReadFile(seenPath); err == nil {
-		_ = common.Unmarshal(b, &s.seen)
+		if err := common.Unmarshal(b, &s.seen); err != nil {
+			return nil, errors.New("invalid legacy capture index")
+		}
 	}
+	if s.seen == nil {
+		s.seen = make(map[string]bool)
+	}
+	recoveredDaily := map[string]Summary{}
+	journalComplete := map[string]bool{}
 	if err := filepath.Walk(root, func(p string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -80,6 +113,41 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 		if m.Date != date {
 			return nil
 		}
+		if m.SourceID != cfg.SourceID || m.File != "part-"+formatSeq(m.Sequence)+".jsonl.zst.age" {
+			return nil
+		}
+		partInfo, err := os.Lstat(filepath.Join(filepath.Dir(p), m.File))
+		if err != nil || !partInfo.Mode().IsRegular() || partInfo.Size() != m.EncryptedBytes {
+			return nil
+		}
+		if int64(len(m.EventIDs)) > m.EventCount {
+			return errors.New("invalid part event journal")
+		}
+		for _, eventID := range m.EventIDs {
+			if !safeEventToken.MatchString(eventID) {
+				return errors.New("invalid part event journal")
+			}
+			if addr, err := netip.ParseAddr(eventID); err == nil && addr.IsValid() {
+				return errors.New("invalid part event journal")
+			}
+			s.seen[eventID] = true
+		}
+		if _, found := journalComplete[date]; !found {
+			journalComplete[date] = true
+		}
+		if m.Summary == nil {
+			journalComplete[date] = false
+		} else {
+			if m.Summary.Date != date || m.Summary.TotalRequests != m.EventCount {
+				return errors.New("invalid part summary journal")
+			}
+			daily, found := recoveredDaily[date]
+			if !found {
+				daily = emptySummary(cfg.Timezone.String())
+			}
+			mergeSummary(&daily, *m.Summary)
+			recoveredDaily[date] = daily
+		}
 		if m.Sequence >= s.next[date] {
 			s.next[date] = m.Sequence + 1
 		}
@@ -95,6 +163,9 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 			return nil
 		}
 		date := filepath.Base(filepath.Dir(p))
+		if journalComplete[date] {
+			return nil
+		}
 		var candidate Summary
 		b, err := os.ReadFile(p)
 		if err != nil || common.Unmarshal(b, &candidate) != nil || candidate.Date != date {
@@ -112,8 +183,36 @@ func NewStore(cfg StoreConfig) (*Store, error) {
 	}); err != nil {
 		return nil, err
 	}
+	for date, complete := range journalComplete {
+		if !complete {
+			continue
+		}
+		daily := recoveredDaily[date]
+		s.daily[date] = daily
+		mergeSummary(&s.summary, daily)
+	}
 	if s.summary.Timezone == "" {
 		s.summary.Timezone = cfg.Timezone.String()
+	}
+	if err := s.recoverDiskUsage(); err != nil {
+		return nil, err
+	}
+	for date, complete := range journalComplete {
+		if !complete {
+			continue
+		}
+		path := filepath.Join(root, date, "summary.json")
+		data, err := common.Marshal(s.daily[date])
+		if err != nil {
+			return nil, err
+		}
+		previous, readErr := os.ReadFile(path)
+		if readErr == nil && bytes.Equal(previous, data) {
+			continue
+		}
+		if err := s.writeBudgetFile(path, data); err != nil {
+			return nil, err
+		}
 	}
 	return s, nil
 }
@@ -154,12 +253,7 @@ func mergeSummary(dst *Summary, src Summary) {
 }
 
 func (s *Store) Append(e Event) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.appendLocked(e); err != nil {
-		return err
-	}
-	return s.persistSeenLocked()
+	return s.AppendBatch([]Event{e})
 }
 
 // AppendBatch validates the whole batch before writing, and skips event IDs
@@ -178,13 +272,12 @@ func (s *Store) AppendBatch(events []Event) error {
 			continue
 		}
 		if err := s.appendLocked(event); err != nil {
-			_ = s.restoreLocked(snapshot)
-			return err
+			restoreErr := s.restoreLocked(snapshot)
+			if errors.Is(err, ErrCapacity) {
+				s.summary.Dropped["capacity"] += int64(len(events))
+			}
+			return errors.Join(err, restoreErr)
 		}
-	}
-	if err := s.persistSeenLocked(); err != nil {
-		_ = s.restoreLocked(snapshot)
-		return err
 	}
 	return nil
 }
@@ -221,18 +314,14 @@ func (s *Store) snapshotLocked(events []Event) storeSnapshot {
 	for key, value := range s.next {
 		next[key] = value
 	}
-	seen := make(map[string]bool, len(s.seen))
-	for key, value := range s.seen {
-		seen[key] = value
+	seen := make(map[string]bool, len(events))
+	for _, event := range events {
+		if event.EventID != "" {
+			seen[event.EventID] = s.seen[event.EventID]
+		}
 	}
 	metadata := make(map[string][]byte)
 	metadataMissing := []string{}
-	metadataPath := filepath.Join(s.cfg.RootDir, s.cfg.SourceID, "event_ids.json")
-	if b, err := os.ReadFile(metadataPath); err == nil {
-		metadata[metadataPath] = b
-	} else if os.IsNotExist(err) {
-		metadataMissing = append(metadataMissing, metadataPath)
-	}
 	newFiles := []string{}
 	seenDates := map[string]bool{}
 	for _, event := range events {
@@ -263,21 +352,41 @@ func (s *Store) snapshotLocked(events []Event) storeSnapshot {
 }
 
 func (s *Store) restoreLocked(snapshot storeSnapshot) error {
+	defer func() {
+		s.summary = snapshot.summary
+		s.daily = snapshot.daily
+		s.next = snapshot.next
+		for eventID, existed := range snapshot.seen {
+			if existed {
+				s.seen[eventID] = true
+			} else {
+				delete(s.seen, eventID)
+			}
+		}
+	}()
+	var restoreErr error
 	for _, path := range snapshot.newFiles {
-		_ = os.Remove(path)
+		if err := s.removeBudgetFile(path); err != nil {
+			restoreErr = errors.Join(restoreErr, err)
+		}
 	}
 	for path, data := range snapshot.metadata {
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			return err
+		current, readErr := os.ReadFile(path)
+		if readErr == nil && bytes.Equal(current, data) {
+			continue
+		}
+		if err := s.writeBudgetFile(path, data); err != nil {
+			restoreErr = errors.Join(restoreErr, err)
 		}
 	}
 	for _, path := range snapshot.metadataMissing {
-		_ = os.Remove(path)
+		if err := s.removeBudgetFile(path); err != nil {
+			restoreErr = errors.Join(restoreErr, err)
+		}
 	}
-	s.summary = snapshot.summary
-	s.daily = snapshot.daily
-	s.next = snapshot.next
-	s.seen = snapshot.seen
+	if restoreErr != nil {
+		return errors.Join(restoreErr, s.recoverDiskUsage())
+	}
 	return nil
 }
 
@@ -314,21 +423,9 @@ func (s *Store) appendLocked(e Event) error {
 		return ErrCapacity
 	}
 	part := filepath.Join(dir, "part-"+formatSeq(seq)+".jsonl.zst.age")
-	tmp := part + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	removeTmp := true
-	defer func() {
-		if removeTmp {
-			_ = os.Remove(tmp)
-		}
-	}()
 	var compressed bytes.Buffer
 	zw, err := zstd.NewWriter(&compressed)
 	if err != nil {
-		_ = f.Close()
 		return err
 	}
 	if _, err = zw.Write(jsonl); err == nil {
@@ -337,12 +434,11 @@ func (s *Store) appendLocked(e Event) error {
 		_ = zw.Close()
 	}
 	if err != nil {
-		_ = f.Close()
 		return err
 	}
-	aw, err := age.Encrypt(f, s.cfg.Recipient)
+	var encrypted bytes.Buffer
+	aw, err := age.Encrypt(&encrypted, s.cfg.Recipient)
 	if err != nil {
-		_ = f.Close()
 		return err
 	}
 	if _, err = io.Copy(aw, bytes.NewReader(compressed.Bytes())); err == nil {
@@ -350,30 +446,29 @@ func (s *Store) appendLocked(e Event) error {
 	} else {
 		_ = aw.Close()
 	}
-	if e2 := f.Sync(); err == nil {
-		err = e2
-	}
-	if e2 := f.Close(); err == nil {
-		err = e2
-	}
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(tmp, part); err != nil {
+	if err = s.writeBudgetFile(part, encrypted.Bytes()); err != nil {
 		return err
 	}
-	removeTmp = false
 	stat, err := os.Stat(part)
 	if err != nil {
 		return err
 	}
 	pm := PartManifest{SchemaVersion: 1, SourceID: s.cfg.SourceID, Date: date, Sequence: seq, File: filepath.Base(part), EventCount: 1, Bytes: int64(len(jsonl)), CompressedBytes: int64(compressed.Len()), EncryptedBytes: stat.Size(), Complete: true}
+	partSummary := emptySummary(s.cfg.Timezone.String())
+	applyEvent(&partSummary, e, date, int64(len(jsonl)), int64(compressed.Len()), stat.Size())
+	pm.Summary = &partSummary
+	if e.EventID != "" {
+		pm.EventIDs = []string{e.EventID}
+	}
 	mb, err := common.Marshal(pm)
 	if err != nil {
 		_ = os.Remove(part)
 		return err
 	}
-	if err = atomicWrite(manifestPath(dir, seq), mb); err != nil {
+	if err = s.writeBudgetFile(manifestPath(dir, seq), mb); err != nil {
 		_ = os.Remove(part)
 		return err
 	}
@@ -402,14 +497,6 @@ func (s *Store) appendLocked(e Event) error {
 		s.seen[e.EventID] = true
 	}
 	return nil
-}
-
-func (s *Store) persistSeenLocked() error {
-	b, err := common.Marshal(s.seen)
-	if err != nil {
-		return err
-	}
-	return atomicWrite(filepath.Join(s.cfg.RootDir, s.cfg.SourceID, "event_ids.json"), b)
 }
 
 func applyEvent(summary *Summary, e Event, date string, jsonlBytes, compressedBytes, encryptedBytes int64) {
@@ -448,7 +535,7 @@ func (s *Store) writeSummary(dir string, summary Summary) error {
 	if err != nil {
 		return err
 	}
-	return atomicWrite(filepath.Join(dir, "summary.json"), b)
+	return s.writeBudgetFile(filepath.Join(dir, "summary.json"), b)
 }
 
 func (s *Store) Snapshot() Summary { s.mu.Lock(); defer s.mu.Unlock(); return s.summary }

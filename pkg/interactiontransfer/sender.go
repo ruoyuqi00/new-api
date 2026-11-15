@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,15 +70,23 @@ func LoadConfigFromEnv() (SenderConfig, error) {
 	if cfg.RelayURL == "" || cfg.SourceID == "" || cfg.PackageDir == "" || cfg.CAFile == "" || cfg.CertFile == "" || cfg.KeyFile == "" {
 		return SenderConfig{}, errors.New("sender configuration incomplete")
 	}
+	if value := strings.TrimSpace(os.Getenv("INTERACTION_PACKAGE_MAX_ARCHIVE_BYTES")); value != "" {
+		var err error
+		cfg.MaxBytes, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || cfg.MaxBytes <= 0 {
+			return SenderConfig{}, errors.New("invalid package archive limit")
+		}
+	}
 	return cfg, nil
 }
 
 type receipt struct {
-	BatchID string `json:"batch_id"`
-	Status  string `json:"status"`
-	SHA256  string `json:"archive_sha256"`
-	Size    int64  `json:"archive_size"`
-	At      string `json:"received_at"`
+	SourceID string `json:"source_id"`
+	BatchID  string `json:"batch_id"`
+	Status   string `json:"status"`
+	SHA256   string `json:"archive_sha256"`
+	Size     int64  `json:"archive_size"`
+	At       string `json:"received_at"`
 }
 
 func NewSender(cfg SenderConfig) (*Sender, error) {
@@ -183,17 +193,26 @@ func (s *Sender) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	visited := map[string]bool{}
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tar.zst.age") {
+		if entry.IsDir() {
 			continue
 		}
-		packagePath := filepath.Join(s.cfg.PackageDir, entry.Name())
-		p, err := s.openPackage(packagePath)
+		batch := ""
+		for _, suffix := range []string{".tar.zst.age", ".manifest.json", ".receipt.json"} {
+			if strings.HasSuffix(entry.Name(), suffix) {
+				batch = strings.TrimSuffix(entry.Name(), suffix)
+				break
+			}
+		}
+		if batch == "" || visited[batch] || !packageIDPattern.MatchString(batch) {
+			continue
+		}
+		visited[batch] = true
+		m, err := s.cleanupManifest(batch)
 		if err != nil {
 			continue
 		}
-		p.file.Close()
-		m := p.manifest
 		status, err := s.fetchStatus(ctx, m.BatchID)
 		if err != nil {
 			continue
@@ -201,13 +220,75 @@ func (s *Sender) Reconcile(ctx context.Context) error {
 		if !status.confirmed() || s.validateStatus(status, m, true) != nil {
 			continue
 		}
-		for _, path := range []string{packagePath, p.manifestPath, filepath.Join(s.cfg.PackageDir, m.BatchID+".receipt.json"), filepath.Join(s.cfg.PackageDir, m.BatchID+".transfer.log")} {
+		// Keep the manifest as the last recovery anchor if cleanup is interrupted.
+		paths := []string{filepath.Join(s.cfg.PackageDir, batch+".transfer.log"), filepath.Join(s.cfg.PackageDir, batch+".receipt.json"), filepath.Join(s.cfg.PackageDir, batch+".tar.zst.age"), filepath.Join(s.cfg.PackageDir, batch+".manifest.json")}
+		owned := true
+		for _, path := range paths {
+			info, err := os.Lstat(path)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil || !info.Mode().IsRegular() {
+				owned = false
+				break
+			}
+		}
+		if !owned {
+			continue
+		}
+		for _, path := range paths {
 			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+var packageIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// An orphan can only be removed after a fresh authenticated confirmation that
+// matches its persisted source, batch, ciphertext digest, and byte size.
+func (s *Sender) cleanupManifest(batch string) (interactionpackage.PackageManifest, error) {
+	archive := filepath.Join(s.cfg.PackageDir, batch+".tar.zst.age")
+	if _, err := os.Lstat(archive); err == nil {
+		p, err := s.openPackage(archive)
+		if err != nil {
+			return interactionpackage.PackageManifest{}, err
+		}
+		_ = p.file.Close()
+		return p.manifest, nil
+	} else if !os.IsNotExist(err) {
+		return interactionpackage.PackageManifest{}, err
+	}
+	manifestPath := filepath.Join(s.cfg.PackageDir, batch+".manifest.json")
+	if info, err := os.Lstat(manifestPath); err == nil {
+		if !info.Mode().IsRegular() {
+			return interactionpackage.PackageManifest{}, errors.New("invalid cleanup manifest")
+		}
+		data, err := os.ReadFile(manifestPath)
+		var m interactionpackage.PackageManifest
+		if err != nil || interactionpackage.ParseManifest(data, &m) != nil || m.SourceID != s.cfg.SourceID || m.BatchID != batch || m.ArchiveSize > s.cfg.MaxBytes {
+			return m, errors.New("invalid cleanup manifest")
+		}
+		return m, nil
+	} else if !os.IsNotExist(err) {
+		return interactionpackage.PackageManifest{}, err
+	}
+	path := filepath.Join(s.cfg.PackageDir, batch+".receipt.json")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return interactionpackage.PackageManifest{}, errors.New("invalid cleanup receipt")
+	}
+	data, err := os.ReadFile(path)
+	var r receipt
+	if err != nil || common.Unmarshal(data, &r) != nil || r.SourceID != s.cfg.SourceID || r.BatchID != batch || r.Size <= 0 || r.Size > s.cfg.MaxBytes || len(r.SHA256) != 64 {
+		return interactionpackage.PackageManifest{}, errors.New("invalid cleanup receipt")
+	}
+	if _, err := hex.DecodeString(r.SHA256); err != nil {
+		return interactionpackage.PackageManifest{}, errors.New("invalid cleanup receipt")
+	}
+	return interactionpackage.PackageManifest{SourceID: r.SourceID, BatchID: r.BatchID, ArchiveSHA256: r.SHA256, ArchiveSize: r.Size}, nil
 }
 
 func (s *Sender) readPackage(packagePath string) (string, string, interactionpackage.PackageManifest, error) {
@@ -330,7 +411,7 @@ func (s *Sender) writeReceipt(m interactionpackage.PackageManifest, status Batch
 	if status.Status == "" {
 		status.Status = status.State
 	}
-	b, err := common.Marshal(receipt{BatchID: m.BatchID, Status: status.Status, SHA256: m.ArchiveSHA256, Size: m.ArchiveSize, At: time.Now().UTC().Format(time.RFC3339Nano)})
+	b, err := common.Marshal(receipt{SourceID: m.SourceID, BatchID: m.BatchID, Status: status.Status, SHA256: m.ArchiveSHA256, Size: m.ArchiveSize, At: time.Now().UTC().Format(time.RFC3339Nano)})
 	if err != nil {
 		return err
 	}
