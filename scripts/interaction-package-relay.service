@@ -1,0 +1,26 @@
+[Unit]
+Description=Interaction package relay receiver
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=interaction-package-relay
+Group=interaction-package-relay
+EnvironmentFile=/etc/new-api/interaction-package-relay.env
+ExecStart=/usr/local/bin/interaction-package-relay
+WorkingDirectory=/var/lib/new-api/interaction-package-relay
+RuntimeDirectory=interaction-package-relay
+StateDirectory=interaction-package-relay
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=15s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

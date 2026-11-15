@@ -1,9 +1,27 @@
 [Unit]
 Description=Interaction package sender
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=10min
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
+User=interaction-package-sender
+Group=interaction-package-sender
+EnvironmentFile=/etc/new-api/interaction-package-sender.env
 ExecStart=/usr/local/bin/interaction-package-sender
-NoNewPrivileges=true
+WorkingDirectory=/var/lib/new-api/interaction-package-sender
+RuntimeDirectory=interaction-package-sender
+StateDirectory=interaction-package-sender
+UMask=0077
 PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=30s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
 
