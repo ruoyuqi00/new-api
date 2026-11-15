@@ -1,5 +1,7 @@
 # Interaction package sender runbook
 
+中文部署与接入说明：[业务服务器操作文档](INTERACTION_PACKAGE_SENDER.zh-CN.md)。
+
 This runbook is for the business server that captures approved interaction metadata, creates encrypted packages, and transfers them to the relay. It intentionally contains no destination-provider or network inventory details.
 
 ## Data and package contract
