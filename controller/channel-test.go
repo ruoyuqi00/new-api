@@ -354,7 +354,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	//logInfo := info
 	//logInfo.ApiKey = ""
 	if custom == nil {
-		common.SysLog(fmt.Sprintf("testing channel %d with model %s , info %+v ", channel.Id, testModel, info.ToString()))
+		common.SysLog(fmt.Sprintf("testing channel %d with model %s", channel.Id, testModel))
 	}
 
 	priceData, err := helper.ModelPriceHelper(c, info, 0, request.GetTokenCountMeta())
@@ -691,7 +691,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		Group:               info.UsingGroup,
 		Other:               other,
 	})
-	common.SysLog(fmt.Sprintf("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
+	common.SysLog(fmt.Sprintf("testing channel #%d, response bytes: %d", channel.Id, len(respBody)))
 	responseContent, responseTruncated := extractChannelTestResponseContent(respBody, isStream)
 	return testResult{
 		context:           c,

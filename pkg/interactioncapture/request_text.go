@@ -14,7 +14,7 @@ func CanonicalEndpoint(path string) string {
 	switch path {
 	case "/pg/chat/completions":
 		return "/v1/chat/completions"
-	case "/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses", "/v1/responses/compact", "/v1/embeddings", "/v1/rerank", "/v1/moderations", "/v1/images/generations", "/v1/images/edits", "/v1/edits", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/videos", "/v1/video/generations":
+	case "/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses", "/v1/responses/compact", "/v1/embeddings", "/v1/rerank", "/v1/moderations", "/v1/images/generations", "/v1/images/edits", "/v1/edits", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/videos", "/v1/video/generations", "/v1/videos/generations":
 		return path
 	case "/tasks/submit", "/kling/v1/videos/text2video", "/kling/v1/videos/image2video", "/jimeng", "/jimeng/":
 		return "/tasks/submit"

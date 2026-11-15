@@ -146,6 +146,8 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		newAPIError = types.NewError(err, types.ErrorCodeGenRelayInfoFailed)
 		return
 	}
+	annotateInteractionCapture(c, relayInfo)
+	defer updateInteractionCaptureModels(c, relayInfo)
 
 	effectiveGroup := helper.ResolveEffectiveGroup(c, relayInfo)
 	needSensitiveCheck := setting.ShouldCheckPromptSensitiveForGroup(effectiveGroup)
@@ -684,6 +686,8 @@ func RelayMidjourney(c *gin.Context) {
 		})
 		return
 	}
+	annotateInteractionCapture(c, relayInfo)
+	defer updateInteractionCaptureModels(c, relayInfo)
 
 	var mjErr *dto.MidjourneyResponse
 	switch relayInfo.RelayMode {
@@ -765,6 +769,8 @@ func RelayTask(c *gin.Context) {
 		})
 		return
 	}
+	annotateInteractionCapture(c, relayInfo)
+	defer updateInteractionCaptureModels(c, relayInfo)
 
 	if taskErr := relay.ResolveOriginTask(c, relayInfo); taskErr != nil {
 		respondTaskError(c, taskErr)

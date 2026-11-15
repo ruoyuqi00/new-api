@@ -59,7 +59,7 @@ func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 		// 读取响应体到缓冲区
 		bodyBytes, err := io.ReadAll(resp.Body)
 		if err != nil {
-			logger.LogError(c, fmt.Sprintf("failed to read TTS response body: %v", err))
+			logger.LogError(c, fmt.Sprintf("failed to read TTS response: %v", err))
 			c.Writer.WriteHeaderNow()
 			return usage
 		}

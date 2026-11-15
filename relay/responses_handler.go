@@ -165,7 +165,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 			}
 		}
 
-		logger.LogDebug(c, "requestBody: %s", jsonData)
+		logger.LogDebug(c, "request bytes: %d", len(jsonData))
 		continuationRestartAllowed = request.PreviousResponseID != "" &&
 			gjson.GetBytes(jsonData, "previous_response_id").String() == responsesReq.PreviousResponseID &&
 			restartableResponsesContinuationBody(jsonData)

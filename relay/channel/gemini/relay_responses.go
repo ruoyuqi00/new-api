@@ -25,7 +25,7 @@ func GeminiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
-	logger.LogDebug(c, "Gemini responses response body: %s", responseBody)
+	logger.LogDebug(c, "Gemini responses response bytes: %d", len(responseBody))
 	helper.CaptureActualResponseModelJSON(info, responseBody)
 
 	var geminiResponse dto.GeminiChatResponse

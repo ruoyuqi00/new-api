@@ -522,7 +522,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 
 			ticker.Reset(streamingTimeout)
 			data := scanner.Text()
-			logger.LogDebug(c, "stream scanner data: %s", data)
+			logger.LogDebug(c, "stream scanner bytes: %d", len(data))
 
 			if len(data) < 6 {
 				continue

@@ -119,7 +119,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			}
 			if common.DebugEnabled {
 				if debugBytes, bErr := storage.Bytes(); bErr == nil {
-					logger.LogDebug(c, "requestBody: %s", debugBytes)
+					logger.LogDebug(c, "request bytes: %d", len(debugBytes))
 				}
 			}
 			requestBody = common.NewReplayableBodyReader(storage)
@@ -208,7 +208,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			}
 		}
 
-		logger.LogDebug(c, "text request body: %s", jsonData)
+		logger.LogDebug(c, "text request bytes: %d", len(jsonData))
 		info.GPTGatewayRetryDisabled = !replayableGPTTextBody(jsonData)
 
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)

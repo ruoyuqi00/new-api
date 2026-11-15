@@ -169,7 +169,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	_ = resp.Body.Close()
 	var started startResponse
 	if err := common.Unmarshal(responseBody, &started); err != nil {
-		return "", responseBody, service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusBadGateway)
+		return "", responseBody, service.TaskErrorWrapper(errors.Wrap(err, "upstream response parse failed"), "unmarshal_response_body_failed", http.StatusBadGateway)
 	}
 	if started.RequestID == "" {
 		return "", responseBody, service.TaskErrorWrapperLocal(fmt.Errorf("request_id is empty"), "invalid_response", http.StatusBadGateway)

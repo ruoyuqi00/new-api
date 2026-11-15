@@ -24,6 +24,7 @@ import (
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/oauth"
+	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	"github.com/QuantumNous/new-api/relay"
 	"github.com/QuantumNous/new-api/router"
@@ -192,12 +193,20 @@ func main() {
 	InjectGoogleAnalytics()
 
 	// 设置路由
+	captureClient, captureErr := interactioncapture.LoadGatewayClient()
+	if captureErr != nil {
+		common.FatalLog("interaction capture configuration invalid")
+		return
+	}
+	if captureClient != nil {
+		defer captureClient.Close()
+	}
 	router.SetRouter(server, router.ThemeAssets{
 		DefaultBuildFS:   buildFS,
 		DefaultIndexPage: indexPage,
 		ClassicBuildFS:   classicBuildFS,
 		ClassicIndexPage: classicIndexPage,
-	})
+	}, captureClient)
 	var port = os.Getenv("PORT")
 	if port == "" {
 		port = strconv.Itoa(*common.Port)

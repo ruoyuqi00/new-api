@@ -1099,7 +1099,7 @@ func ClaudeHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 		return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
 	}
 	helper.CaptureActualResponseModelJSON(info, responseBody)
-	logger.LogDebug(c, "responseBody: %s", responseBody)
+	logger.LogDebug(c, "Claude response bytes: %d", len(responseBody))
 	handleErr := HandleClaudeResponseData(c, info, claudeInfo, resp, responseBody)
 	if handleErr != nil {
 		if handleErr.GetErrorCode() == claudeProviderMetadataErrorCode {
