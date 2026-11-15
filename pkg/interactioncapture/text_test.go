@@ -40,6 +40,13 @@ func TestExtractResponsesStreamDoesNotDuplicateTerminalSnapshot(t *testing.T) {
 	require.Equal(t, "hello", text)
 }
 
+func TestExtractClaudeAndResponsesLifecycleEvents(t *testing.T) {
+	body := "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"private\"}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"text\",\"text\":\"Hi\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\ndata: {\"type\":\"response.output_text.done\",\"text\":\"Hi\"}\n\n"
+	text, _, err := ExtractResponseText("/v1/messages", "text/event-stream", []byte(body))
+	require.NoError(t, err)
+	require.Equal(t, "Hi", text)
+}
+
 func TestExtractRejectsUnsupportedPayload(t *testing.T) {
 	_, err := ExtractRequestText("/api/login", []byte(`{"password":"SECRET"}`))
 	require.ErrorIs(t, err, ErrUnsupported)

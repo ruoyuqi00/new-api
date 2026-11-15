@@ -114,10 +114,15 @@ func extractStream(body []byte) (string, Usage, error) {
 		case "content_block_delta":
 			output.WriteString(strings.Join(extractText(root["delta"]), ""))
 			return nil
+		case "content_block_start":
+			output.WriteString(strings.Join(extractText(root["content_block"]), ""))
+			return nil
 		case "response.completed", "response.incomplete", "response.failed":
 			if r, ok := root["response"].(map[string]any); ok {
 				finalSnapshot, _, _ = responseNode(r)
 			}
+			return nil
+		case "response.output_text.done", "message_start", "message_delta", "message_stop", "content_block_stop":
 			return nil
 		}
 		text, _, err := responseNode(root)
