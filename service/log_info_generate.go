@@ -46,7 +46,7 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	other["user_group_ratio"] = userGroupRatio
 	startTime := relayInfo.GetLatencyStartTime()
 	other["frt"] = float64(relayInfo.FirstResponseTime.UnixMilli() - startTime.UnixMilli())
-	if startTime.After(relayInfo.StartTime) && !relayInfo.FirstResponseTime.After(startTime) {
+	if startTime.After(relayInfo.StartTime) && relayInfo.FirstResponseTime.Before(startTime) {
 		other["frt"] = float64(-1000)
 	}
 	if relayInfo.ReasoningEffort != "" {

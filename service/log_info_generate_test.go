@@ -23,8 +23,10 @@ func TestUsageLogFirstResponseTimeUsesFinalAttempt(t *testing.T) {
 		want    float64
 	}{
 		{name: "retry first event", attempt: start.Add(20 * time.Second), first: start.Add(22 * time.Second), want: 2000},
+		{name: "retry first event at attempt start", attempt: start.Add(20 * time.Second), first: start.Add(20 * time.Second), want: 0},
 		{name: "direct first event unchanged", first: start.Add(22 * time.Second), want: 22000},
 		{name: "retry no first event", attempt: start.Add(20 * time.Second), first: start.Add(-time.Second), want: -1000},
+		{name: "retry no first event timestamp", attempt: start.Add(20 * time.Second), want: -1000},
 		{name: "retry previous attempt event only", attempt: start.Add(20 * time.Second), first: start.Add(5 * time.Second), want: -1000},
 		{name: "direct no first event unchanged", first: start.Add(-time.Second), want: -1000},
 	} {
