@@ -44,7 +44,7 @@ func OaiChatToResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	if info.IsModelMapped {
 		responsesResp.Model = info.ClientResponseModelName()
 	}
-	if !service.ValidGPTTextUsage(usage) {
+	if !service.ValidGPTTextUsage(usage, info) {
 		info.PreservePreConsumedQuota = true
 		text := service.ExtractOutputTextFromResponses(responsesResp)
 		usage = service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, text, info.UpstreamModelName, info.GetEstimatePromptTokens()))
@@ -104,7 +104,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			sr.Error(err)
 			return
 		}
-		if chunk.Usage != nil && !service.ValidGPTTextUsage(chunk.Usage) {
+		if chunk.Usage != nil && !service.ValidGPTTextUsage(chunk.Usage, info) {
 			chunk.Usage = nil
 			info.PreservePreConsumedQuota = true
 		}
@@ -128,7 +128,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	}
 
 	usage := state.Usage
-	if !service.ValidGPTTextUsage(usage) {
+	if !service.ValidGPTTextUsage(usage, info) {
 		usage = service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, state.UsageText(), info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		state.Usage = relayconvert.UsageFromChatUsage(usage)
 	}

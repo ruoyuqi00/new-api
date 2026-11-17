@@ -133,7 +133,7 @@ func handleLastResponse(lastStreamData string, responseId *string, createAt *int
 	usageValid := service.ValidUsage(lastStreamResponse.Usage)
 	if info != nil && isGPTTextRelayMode(info.RelayMode) &&
 		!strings.Contains(strings.ToLower(info.UpstreamModelName), "audio") {
-		usageValid = service.ValidGPTTextUsage(lastStreamResponse.Usage)
+		usageValid = service.ValidGPTTextUsage(lastStreamResponse.Usage, info)
 	}
 	if usageValid {
 		*containStreamUsage = true

@@ -119,3 +119,12 @@ func TestAdjustedClaudeCacheValidationAllowsIndependentBucketRounding(t *testing
 	usage.PromptTokensDetails.CachedTokens++
 	assert.False(t, isAuthoritativeTextUsage(nil, info, usage), "rounding slack never exceeds the configured maximum of 100 times the raw bound")
 }
+
+func TestConfiguredClaudeInputOutputMultiplierKeepsLargeUsageAuthoritative(t *testing.T) {
+	info := &relaycommon.RelayInfo{FinalRequestRelayFormat: types.RelayFormatClaude,
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelSetting: dto.ChannelSettings{ClaudeInputOutputTokenMultiplier: common.GetPointer(100.0)}}}
+	usage := &dto.Usage{UsageSource: "upstream", UsageSemantic: "anthropic", PromptTokens: 20_000_000, CompletionTokens: 2000, TotalTokens: 20_002_000}
+	assert.True(t, isAuthoritativeTextUsage(nil, info, usage))
+	info.ChannelSetting.ClaudeInputOutputTokenMultiplier = nil
+	assert.False(t, isAuthoritativeTextUsage(nil, info, usage))
+}

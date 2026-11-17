@@ -56,7 +56,7 @@ func OaiResponsesToChatHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		chatResp.Model = info.ClientResponseModelName()
 	}
 
-	usageValid := service.ValidGPTTextUsage(usage)
+	usageValid := service.ValidGPTTextUsage(usage, info)
 	if responsesResp.HasImageGenerationCall() {
 		usageValid = usage != nil && usage.TotalTokens != 0
 	}
@@ -168,7 +168,7 @@ func OaiResponsesToChatBufferedStreamHandler(c *gin.Context, info *relaycommon.R
 	if info.IsModelMapped {
 		chatResp.Model = info.ClientResponseModelName()
 	}
-	usageValid := service.ValidGPTTextUsage(usage)
+	usageValid := service.ValidGPTTextUsage(usage, info)
 	if finalResponse.HasImageGenerationCall() {
 		usageValid = usage != nil && usage.TotalTokens != 0
 	}
@@ -273,11 +273,11 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			info.ObserveResponsesFailure(data)
 		}
 		if info.ResponsesDiagnostics.UpstreamEvent == streamResp.Type && streamResp.Response != nil && streamResp.Response.Usage != nil {
-			info.ResponsesDiagnostics.UsageConfirmed = service.ValidGPTTextUsage(relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage))
+			info.ResponsesDiagnostics.UsageConfirmed = service.ValidGPTTextUsage(relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage), info)
 		}
 		if streamResp.Response != nil && streamResp.Response.Usage != nil && !streamResp.Response.HasImageGenerationCall() {
 			candidate := relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage)
-			if !service.ValidGPTTextUsage(candidate) {
+			if !service.ValidGPTTextUsage(candidate, info) {
 				streamResp.Response.Usage = nil
 				info.PreservePreConsumedQuota = true
 			}
@@ -294,7 +294,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		if streamResp.Type == "response.error" || streamResp.Type == "response.failed" {
 			if streamResp.Response != nil && streamResp.Response.Usage != nil {
 				candidate := relayconvert.UsageFromResponsesUsage(streamResp.Response.Usage)
-				usageValid := service.ValidGPTTextUsage(candidate)
+				usageValid := service.ValidGPTTextUsage(candidate, info)
 				if imageGeneration {
 					usageValid = service.ValidUsage(candidate)
 				}
@@ -323,7 +323,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			sr.Stop(streamErr)
 			return
 		}
-		usageValid := service.ValidGPTTextUsage(state.Usage)
+		usageValid := service.ValidGPTTextUsage(state.Usage, info)
 		if imageGeneration {
 			usageValid = service.ValidUsage(state.Usage)
 		}
@@ -345,7 +345,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 
 	if streamErr != nil {
 		usage := state.Usage
-		usageValid := service.ValidGPTTextUsage(usage)
+		usageValid := service.ValidGPTTextUsage(usage, info)
 		if imageGeneration {
 			usageValid = usage != nil && usage.TotalTokens != 0
 		}
@@ -356,7 +356,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	}
 
 	usage := state.Usage
-	usageValid := service.ValidGPTTextUsage(usage)
+	usageValid := service.ValidGPTTextUsage(usage, info)
 	if imageGeneration {
 		usageValid = usage != nil && usage.TotalTokens != 0
 	}

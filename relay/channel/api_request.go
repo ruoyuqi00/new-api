@@ -658,6 +658,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 
 	_ = req.Body.Close()
 	_ = c.Request.Body.Close()
+	helper.AdjustChannelUsageResponse(c, info, resp)
 	return resp, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,10 +41,15 @@ func ValidClaudeTextUsage(usage *dto.Usage) bool {
 	return validClaudeTextUsageWithCacheLimit(usage, maxGPTTextUsageTokens)
 }
 
-func validClaudeTextUsageWithCacheLimit(usage *dto.Usage, maxCacheTokens int) bool {
+func validClaudeTextUsageWithCacheLimit(usage *dto.Usage, maxCacheTokens int, ordinaryLimit ...int) bool {
 	if usage == nil {
 		return false
 	}
+	maxOrdinaryTokens := maxGPTTextUsageTokens
+	if len(ordinaryLimit) > 0 {
+		maxOrdinaryTokens = ordinaryLimit[0]
+	}
+	maxTotalTokens := max(maxCacheTokens, maxOrdinaryTokens)
 	input := usage.PromptTokens
 	cacheRead := max(usage.PromptCacheHitTokens, usage.PromptTokensDetails.CachedTokens)
 	cacheWrite := usage.PromptTokensDetails.CacheCreationTokensTotal()
@@ -59,11 +65,11 @@ func validClaudeTextUsageWithCacheLimit(usage *dto.Usage, maxCacheTokens int) bo
 		ordinaryTokens = append(ordinaryTokens, usage.InputTokensDetails.TextTokens, usage.InputTokensDetails.AudioTokens, usage.InputTokensDetails.ImageTokens)
 	}
 	for _, tokens := range ordinaryTokens {
-		if tokens < 0 || tokens > maxGPTTextUsageTokens {
+		if tokens < 0 || tokens > maxOrdinaryTokens {
 			return false
 		}
 	}
-	if input > maxGPTTextUsageTokens-usage.CompletionTokens {
+	if input > maxOrdinaryTokens-usage.CompletionTokens {
 		return false
 	}
 	for _, tokens := range []int{cacheRead, cacheWrite, usage.ClaudeCacheCreation5mTokens, usage.ClaudeCacheCreation1hTokens} {
@@ -75,14 +81,14 @@ func validClaudeTextUsageWithCacheLimit(usage *dto.Usage, maxCacheTokens int) bo
 		return false
 	}
 	cacheWrite = max(cacheWrite, usage.ClaudeCacheCreation5mTokens+usage.ClaudeCacheCreation1hTokens)
-	if input > maxCacheTokens-cacheRead || input+cacheRead > maxCacheTokens-cacheWrite {
+	if input > maxTotalTokens-cacheRead || input+cacheRead > maxTotalTokens-cacheWrite {
 		return false
 	}
 	if usage.InputTokens != 0 && usage.InputTokens != input {
 		return false
 	}
 	input += cacheRead + cacheWrite
-	if input > maxCacheTokens-usage.CompletionTokens {
+	if input > maxTotalTokens-usage.CompletionTokens {
 		return false
 	}
 	if usage.TotalTokens != 0 && usage.TotalTokens != usage.PromptTokens+usage.CompletionTokens &&
@@ -95,14 +101,18 @@ func validClaudeTextUsageWithCacheLimit(usage *dto.Usage, maxCacheTokens int) bo
 	normalized.PromptTokens = input
 	normalized.InputTokens = input
 	normalized.TotalTokens = input + usage.CompletionTokens
-	return validGPTTextUsageWithLimit(&normalized, maxCacheTokens)
+	return validGPTTextUsageWithLimit(&normalized, maxTotalTokens)
 }
 
 // ValidGPTTextUsage accepts only a structurally complete, bounded usage report
 // for GPT text settlement. It is intentionally separate from ValidUsage so
 // media/provider-specific usage handling keeps its existing semantics.
-func ValidGPTTextUsage(usage *dto.Usage) bool {
-	return validGPTTextUsageWithLimit(usage, maxGPTTextUsageTokens)
+func ValidGPTTextUsage(usage *dto.Usage, relayInfo ...*relaycommon.RelayInfo) bool {
+	limit := maxGPTTextUsageTokens
+	if len(relayInfo) > 0 && relayInfo[0] != nil && relayInfo[0].UsageAdjustmentMaxTokens > limit {
+		limit = relayInfo[0].UsageAdjustmentMaxTokens
+	}
+	return validGPTTextUsageWithLimit(usage, limit)
 }
 
 func validGPTTextUsageWithLimit(usage *dto.Usage, maxTokens int) bool {

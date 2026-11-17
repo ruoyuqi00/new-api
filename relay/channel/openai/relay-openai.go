@@ -216,7 +216,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 					Usage *dto.Usage `json:"usage"`
 				}
 				if err := common.UnmarshalJsonStr(data, &usageEnvelope); err == nil && usageEnvelope.Usage != nil {
-					if service.ValidGPTTextUsage(usageEnvelope.Usage) {
+					if service.ValidGPTTextUsage(usageEnvelope.Usage, info) {
 						usage = usageEnvelope.Usage
 						usage.UsageSource = "upstream"
 						containStreamUsage = true
@@ -410,7 +410,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	usageModified := false
 	isAudioModel := strings.Contains(strings.ToLower(info.UpstreamModelName), "audio")
-	if isGPTTextRelayMode(info.RelayMode) && !isAudioModel && !service.ValidGPTTextUsage(&simpleResponse.Usage) {
+	if isGPTTextRelayMode(info.RelayMode) && !isAudioModel && !service.ValidGPTTextUsage(&simpleResponse.Usage, info) {
 		completionTokens := 0
 		for _, choice := range simpleResponse.Choices {
 			completionTokens += service.CountTextToken(choice.Text+choice.Message.StringContent()+choice.Message.GetReasoningContent(), info.UpstreamModelName)

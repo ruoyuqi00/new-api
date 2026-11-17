@@ -38,7 +38,7 @@ func OaiResponsesCompactionHandler(c *gin.Context, info *relaycommon.RelayInfo, 
 			usage.PromptTokensDetails.CachedTokens = compactResp.Usage.InputTokensDetails.CachedTokens
 		}
 	}
-	if !service.ValidGPTTextUsage(&usage) {
+	if !service.ValidGPTTextUsage(&usage, info) {
 		info.PreservePreConsumedQuota = true
 		usage = *service.NormalizeEstimatedTextUsage(c, info, service.ResponseText2Usage(c, "", info.UpstreamModelName, info.GetEstimatePromptTokens()))
 		compactResp.Usage = &dto.Usage{

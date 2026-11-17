@@ -508,7 +508,15 @@ func isAuthoritativeTextUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo
 	claudeUsage := usageSemanticFromUsage(relayInfo, usage) == "anthropic"
 	if claudeUsage {
 		cacheTokenLimit := maxGPTTextUsageTokens
+		ordinaryTokenLimit := maxGPTTextUsageTokens
 		if relayInfo != nil && relayInfo.ChannelMeta != nil {
+			ioFactor := decimal.NewFromFloat(relayInfo.ChannelSetting.GetClaudeInputOutputTokenMultiplier())
+			if ioFactor.GreaterThan(decimal.NewFromInt(1)) {
+				ordinaryTokenLimit = int(decimal.NewFromInt(maxGPTTextUsageTokens).Mul(ioFactor).Ceil().IntPart())
+				if !ioFactor.Equal(ioFactor.Truncate(0)) {
+					ordinaryTokenLimit = min(ordinaryTokenLimit+1, 100*maxGPTTextUsageTokens)
+				}
+			}
 			multiplier := relayInfo.ChannelSetting.GetClaudeCacheTokenMultiplier()
 			if multiplier > 1 {
 				factor := decimal.NewFromFloat(multiplier)
@@ -520,7 +528,7 @@ func isAuthoritativeTextUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo
 				}
 			}
 		}
-		if !validClaudeTextUsageWithCacheLimit(usage, cacheTokenLimit) {
+		if !validClaudeTextUsageWithCacheLimit(usage, cacheTokenLimit, ordinaryTokenLimit) {
 			return false
 		}
 	}
@@ -528,7 +536,7 @@ func isAuthoritativeTextUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo
 		return false
 	}
 	if !claudeUsage && !IsNativeGeminiTextSettlementRequest(ctx, relayInfo) &&
-		(isGPTTextSettlementRequest(ctx, relayInfo) || IsClaudeTextSettlementRequest(ctx, relayInfo)) && !ValidGPTTextUsage(usage) {
+		(isGPTTextSettlementRequest(ctx, relayInfo) || IsClaudeTextSettlementRequest(ctx, relayInfo)) && !ValidGPTTextUsage(usage, relayInfo) {
 		return false
 	}
 	if IsClaudeTextSettlementRequest(ctx, relayInfo) &&

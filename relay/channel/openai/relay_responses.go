@@ -97,7 +97,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		if isImageGeneration {
 			usageConfirmed = service.ValidUsage(&usage)
 		} else {
-			usageConfirmed = service.ValidGPTTextUsage(&usage)
+			usageConfirmed = service.ValidGPTTextUsage(&usage, info)
 		}
 	}
 	if !usageConfirmed && !isImageGeneration {
@@ -226,7 +226,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				if streamResponse.Response.Usage.InputTokensDetails != nil {
 					candidate.PromptTokensDetails = *streamResponse.Response.Usage.InputTokensDetails
 				}
-				if !service.ValidGPTTextUsage(candidate) {
+				if !service.ValidGPTTextUsage(candidate, info) {
 					streamResponse.Response.Usage = nil
 					info.PreservePreConsumedQuota = true
 					info.StreamTerminalUsageSeen = false
@@ -263,7 +263,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				if streamResponse.Response.Usage.InputTokensDetails != nil {
 					terminalUsage.PromptTokensDetails = *streamResponse.Response.Usage.InputTokensDetails
 				}
-				usageValid := service.ValidGPTTextUsage(terminalUsage)
+				usageValid := service.ValidGPTTextUsage(terminalUsage, info)
 				if streamResponse.Response.HasImageGenerationCall() {
 					usageValid = service.ValidUsage(terminalUsage)
 				}

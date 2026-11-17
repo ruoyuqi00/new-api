@@ -292,6 +292,8 @@ type RelayInfo struct {
 	VendorToolUsage     func(raw []byte) map[string]int
 	WebSearchBillingKey string
 	WebFetchBillingKey  string
+	// Set only after validating and scaling an actual upstream usage report.
+	UsageAdjustmentMaxTokens int
 }
 
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
@@ -300,6 +302,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.VendorToolUsage = nil
 	info.WebSearchBillingKey = ""
 	info.WebFetchBillingKey = ""
+	info.UsageAdjustmentMaxTokens = 0
 	if info.ResponsesUsageInfo != nil {
 		for name, tool := range info.BuiltInTools {
 			if tool == nil || !tool.Declared {
