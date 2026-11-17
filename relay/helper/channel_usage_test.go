@@ -32,6 +32,10 @@ func TestChannelUsageResponseRoundingAndCacheSemantics(t *testing.T) {
 			map[string]int64{"usageMetadata.promptTokenCount": 15, "usageMetadata.toolUsePromptTokenCount": 2, "usageMetadata.candidatesTokenCount": 3, "usageMetadata.thoughtsTokenCount": 2, "usageMetadata.totalTokenCount": 22}},
 		{"large configured factor remains authoritative", `{"usage":{"input_tokens":200000,"output_tokens":10,"total_tokens":200010}}`, 100, 1,
 			map[string]int64{"usage.input_tokens": 20000000, "usage.output_tokens": 1000, "usage.total_tokens": 20001000}},
+		{"Gemini input only without total", `{"usageMetadata":{"promptTokenCount":100}}`, 1.5, 1,
+			map[string]int64{"usageMetadata.promptTokenCount": 150, "usageMetadata.totalTokenCount": 150}},
+		{"Gemini explicit components override inconsistent total", `{"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":5,"thoughtsTokenCount":2,"totalTokenCount":1000}}`, 1.5, 1,
+			map[string]int64{"usageMetadata.promptTokenCount": 150, "usageMetadata.candidatesTokenCount": 8, "usageMetadata.thoughtsTokenCount": 3, "usageMetadata.totalTokenCount": 161}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())

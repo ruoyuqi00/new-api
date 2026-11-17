@@ -1107,6 +1107,10 @@ func buildUsageFromGeminiMetadata(metadata dto.GeminiUsageMetadata, fallbackProm
 		CompletionTokens: metadata.CandidatesTokenCount + metadata.ThoughtsTokenCount,
 		TotalTokens:      metadata.TotalTokenCount,
 	}
+	if metadata.PromptTokenCount == 0 && metadata.ToolUsePromptTokenCount == 0 &&
+		metadata.CandidatesTokenCount == 0 && metadata.ThoughtsTokenCount == 0 && metadata.TotalTokenCount == 0 && fallbackPromptTokens > 0 {
+		usage.UsageSource = "estimated"
+	}
 	usage.CompletionTokenDetails.ReasoningTokens = metadata.ThoughtsTokenCount
 	usage.PromptTokensDetails.CachedTokens = metadata.CachedContentTokenCount
 

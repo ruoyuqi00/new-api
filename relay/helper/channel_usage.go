@@ -186,9 +186,13 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 			output = original[totalPath] - input
 		}
 	}
-	// Empty/interim or incomplete reports retain the provider's existing
-	// estimation path. A multiplier is not evidence of authoritative usage.
-	if input+output == 0 || original[totalPath] == 0 || original[totalPath] != input+output {
+	// OpenAI requires a complete report. Gemini also accepts its explicit
+	// input/output components without an aggregate. Empty reports retain the
+	// estimation path; a multiplier is not evidence of authoritative usage.
+	if input+output == 0 {
+		return data, nil
+	}
+	if protocol != "gemini" && (original[totalPath] == 0 || original[totalPath] != input+output) {
 		return data, nil
 	}
 	if cacheRead+cacheWrite > input {
