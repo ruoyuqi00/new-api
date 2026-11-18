@@ -200,9 +200,15 @@ export function PlanForm(props: PlanFormProps) {
     label: group.name,
     value: group.name,
   }))
-  const modelOptions = [
-    ...new Set([...props.options.models, ...(props.plan?.models ?? [])]),
-  ].map((name) => ({ label: name, value: name }))
+  const availableModels = new Set(
+    props.options.groups
+      .filter((group) => groups.includes(group.name))
+      .flatMap((group) => group.models)
+  )
+  const modelOptions = [...availableModels].map((name) => ({
+    label: name,
+    value: name,
+  }))
   // Preserve previously configured groups in the editor when capabilities change.
   for (const group of props.plan?.groups ?? []) {
     if (!groupOptions.some((option) => option.value === group)) {
@@ -254,9 +260,27 @@ export function PlanForm(props: PlanFormProps) {
                 render={({ field }) => (
                   <MultiSelect
                     id='monitor-plan-groups'
+                    closeOnSelect
                     options={groupOptions}
                     selected={field.value}
-                    onChange={field.onChange}
+                    onChange={(nextGroups) => {
+                      field.onChange(nextGroups)
+                      const nextModels = new Set(
+                        props.options.groups
+                          .filter((group) => nextGroups.includes(group.name))
+                          .flatMap((group) => group.models)
+                      )
+                      form.setValue(
+                        'models',
+                        form
+                          .getValues('models')
+                          .filter((model) => nextModels.has(model)),
+                        {
+                          shouldDirty: true,
+                          shouldValidate: form.formState.isSubmitted,
+                        }
+                      )
+                    }}
                     placeholder={t('Select groups')}
                   />
                 )}
@@ -270,7 +294,10 @@ export function PlanForm(props: PlanFormProps) {
                 <FieldError>{t(errors.groups.message)}</FieldError>
               )}
             </Field>
-            <Field data-invalid={Boolean(errors.models)}>
+            <Field
+              data-invalid={Boolean(errors.models)}
+              data-disabled={groups.length === 0}
+            >
               <FieldLabel htmlFor='monitor-plan-models'>
                 {t('Models')}
               </FieldLabel>
@@ -280,16 +307,26 @@ export function PlanForm(props: PlanFormProps) {
                 render={({ field }) => (
                   <MultiSelect
                     id='monitor-plan-models'
+                    closeOnSelect
                     options={modelOptions}
                     selected={field.value}
                     onChange={field.onChange}
                     placeholder={t('Select models')}
+                    disabled={groups.length === 0}
+                    emptyText={t(
+                      'No probe models available for the selected groups'
+                    )}
                   />
                 )}
               />
               {errors.models?.message && (
                 <FieldError>{t(errors.models.message)}</FieldError>
               )}
+              <FieldDescription>
+                {groups.length === 0
+                  ? t('Select groups first to see their available models.')
+                  : t('Models are available in at least one selected group.')}
+              </FieldDescription>
               {unsupportedPairs.length > 0 && (
                 <FieldDescription className='text-warning'>
                   {t('Skipped combinations')}: {unsupportedPairs.join(', ')}

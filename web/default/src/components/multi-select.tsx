@@ -16,6 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import * as React from 'react'
@@ -62,6 +63,8 @@ interface MultiSelectProps {
   id?: string
   /** Disable the entire control. */
   disabled?: boolean
+  /** Close the dropdown after a selection so compact dialogs stay accessible. */
+  closeOnSelect?: boolean
   /**
    * Limits rendered chips while keeping all values selected.
    * Hidden values remain searchable/removable from the dropdown.
@@ -114,6 +117,7 @@ function splitDraft(value: string): { completed: string[]; draft: string } {
  */
 export function MultiSelect(props: MultiSelectProps) {
   const { t } = useTranslation()
+  const { contains } = ComboboxPrimitive.useFilter()
   const placeholder = props.placeholder ?? t('Select items...')
 
   // Anchor the popup to the chips container so its width tracks the entire
@@ -171,6 +175,11 @@ export function MultiSelect(props: MultiSelectProps) {
     }
     return [...set]
   }, [props.options, props.selected, canCreate, trimmedInput])
+  // Base UI freezes its internal query while closing. Keep compact pickers
+  // driven by the current input when the next search reopens them immediately.
+  const filteredItems = props.closeOnSelect
+    ? items.filter((item) => contains(itemToStringLabel(item), trimmedInput))
+    : undefined
 
   const addValues = React.useCallback(
     (values: string[]) => {
@@ -205,6 +214,9 @@ export function MultiSelect(props: MultiSelectProps) {
 
   const handleValueChange = (next: string[]) => {
     props.onChange(next)
+    if (props.closeOnSelect) {
+      setOpen(false)
+    }
     // When an item is picked (multiple mode), Base UI keeps the input but most
     // UX patterns clear it. Clearing once a value is added makes batch picking
     // feel snappier and matches popular chip-style multiselects.
@@ -254,6 +266,7 @@ export function MultiSelect(props: MultiSelectProps) {
     <Combobox
       multiple
       items={items}
+      filteredItems={filteredItems}
       itemToStringLabel={itemToStringLabel}
       value={props.selected}
       onValueChange={handleValueChange}

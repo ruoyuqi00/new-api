@@ -81,7 +81,10 @@ async function prepareMonitor(page: Page, running = false) {
     else if (path === '/api/quality-monitor/options') {
       data = {
         models,
-        groups: [{ name: 'active', models }],
+        groups: [
+          { name: 'active', models },
+          { name: 'claude-only', models: ['claude-opus-5-5'] },
+        ],
         result_scopes: state.history
           ? [{ plan_id: 1, group: 'retired', model: 'gpt-6-astra' }]
           : [],
@@ -198,10 +201,15 @@ test('an admin can select and save a newly discovered GPT model', async ({
   await page.getByRole('tab', { name: 'Monitoring plans', exact: true }).click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await dialog
-    .getByRole('combobox', { name: 'Select models', exact: true })
-    .fill('gpt-6.2-sol')
-  await page.getByRole('option', { name: 'gpt-6.2-sol', exact: true }).click()
+  for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra']) {
+    const input = dialog.getByRole('combobox', {
+      name: 'Select models',
+      exact: true,
+    })
+    await input.click()
+    await input.fill(model)
+    await page.getByRole('option', { name: model, exact: true }).click()
+  }
   await dialog.getByLabel('Plan name', { exact: true }).click()
   const saveButton = dialog.getByRole('button', {
     name: 'Save plan',
@@ -209,5 +217,142 @@ test('an admin can select and save a newly discovered GPT model', async ({
   })
   await expect(saveButton).toBeVisible()
   await saveButton.click()
+  await expect
+    .poll(() => state.plan.models)
+    .toEqual(['gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.2-astra'])
+})
+
+test('model choices open on click and can be selected without typing', async ({
+  page,
+}) => {
+  const state = await prepareMonitor(page)
+  await page.getByRole('tab', { name: 'Monitoring plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('#monitor-plan-models').click()
+  const model = page.getByRole('option', { name: 'gpt-6.2-sol', exact: true })
+  await expect(model).toBeVisible()
+  await model.click()
+  await expect(
+    dialog
+      .locator('[data-slot="combobox-chip"]')
+      .filter({ hasText: 'gpt-6.2-sol' })
+  ).toBeVisible()
+  await dialog.getByLabel('Plan name', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save plan', exact: true }).click()
   await expect.poll(() => state.plan.models).toContain('gpt-6.2-sol')
+})
+
+test('a new plan requires groups before model choices and switches directly between dropdowns', async ({
+  page,
+}) => {
+  await prepareMonitor(page)
+  await page.getByRole('tab', { name: 'Monitoring plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Create plan', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('#monitor-plan-models')).toBeDisabled()
+  await dialog.locator('#monitor-plan-groups').click()
+  await page.getByRole('option', { name: 'claude-only', exact: true }).click()
+  await dialog.locator('#monitor-plan-models').click()
+  await expect(
+    page.getByRole('option', { name: 'claude-opus-5-5', exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('option', { name: 'gpt-6.2-sol', exact: true })
+  ).toHaveCount(0)
+  await page
+    .getByRole('option', { name: 'claude-opus-5-5', exact: true })
+    .click()
+  await expect(
+    dialog
+      .locator('[data-slot="combobox-chip"]')
+      .filter({ hasText: 'claude-opus-5-5' })
+  ).toBeVisible()
+})
+
+test('changing groups removes unavailable selected models and exposes the new group models', async ({
+  page,
+}) => {
+  const state = await prepareMonitor(page)
+  await page.getByRole('tab', { name: 'Monitoring plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const groupInput = dialog.locator('#monitor-plan-groups')
+  const groupChips = groupInput
+    .locator('..')
+    .locator('[data-slot="combobox-chip"]')
+  await groupInput.click()
+  await page.getByRole('option', { name: 'claude-only', exact: true }).click()
+  await dialog.getByLabel('Plan name', { exact: true }).click()
+  for (const group of ['retired', 'active']) {
+    await groupChips.filter({ hasText: group }).getByRole('button').click()
+    await dialog.getByLabel('Plan name', { exact: true }).click()
+  }
+  const modelInput = dialog.locator('#monitor-plan-models')
+  await expect(
+    modelInput.locator('..').locator('[data-slot="combobox-chip"]')
+  ).toHaveCount(0)
+  await modelInput.click()
+  await expect(
+    page.getByRole('option', { name: 'gpt-6-astra', exact: true })
+  ).toHaveCount(0)
+  await page
+    .getByRole('option', { name: 'claude-opus-5-5', exact: true })
+    .click()
+  await dialog.getByLabel('Plan name', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save plan', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(state.plan.groups).toEqual(['claude-only'])
+  expect(state.plan.models).toEqual(['claude-opus-5-5'])
+})
+
+test('model selection remains usable in a short window with production-sized choices', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 650 })
+  const state = await prepareMonitor(page)
+  const models = [
+    'gpt-6-astra',
+    'gpt-6.2-astra',
+    'gpt-6.2-sol',
+    ...Array.from({ length: 18 }, (_, index) => `gpt-6.1-test-${index}`),
+  ]
+  await page.route('**/api/quality-monitor/options', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          models,
+          groups: [
+            { name: 'active', models },
+            ...Array.from({ length: 86 }, (_, index) => ({
+              name: `group-${index}`,
+              models,
+            })),
+          ],
+          result_scopes: [],
+        },
+      },
+    })
+  )
+  await page.reload()
+  await page.getByRole('tab', { name: 'Monitoring plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const modelInput = dialog.locator('#monitor-plan-models')
+  for (const name of ['gpt-6.2-sol', 'gpt-6.1-test-17']) {
+    await modelInput.click()
+    const option = page.getByRole('option', { name, exact: true })
+    await option.scrollIntoViewIfNeeded()
+    await option.click()
+    await expect(modelInput).toHaveAttribute('aria-expanded', 'false')
+  }
+  await dialog.getByLabel('Plan name', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save plan', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(state.plan.models).toEqual([
+    'gpt-6-astra',
+    'gpt-6.2-sol',
+    'gpt-6.1-test-17',
+  ])
 })

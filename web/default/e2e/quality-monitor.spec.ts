@@ -434,11 +434,14 @@ test('probe completion updates results after switching away from plans', async (
     fullPage: true,
   })
   for (const model of monitorModels.slice(2)) {
-    const target = dialog.getByRole('button', { name: model, exact: true })
-    await target.scrollIntoViewIfNeeded()
-    await target.click()
-    await expect(target).toHaveAttribute('aria-pressed', 'true')
+    await dialog.locator('#monitor-plan-models').click()
+    await dialog.locator('#monitor-plan-models').fill(model)
+    await page.getByRole('option', { name: model, exact: true }).click()
+    await expect(
+      dialog.locator('[data-slot="combobox-chip"]').filter({ hasText: model })
+    ).toBeVisible()
   }
+  await dialog.getByLabel('Plan name', { exact: true }).click()
   await page.screenshot({
     path: testInfo.outputPath('claude-targets-light.png'),
     fullPage: true,
