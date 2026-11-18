@@ -391,6 +391,7 @@ func SetApiRouter(router *gin.Engine) {
 			qualityMonitorRoute.POST("/plans", middleware.AdminAuth(), controller.CreateQualityMonitorPlan)
 			qualityMonitorRoute.PUT("/plans/:id", middleware.AdminAuth(), controller.UpdateQualityMonitorPlan)
 			qualityMonitorRoute.DELETE("/plans/:id", middleware.AdminAuth(), controller.DeleteQualityMonitorPlan)
+			qualityMonitorRoute.DELETE("/groups", middleware.AdminAuth(), middleware.CriticalRateLimit(), controller.RemoveQualityMonitorGroup)
 			qualityMonitorRoute.POST("/plans/:id/run", middleware.AdminAuth(), controller.RunQualityMonitorPlan)
 		}
 

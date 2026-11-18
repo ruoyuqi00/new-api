@@ -43,8 +43,8 @@ test('new plan starts paused and unpublished while exposing explicit targets and
   )
   assert.match(markup, /role="combobox"/)
   assert.match(markup, /Select groups/)
-  assert.match(markup, /gpt-6-astra/)
-  assert.match(markup, /gpt-6\.1-sol/)
+  assert.match(markup, /Select models/)
+  assert.match(markup, /id="monitor-plan-models"/)
   assert.match(markup, /Custom interval/)
   assert.match(markup, /Add question/)
   assert.match(

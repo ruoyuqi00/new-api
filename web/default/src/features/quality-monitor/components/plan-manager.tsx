@@ -283,7 +283,7 @@ export function PlanManager(props: {
                   type='button'
                   variant='outline'
                   size='sm'
-                  disabled={save.isPending}
+                  disabled={save.isPending || plan.groups.length === 0}
                   onClick={() =>
                     save.mutate({
                       id: plan.id,
@@ -305,7 +305,12 @@ export function PlanManager(props: {
                   type='button'
                   variant='outline'
                   size='sm'
-                  disabled={run.isPending || isRunning || props.isTaskLoading}
+                  disabled={
+                    run.isPending ||
+                    isRunning ||
+                    props.isTaskLoading ||
+                    plan.groups.length === 0
+                  }
                   onClick={() => run.mutate(plan.id)}
                 >
                   <HugeiconsIcon

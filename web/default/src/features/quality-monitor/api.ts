@@ -89,6 +89,13 @@ export async function deleteQualityMonitorPlan(id: number): Promise<void> {
   await api.delete(`${endpoint}/plans/${id}`)
 }
 
+export async function removeQualityMonitorGroup(input: {
+  group: string
+  clear_history: boolean
+}): Promise<void> {
+  await api.delete(`${endpoint}/groups`, { data: input })
+}
+
 export async function runQualityMonitorPlan(
   id: number
 ): Promise<{ task_id: string; already_running?: boolean }> {

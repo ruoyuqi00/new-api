@@ -86,16 +86,33 @@ export const qualityMonitorPlanSchema = z
       ),
     models: z
       .array(
-        z.enum([
-          'gpt-6-astra',
-          'gpt-6.1-sol',
-          'claude-opus-5-5',
-          'claude-sonnet-5-5',
-          'claude-haiku-5-5',
-        ])
+        z
+          .string()
+          .max(128)
+          .refine(
+            (name) =>
+              [
+                'claude-opus-5-5',
+                'claude-sonnet-5-5',
+                'claude-haiku-5-5',
+              ].includes(name) ||
+              (/^gpt-(?:[5-9]|[1-9][0-9]+)(?:\.[0-9]+)?(?:-[a-z0-9]+)*$/.test(
+                name
+              ) &&
+                ![
+                  'image',
+                  'audio',
+                  'realtime',
+                  'transcribe',
+                  'tts',
+                  'embedding',
+                  'compact',
+                ].some((part) => name.includes(part))),
+            'Select a supported text model'
+          )
       )
       .min(1, 'Select at least one model')
-      .max(5)
+      .max(20, 'Select at most 20 models')
       .refine(
         (values) => new Set(values).size === values.length,
         'Models must be unique'

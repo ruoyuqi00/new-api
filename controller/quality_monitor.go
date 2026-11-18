@@ -179,6 +179,28 @@ func DeleteQualityMonitorPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": nil})
 }
 
+func RemoveQualityMonitorGroup(c *gin.Context) {
+	if !qualityMonitorAdmin(c) {
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<10)
+	var input struct {
+		Group        string `json:"group"`
+		ClearHistory bool   `json:"clear_history"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		qualityMonitorFailure(c, errors.New("invalid monitor group removal"))
+		return
+	}
+	result, err := service.RemoveQualityMonitorGroup(input.Group, input.ClearHistory)
+	if err != nil {
+		qualityMonitorFailure(c, err)
+		return
+	}
+	recordManageAudit(c, "quality_monitor.group_remove", map[string]interface{}{"group": input.Group, "clear_history": input.ClearHistory, "updated_plans": result.UpdatedPlans, "deleted_results": result.DeletedResults})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": result})
+}
+
 func RunQualityMonitorPlan(c *gin.Context) {
 	if !qualityMonitorAdmin(c) {
 		return

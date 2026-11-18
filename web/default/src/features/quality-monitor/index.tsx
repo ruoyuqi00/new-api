@@ -38,6 +38,7 @@ import {
   getQualityMonitorPlans,
   getQualityMonitorResults,
 } from './api'
+import { GroupManager } from './components/group-manager'
 import { PlanManager } from './components/plan-manager'
 import { ResultsHistory } from './components/results-history'
 import { getGalleryGroups } from './lib/gallery-scopes'
@@ -182,6 +183,9 @@ export function QualityMonitor() {
                     {t('Monitoring plans')}
                   </TabsTrigger>
                 )}
+                <TabsTrigger value='groups'>
+                  {t('Monitoring groups')}
+                </TabsTrigger>
               </TabsList>
             )}
             <TabsContent value='results' className='flex flex-col gap-4'>
@@ -329,6 +333,20 @@ export function QualityMonitor() {
                   />
                 )}
             </TabsContent>
+            {isAdmin && (
+              <TabsContent value='groups'>
+                {options.data && plans.data ? (
+                  <GroupManager
+                    options={options.data}
+                    plans={plans.data}
+                    isRunning={isRunning}
+                    isTaskLoading={latestTask.isLoading}
+                  />
+                ) : (
+                  <Skeleton className='h-64 rounded-xl' />
+                )}
+              </TabsContent>
+            )}
             {isAdmin && (
               <TabsContent value='plans'>
                 {options.data && (

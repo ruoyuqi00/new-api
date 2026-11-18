@@ -30,7 +30,7 @@ func qualityMonitorSSE(t *testing.T, event string, payload any) string {
 func TestQualityMonitorReceivesNativeStreamsAndKeepsFullArtwork(t *testing.T) {
 	db := qualityMonitorControllerFixture(t)
 	service.InitHttpClient()
-	withTieredBillingConfig(t, map[string]string{"gpt-6-astra": "tiered_expr", "claude-opus-5-5": "tiered_expr"}, map[string]string{"gpt-6-astra": "p * 2 + c * 8", "claude-opus-5-5": "p * 2 + c * 8"})
+	withTieredBillingConfig(t, map[string]string{"gpt-6-astra": "tiered_expr", "gpt-6.2-astra": "tiered_expr", "gpt-6.2-sol": "tiered_expr", "claude-opus-5-5": "tiered_expr"}, map[string]string{"gpt-6-astra": "p * 2 + c * 8", "gpt-6.2-astra": "p * 2 + c * 8", "gpt-6.2-sol": "p * 2 + c * 8", "claude-opus-5-5": "p * 2 + c * 8"})
 	answer := `<svg xmlns="http://www.w3.org/2000/svg"><desc>` + strings.Repeat("鹈鹕", 30000) + `</desc><circle r="10"/></svg>`
 	for _, protocol := range []struct {
 		model string
@@ -38,6 +38,8 @@ func TestQualityMonitorReceivesNativeStreamsAndKeepsFullArtwork(t *testing.T) {
 		path  string
 	}{
 		{"gpt-6-astra", constant.ChannelTypeOpenAI, "/v1/responses"},
+		{"gpt-6.2-astra", constant.ChannelTypeOpenAI, "/v1/responses"},
+		{"gpt-6.2-sol", constant.ChannelTypeOpenAI, "/v1/responses"},
 		{"claude-opus-5-5", constant.ChannelTypeAnthropic, "/v1/messages"},
 	} {
 		t.Run(protocol.model, func(t *testing.T) {
@@ -47,6 +49,7 @@ func TestQualityMonitorReceivesNativeStreamsAndKeepsFullArtwork(t *testing.T) {
 					return
 				}
 				assert.Equal(t, protocol.path, r.URL.Path)
+				assert.Equal(t, protocol.model, body["model"])
 				assert.Equal(t, true, body["stream"])
 				w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 				fmt.Fprint(w, ": upstream heartbeat\n\n")

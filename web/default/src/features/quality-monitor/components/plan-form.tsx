@@ -200,6 +200,9 @@ export function PlanForm(props: PlanFormProps) {
     label: group.name,
     value: group.name,
   }))
+  const modelOptions = [
+    ...new Set([...props.options.models, ...(props.plan?.models ?? [])]),
+  ].map((name) => ({ label: name, value: name }))
   // Preserve previously configured groups in the editor when capabilities change.
   for (const group of props.plan?.groups ?? []) {
     if (!groupOptions.some((option) => option.value === group)) {
@@ -255,7 +258,6 @@ export function PlanForm(props: PlanFormProps) {
                     selected={field.value}
                     onChange={field.onChange}
                     placeholder={t('Select groups')}
-                    maxVisibleChips={4}
                   />
                 )}
               />
@@ -269,26 +271,20 @@ export function PlanForm(props: PlanFormProps) {
               )}
             </Field>
             <Field data-invalid={Boolean(errors.models)}>
-              <FieldLabel id='monitor-models-label'>{t('Models')}</FieldLabel>
+              <FieldLabel htmlFor='monitor-plan-models'>
+                {t('Models')}
+              </FieldLabel>
               <Controller
                 control={form.control}
                 name='models'
                 render={({ field }) => (
-                  <ToggleGroup
-                    multiple
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    spacing={2}
-                    variant='outline'
-                    aria-labelledby='monitor-models-label'
-                    className='flex-wrap justify-start'
-                  >
-                    {props.options.models.map((model) => (
-                      <ToggleGroupItem key={model} value={model}>
-                        {model}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
+                  <MultiSelect
+                    id='monitor-plan-models'
+                    options={modelOptions}
+                    selected={field.value}
+                    onChange={field.onChange}
+                    placeholder={t('Select models')}
+                  />
                 )}
               />
               {errors.models?.message && (

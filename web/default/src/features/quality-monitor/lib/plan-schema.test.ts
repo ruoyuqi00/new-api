@@ -42,6 +42,36 @@ const validPlan = {
 }
 
 describe('quality monitor plan validation', () => {
+  test('accepts newly discovered GPT targets without a frontend release', () => {
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({
+        ...validPlan,
+        models: [
+          'gpt-6.2-astra',
+          'gpt-6.2-sol',
+          'gpt-6.1-terra',
+          'gpt-5.6-luna',
+          'gpt-6-sol',
+          'gpt-6-astra',
+        ],
+      }).success,
+      true
+    )
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({
+        ...validPlan,
+        models: ['gpt-image-2.6-flare'],
+      }).success,
+      false
+    )
+    assert.equal(
+      qualityMonitorPlanSchema.safeParse({
+        ...validPlan,
+        models: ['gpt-5.5-openai-compact'],
+      }).success,
+      false
+    )
+  })
   test('accepts Claude 5.5 targets alongside GPT while retaining the round limit', () => {
     const models = [
       'gpt-6-astra',

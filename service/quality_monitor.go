@@ -24,6 +24,8 @@ import (
 
 var ErrQualityMonitorBusy = errors.New("a quality monitor run is already active")
 
+var qualityMonitorGPTModel = regexp.MustCompile(`^gpt-(?:[5-9]|[1-9][0-9]+)(?:\.[0-9]+)?(?:-[a-z0-9]+)*$`)
+
 const qualityMonitorMaxTimeoutSeconds = 600
 
 var qualityMonitorNumber = regexp.MustCompile(`^[+-]?[0-9]+(?:\.[0-9]+)?$`)
@@ -51,16 +53,19 @@ func QualityMonitorModels() []string {
 // group/model combinations are persisted as skipped results.
 func QualityMonitorChannelSupported(channelType int, modelName string) bool {
 	apiType, _ := common.ChannelType2APIType(channelType)
-	switch modelName {
-	case "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5":
+	if modelName == "claude-opus-5-5" || modelName == "claude-sonnet-5-5" || modelName == "claude-haiku-5-5" {
 		return apiType == constant.APITypeAnthropic
-	case "gpt-6-astra", "gpt-6.1-sol":
-		// Codex deliberately drops max_output_tokens and therefore cannot honor the
-		// plan's frozen output budget. Do not submit a probe through that adapter.
-		return apiType == constant.APITypeOpenAI
-	default:
+	}
+	if !qualityMonitorGPTModel.MatchString(modelName) {
 		return false
 	}
+	for _, part := range []string{"image", "audio", "realtime", "transcribe", "tts", "embedding", "compact"} {
+		if strings.Contains(modelName, part) {
+			return false
+		}
+	}
+	// Codex drops max_output_tokens and cannot honor the frozen output budget.
+	return apiType == constant.APITypeOpenAI
 }
 
 func GetQualityMonitorOptions(allowedGroups map[string]string) (QualityMonitorOptions, error) {
@@ -71,6 +76,10 @@ func GetQualityMonitorOptions(allowedGroups map[string]string) (QualityMonitorOp
 		return result, err
 	}
 	groups := map[string]map[string]bool{}
+	models := map[string]bool{}
+	for _, name := range result.Models {
+		models[name] = true
+	}
 	for _, a := range abilities {
 		if a.Group == "auto" {
 			continue
@@ -85,8 +94,24 @@ func GetQualityMonitorOptions(allowedGroups map[string]string) (QualityMonitorOp
 		}
 		if QualityMonitorChannelSupported(a.ChannelType, a.Model) {
 			groups[a.Group][a.Model] = true
+			models[a.Model] = true
 		}
 	}
+	additionalModels := make([]string, 0, len(models))
+	for name := range models {
+		known := false
+		for _, existing := range result.Models {
+			if existing == name {
+				known = true
+				break
+			}
+		}
+		if !known {
+			additionalModels = append(additionalModels, name)
+		}
+	}
+	sort.Strings(additionalModels)
+	result.Models = append(result.Models, additionalModels...)
 	names := make([]string, 0, len(groups))
 	for name := range groups {
 		names = append(names, name)
@@ -112,8 +137,8 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 	if len(p.Groups) < 1 || len(p.Groups) > 20 {
 		return errors.New("select 1–20 groups")
 	}
-	if len(p.Models) < 1 || len(p.Models) > len(QualityMonitorModels()) {
-		return errors.New("select 1–5 models")
+	if len(p.Models) < 1 || len(p.Models) > 20 {
+		return errors.New("select 1–20 models")
 	}
 	if len(p.Questions) < 1 || len(p.Questions) > 5 {
 		return errors.New("provide 1–5 questions")
@@ -136,8 +161,12 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 		return errors.New("invalid reasoning effort")
 	}
 	seen := map[string]bool{}
+	options, err := GetQualityMonitorOptions(nil)
+	if err != nil {
+		return err
+	}
 	allowedModels := map[string]bool{}
-	for _, m := range QualityMonitorModels() {
+	for _, m := range options.Models {
 		allowedModels[m] = true
 	}
 	for _, m := range p.Models {
@@ -145,10 +174,6 @@ func ValidateQualityMonitorPlan(p *model.QualityMonitorPlan, existingGroups ...[
 			return errors.New("invalid or duplicate model")
 		}
 		seen[m] = true
-	}
-	options, err := GetQualityMonitorOptions(nil)
-	if err != nil {
-		return err
 	}
 	active := map[string]bool{}
 	for _, g := range options.Groups {
@@ -345,6 +370,9 @@ func StartQualityMonitorRun(planID int) (*model.SystemTask, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(plan.Groups) == 0 || len(plan.Models) == 0 {
+		return nil, errors.New("select at least one monitor group and model")
+	}
 	if active, err := model.GetActiveSystemTask(model.SystemTaskTypeQualityMonitor); err != nil {
 		return nil, err
 	} else if active != nil {
@@ -374,6 +402,26 @@ func RunQualityMonitorTask(ctx context.Context, task *model.SystemTask, runnerID
 	var plan model.QualityMonitorPlan
 	if payload.Plan != nil {
 		plan = *payload.Plan
+		current, err := model.GetQualityMonitorPlan(plan.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		groups := make([]string, 0, len(plan.Groups))
+		for _, selected := range plan.Groups {
+			for _, configured := range current.Groups {
+				if selected == configured {
+					groups = append(groups, selected)
+					break
+				}
+			}
+		}
+		plan.Groups = groups
+		if len(plan.Groups) == 0 {
+			return nil
+		}
 	} else {
 		err := model.DB.Where("enabled = ? AND next_run_at <= ?", true, common.GetTimestamp()).Order("next_run_at asc, id asc").First(&plan).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
