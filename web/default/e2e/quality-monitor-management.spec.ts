@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { expect, test, type Page } from '@playwright/test'
 
-async function prepareMonitor(page: Page, running = false) {
+async function prepareMonitor(page: Page, running = false, role = 10) {
   const plan = {
     id: 1,
     name: 'Reasoning checks',
@@ -49,7 +49,7 @@ async function prepareMonitor(page: Page, running = false) {
     history: true,
     removals: [] as { group: string; clear_history: boolean }[],
   }
-  const user = { id: 1, username: 'monitor-admin', role: 10, group: 'active' }
+  const user = { id: 1, username: 'monitor-admin', role, group: 'active' }
   await page.addInitScript(() => {
     localStorage.setItem('i18nextLng', 'en')
     localStorage.setItem('setup_status_checked', 'true')
@@ -356,3 +356,116 @@ test('model selection remains usable in a short window with production-sized cho
     'gpt-6.1-test-17',
   ])
 })
+
+for (const role of [1, 10]) {
+  test(`results select a group before models and keep repeated selections for role ${role}`, async ({
+    page,
+  }) => {
+    await prepareMonitor(page, false, role)
+    const scopes = [
+      { plan_id: 1, group: 'active', model: 'gpt-6.2-astra' },
+      { plan_id: 1, group: 'active', model: 'gpt-6.2-sol' },
+      { plan_id: 1, group: 'claude-only', model: 'claude-opus-5-5' },
+      { plan_id: 1, group: 'claude-only', model: 'claude-sonnet-5-5' },
+    ]
+    const queries: { group: string; model: string; page: string }[] = []
+    await page.route('**/api/quality-monitor/options', (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            models: scopes.map((scope) => scope.model),
+            groups: [],
+            result_scopes: scopes,
+          },
+        },
+      })
+    )
+    await page.route('**/api/quality-monitor/results?**', (route) => {
+      const params = new URL(route.request().url()).searchParams
+      queries.push({
+        group: params.get('group') ?? '',
+        model: params.get('model') ?? '',
+        page: params.get('page') ?? '',
+      })
+      const items = scopes
+        .filter(
+          (scope) =>
+            scope.group === params.get('group') &&
+            (!params.get('model') || scope.model === params.get('model'))
+        )
+        .map((scope, index) => ({
+          ...scope,
+          id: index + 1,
+          plan_name: 'Reasoning checks',
+          question_id: 'q1',
+          prompt: 'What is 6 times 7?',
+          expected_answer: '42',
+          answer: `42 from ${scope.group} / ${scope.model}`,
+          status: 'passed',
+          duration_ms: 1000,
+          created_at: 1791526432,
+          answer_truncated: false,
+          reasoning_effort: 'high',
+        }))
+      return route.fulfill({
+        json: { success: true, data: { items, total: items.length } },
+      })
+    })
+    await page.reload()
+    const groups = page.getByRole('region', {
+      name: 'Monitored groups',
+      exact: true,
+    })
+    await expect(
+      groups.getByRole('button', { name: 'active', exact: true })
+    ).toBeVisible()
+    const models = page.getByRole('combobox', { name: 'Model', exact: true })
+    await expect(models).toHaveCount(0)
+    expect(queries).toEqual([])
+    await groups.getByRole('button', { name: 'active', exact: true }).click()
+    await expect(models).toBeVisible()
+    for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra', '']) {
+      await models.selectOption(model)
+      await expect(models).toHaveValue(model)
+      await expect
+        .poll(() => queries)
+        .toContainEqual({ group: 'active', model, page: '1' })
+      await expect(page.locator('article')).toHaveCount(model ? 1 : 2)
+      if (model) {
+        await expect(page.locator('article')).toContainText(
+          `42 from active / ${model}`
+        )
+      }
+    }
+    await groups
+      .getByRole('button', { name: 'claude-only', exact: true })
+      .click()
+    await expect(models).toHaveValue('')
+    await expect(models.locator('option')).toHaveText([
+      'All models',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+    ])
+    for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5']) {
+      await models.selectOption(model)
+      await expect(models).toHaveValue(model)
+      await expect
+        .poll(() => queries.at(-1))
+        .toEqual({ group: 'claude-only', model, page: '1' })
+      await expect(page.locator('article')).toHaveCount(1)
+      await expect(page.locator('article')).toContainText(
+        `42 from claude-only / ${model}`
+      )
+    }
+    if (role === 10) {
+      await page
+        .getByRole('combobox', { name: 'Monitoring plan', exact: true })
+        .selectOption('1')
+      await expect(models).toHaveCount(0)
+      await groups.getByRole('button', { name: 'active', exact: true }).click()
+      await expect(models).toHaveValue('')
+      await expect(page.locator('article')).toHaveCount(2)
+    }
+  })
+}

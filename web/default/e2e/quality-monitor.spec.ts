@@ -100,6 +100,10 @@ for (const isAdmin of [false, true]) {
       })
     })
     await page.goto('/quality-monitor')
+    await page
+      .getByRole('region', { name: 'Monitored groups', exact: true })
+      .getByRole('button', { name: 'standard', exact: true })
+      .click()
     const cards = page.locator('article')
     await expect(cards).toHaveCount(2)
     const cardFrame = cards
@@ -175,6 +179,10 @@ for (const isAdmin of [false, true]) {
         },
       ])
       await page.reload()
+      await page
+        .getByRole('region', { name: 'Monitored groups', exact: true })
+        .getByRole('button', { name: 'standard', exact: true })
+        .click()
       await expect(cards).toHaveCount(2)
       await cards
         .first()
@@ -375,6 +383,10 @@ test('probe completion updates results after switching away from plans', async (
   // The first scheduled round can complete entirely between two idle polls.
   taskPresent = true
   hasResult = true
+  await page
+    .getByRole('region', { name: 'Monitored groups', exact: true })
+    .getByRole('button', { name: 'standard', exact: true })
+    .click({ timeout: 12_000 })
   const row = page.locator('article').first()
   await expect(row).toBeVisible({ timeout: 12_000 })
   const modelFilter = page.getByRole('combobox', { name: 'Model', exact: true })
@@ -567,6 +579,10 @@ test('manual review, animated SVG preview and a single selected plan work indepe
     })
   })
   await page.goto('/quality-monitor')
+  await page
+    .getByRole('region', { name: 'Monitored groups', exact: true })
+    .getByRole('button', { name: 'standard', exact: true })
+    .click()
   const cardPreview = page.locator('article iframe').first()
   await expect(cardPreview).toBeVisible()
   await expect(
@@ -642,6 +658,10 @@ test('manual review, animated SVG preview and a single selected plan work indepe
     fullPage: true,
   })
   await page.reload()
+  await page
+    .getByRole('region', { name: 'Monitored groups', exact: true })
+    .getByRole('button', { name: 'standard', exact: true })
+    .click()
   await page.getByRole('button', { name: 'Review answer', exact: true }).click()
   await expect(
     page.getByRole('combobox', { name: 'Review verdict' })
@@ -683,6 +703,10 @@ test('manual review, animated SVG preview and a single selected plan work indepe
   await expect(
     page.getByRole('combobox', { name: 'Monitoring plan', exact: true })
   ).toHaveValue('2')
+  await page
+    .getByRole('region', { name: 'Monitored groups', exact: true })
+    .getByRole('button', { name: 'standard', exact: true })
+    .click()
   await expect.poll(() => selectedFilter).toBe('2')
   await page
     .getByRole('combobox', { name: 'Monitoring plan', exact: true })

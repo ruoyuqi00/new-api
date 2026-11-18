@@ -67,9 +67,9 @@ export function QualityMonitor() {
     () => getGalleryGroups(options.data?.result_scopes, filters.plan_id),
     [options.data?.result_scopes, filters.plan_id]
   )
-  const selectedGroup =
-    galleryGroups.find((group) => group.name === filters.group) ??
-    galleryGroups[0]
+  const selectedGroup = galleryGroups.find(
+    (group) => group.name === filters.group
+  )
   const selectedModel = selectedGroup?.models.includes(filters.model)
     ? filters.model
     : ''
@@ -199,15 +199,17 @@ export function QualityMonitor() {
                       className='w-full'
                       id='quality-plan-filter'
                       value={filters.plan_id ?? ''}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const planID =
+                          Number(event.currentTarget.value) || undefined
                         setFilters((previous) => ({
                           ...previous,
-                          plan_id: Number(event.target.value) || undefined,
+                          plan_id: planID,
                           group: '',
                           model: '',
                           page: 1,
                         }))
-                      }
+                      }}
                     >
                       <NativeSelectOption value=''>
                         {t('All plans')}
@@ -215,35 +217,6 @@ export function QualityMonitor() {
                       {plans.data?.map((plan) => (
                         <NativeSelectOption key={plan.id} value={plan.id}>
                           {plan.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                )}
-                {selectedGroup && selectedGroup.models.length > 1 && (
-                  <Field className='sm:max-w-xs'>
-                    <FieldLabel htmlFor='quality-model-filter'>
-                      {t('Model')}
-                    </FieldLabel>
-                    <NativeSelect
-                      className='w-full'
-                      id='quality-model-filter'
-                      value={selectedModel}
-                      onChange={(event) =>
-                        setFilters((previous) => ({
-                          ...previous,
-                          group: selectedGroup.name,
-                          model: event.target.value,
-                          page: 1,
-                        }))
-                      }
-                    >
-                      <NativeSelectOption value=''>
-                        {t('All models')}
-                      </NativeSelectOption>
-                      {selectedGroup.models.map((model) => (
-                        <NativeSelectOption key={model} value={model}>
-                          {model}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -298,6 +271,43 @@ export function QualityMonitor() {
                   )}
                 </div>
               )}
+              {!selectedGroup && galleryGroups.length > 0 && (
+                <p role='status' className='text-muted-foreground text-sm'>
+                  {t(
+                    'Select a monitored group to view its models and results.'
+                  )}
+                </p>
+              )}
+              {selectedGroup && (
+                <Field className='sm:max-w-xs'>
+                  <FieldLabel htmlFor='quality-model-filter'>
+                    {t('Model')}
+                  </FieldLabel>
+                  <NativeSelect
+                    className='w-full'
+                    id='quality-model-filter'
+                    value={selectedModel}
+                    onChange={(event) => {
+                      const model = event.currentTarget.value
+                      setFilters((previous) => ({
+                        ...previous,
+                        group: selectedGroup.name,
+                        model,
+                        page: 1,
+                      }))
+                    }}
+                  >
+                    <NativeSelectOption value=''>
+                      {t('All models')}
+                    </NativeSelectOption>
+                    {selectedGroup.models.map((model) => (
+                      <NativeSelectOption key={model} value={model}>
+                        {model}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
               {(options.isLoading || results.isLoading) && (
                 <Skeleton className='h-64 rounded-xl' />
               )}
@@ -319,7 +329,8 @@ export function QualityMonitor() {
               {!options.isLoading &&
                 !options.isError &&
                 !results.isLoading &&
-                !results.isError && (
+                !results.isError &&
+                (selectedGroup !== undefined || galleryGroups.length === 0) && (
                   <ResultsHistory
                     items={items}
                     total={results.data?.total ?? 0}
