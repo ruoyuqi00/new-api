@@ -764,14 +764,19 @@ func FormatClaudeResponseInfo(claudeResponse *dto.ClaudeResponse, oaiResponse *d
 			if claudeResponse.Usage.CacheReadInputTokens > 0 {
 				claudeInfo.Usage.PromptTokensDetails.CachedTokens = claudeResponse.Usage.CacheReadInputTokens
 			}
-			if claudeResponse.Usage.CacheCreationInputTokens > 0 {
+			if claudeResponse.Usage.CacheCreationInputTokens > 0 || claudeResponse.Usage.CacheCreation != nil {
 				claudeInfo.Usage.PromptTokensDetails.CachedCreationTokens = claudeResponse.Usage.CacheCreationInputTokens
 			}
-			if cacheCreation5m := claudeResponse.Usage.GetCacheCreation5mTokens(); cacheCreation5m > 0 {
-				claudeInfo.Usage.ClaudeCacheCreation5mTokens = cacheCreation5m
-			}
-			if cacheCreation1h := claudeResponse.Usage.GetCacheCreation1hTokens(); cacheCreation1h > 0 {
-				claudeInfo.Usage.ClaudeCacheCreation1hTokens = cacheCreation1h
+			if claudeResponse.Usage.CacheCreation != nil {
+				claudeInfo.Usage.ClaudeCacheCreation5mTokens = claudeResponse.Usage.GetCacheCreation5mTokens()
+				claudeInfo.Usage.ClaudeCacheCreation1hTokens = claudeResponse.Usage.GetCacheCreation1hTokens()
+			} else {
+				if cacheCreation5m := claudeResponse.Usage.GetCacheCreation5mTokens(); cacheCreation5m > 0 {
+					claudeInfo.Usage.ClaudeCacheCreation5mTokens = cacheCreation5m
+				}
+				if cacheCreation1h := claudeResponse.Usage.GetCacheCreation1hTokens(); cacheCreation1h > 0 {
+					claudeInfo.Usage.ClaudeCacheCreation1hTokens = cacheCreation1h
+				}
 			}
 			if claudeResponse.Usage.OutputTokens > 0 {
 				claudeInfo.Usage.CompletionTokens = claudeResponse.Usage.OutputTokens
@@ -827,6 +832,23 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		maybeMarkClaudeRefusal(c, *claudeResponse.Delta.StopReason)
 	}
 	formatted := FormatClaudeResponseInfo(&claudeResponse, nil, claudeInfo)
+	if formatted && (claudeResponse.Type == "message_start" || claudeResponse.Type == "message_delta") {
+		// The response boundary tracks presence, so an explicit zero replaces
+		// the earlier cumulative value just like a positive terminal count.
+		if claudeInfo.cacheUsage.usageKnown[0] {
+			claudeInfo.Usage.PromptTokens = int(claudeInfo.cacheUsage.usageCounts[0])
+		}
+		if claudeInfo.cacheUsage.usageKnown[1] {
+			claudeInfo.Usage.CompletionTokens = int(claudeInfo.cacheUsage.usageCounts[1])
+		}
+		if claudeInfo.cacheUsage.usageKnown[2] {
+			claudeInfo.Usage.PromptTokensDetails.CachedTokens = int(claudeInfo.cacheUsage.usageCounts[2])
+		}
+		if claudeInfo.cacheUsage.usageKnown[3] {
+			claudeInfo.Usage.PromptTokensDetails.CachedCreationTokens = int(claudeInfo.cacheUsage.usageCounts[3])
+		}
+		claudeInfo.Usage.TotalTokens = claudeInfo.Usage.PromptTokens + claudeInfo.Usage.CompletionTokens
+	}
 	if claudeResponse.Type == "message_start" && claudeResponse.Message != nil && claudeResponse.Message.Usage != nil {
 		info.MarkStreamAuthoritativeUsage()
 	}

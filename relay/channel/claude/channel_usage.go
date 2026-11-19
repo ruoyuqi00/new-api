@@ -15,10 +15,12 @@ import (
 )
 
 type channelCacheUsage struct {
-	total       int64
-	totalKnown  bool
-	buckets     [2]int64
-	usageCounts [4]int64 // uncached input, output, adjusted cache read/write
+	total        int64
+	totalKnown   bool
+	buckets      [2]int64
+	bucketsKnown bool
+	usageCounts  [4]int64 // uncached input, output, adjusted cache read/write
+	usageKnown   [4]bool
 }
 
 // Adjust usage once, at the upstream response boundary. The resulting counts
@@ -30,9 +32,6 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 	}
 	cacheMultiplier := info.ChannelSetting.GetClaudeCacheTokenMultiplier()
 	inputOutputMultiplier := info.ChannelSetting.GetClaudeInputOutputTokenMultiplier()
-	if cacheMultiplier == 1 && inputOutputMultiplier == 1 {
-		return data, nil
-	}
 	var audit map[string]any
 	if value, ok := common.GetContextKeyType[map[string]any](c, constant.ContextKeyClaudeUsageAdjustment); ok {
 		audit = value
@@ -102,8 +101,9 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 		if err := cache.reconcile(cacheOriginal, cacheAdjusted, cumulative, cacheMultiplier); err != nil {
 			return "", err
 		}
-		if cacheMultiplier != 1 {
-			for path, count := range cacheAdjusted {
+		for path, count := range cacheAdjusted {
+			value := usage.Get(path)
+			if cacheMultiplier != 1 || !value.Exists() || value.Int() != count {
 				adjusted[path] = count
 			}
 		}
@@ -119,7 +119,14 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 		if err := cache.validateUsageTotal(usage, effectiveAdjusted, cumulative, cacheMultiplier); err != nil {
 			return "", err
 		}
-		if len(original) == 0 {
+		if cumulative {
+			for index, path := range []string{"input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {
+				if cache.usageKnown[index] {
+					adjusted[path] = cache.usageCounts[index]
+				}
+			}
+		}
+		if len(adjusted) == 0 {
 			continue
 		}
 		for path, count := range adjusted {
@@ -133,15 +140,25 @@ func adjustChannelCacheUsage(c *gin.Context, info *relaycommon.RelayInfo, cache 
 		if root == "message.usage" {
 			auditRoot = "message_start_usage"
 		}
-		audit["upstream"].(map[string]any)[auditRoot] = original
-		audit["adjusted"].(map[string]any)[auditRoot] = adjusted
-		common.SetContextKey(c, constant.ContextKeyClaudeUsageAdjustment, audit)
+		if cacheMultiplier != 1 || inputOutputMultiplier != 1 {
+			auditAdjusted := make(map[string]int64, len(adjusted))
+			for path, count := range adjusted {
+				if inputOutputMultiplier == 1 && (path == "input_tokens" || path == "output_tokens") {
+					continue
+				}
+				auditAdjusted[path] = count
+			}
+			audit["upstream"].(map[string]any)[auditRoot] = original
+			audit["adjusted"].(map[string]any)[auditRoot] = auditAdjusted
+			common.SetContextKey(c, constant.ContextKeyClaudeUsageAdjustment, audit)
+		}
 	}
 	return data, nil
 }
 
-// Reconcile the aggregate with the individually rounded TTL buckets, even if
-// a cumulative delta repeats the aggregate but omits some or all buckets.
+// Reconcile raw cumulative reports before rounding. A terminal aggregate-only
+// correction replaces the earlier total; it must also replace the TTL split
+// sent downstream and used for settlement, including explicit zero buckets.
 func (cache *channelCacheUsage) reconcile(original, adjusted map[string]int64, cumulative bool, multiplier float64) error {
 	if !cumulative {
 		*cache = channelCacheUsage{}
@@ -151,6 +168,7 @@ func (cache *channelCacheUsage) reconcile(original, adjusted map[string]int64, c
 	}
 	wasComplete := !cache.totalKnown || cache.total == cache.buckets[0]+cache.buckets[1]
 	updatedBucket := false
+	var presentBuckets [2]bool
 	for i, fields := range [][2]string{
 		{"cache_creation.ephemeral_5m_input_tokens", "claude_cache_creation_5_m_tokens"},
 		{"cache_creation.ephemeral_1h_input_tokens", "claude_cache_creation_1_h_tokens"},
@@ -162,10 +180,10 @@ func (cache *channelCacheUsage) reconcile(original, adjusted map[string]int64, c
 				adjusted[fields[0]] = adjusted[fields[1]]
 			}
 		}
-		// The adapter retains earlier positive usage when a delta omits it or
-		// reports zero. Keep the raw buckets under the same accumulation rules.
-		if exists && (!cumulative || count > 0) {
+		if exists {
+			presentBuckets[i] = true
 			cache.buckets[i] = count
+			cache.bucketsKnown = true
 			updatedBucket = true
 		}
 	}
@@ -175,14 +193,33 @@ func (cache *channelCacheUsage) reconcile(original, adjusted map[string]int64, c
 	}
 	const totalField = "cache_creation_input_tokens"
 	total, updatedTotal := original[totalField]
-	updatedTotal = updatedTotal && (!cumulative || total > 0)
 	if updatedTotal {
 		cache.total, cache.totalKnown = total, true
 	} else if updatedBucket && wasComplete {
 		cache.total, cache.totalKnown = a+b, true
 	}
-	if a+b == 0 || a+b != cache.total || (!updatedBucket && !updatedTotal) {
+	if !cache.bucketsKnown {
 		return nil
+	}
+	if presentBuckets[0] && presentBuckets[1] && a+b > cache.total {
+		// Both TTL values came from this frame. Do not truncate explicitly
+		// reported writes to a contradictory smaller aggregate.
+		cache.total, cache.totalKnown = a+b, true
+	}
+	if cache.totalKnown && cache.total != a+b {
+		if cumulative && !updatedBucket && a == 0 && b > 0 {
+			// The stream established only 1h writes. A new aggregate is still
+			// 1h usage, rather than an unexplained remainder billed at 5m.
+			b = cache.total
+		} else if cumulative && !updatedBucket && b == 0 {
+			a = cache.total
+		} else {
+			// Preserve the explicitly reported 1h component where possible;
+			// the unclassified remainder uses the existing 5m fallback.
+			b = min(b, cache.total)
+			a = cache.total - b
+		}
+		cache.buckets = [2]int64{a, b}
 	}
 	scaledA, errA := multiplyCacheTokenCount(a, multiplier)
 	scaledB, errB := multiplyCacheTokenCount(b, multiplier)
@@ -190,6 +227,13 @@ func (cache *channelCacheUsage) reconcile(original, adjusted map[string]int64, c
 		return fmt.Errorf("upstream token count exceeds supported range")
 	}
 	adjusted[totalField] = scaledA + scaledB
+	adjusted["cache_creation.ephemeral_5m_input_tokens"] = scaledA
+	adjusted["cache_creation.ephemeral_1h_input_tokens"] = scaledB
+	for path, count := range map[string]int64{"claude_cache_creation_5_m_tokens": scaledA, "claude_cache_creation_1_h_tokens": scaledB} {
+		if _, exists := original[path]; exists {
+			adjusted[path] = count
+		}
+	}
 	return nil
 }
 
@@ -224,8 +268,9 @@ func (cache *channelCacheUsage) validateUsageTotal(usage gjson.Result, adjusted 
 				}
 			}
 		}
-		if exists && (!cumulative || count > 0) {
+		if exists {
 			cache.usageCounts[index] = count
+			cache.usageKnown[index] = true
 		}
 	}
 	a, errA := multiplyCacheTokenCount(cache.buckets[0], multiplier)
