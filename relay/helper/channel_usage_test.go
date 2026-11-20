@@ -106,3 +106,33 @@ func TestChannelUsageRejectsInvalidCountsBeforeScaling(t *testing.T) {
 		assert.Zero(t, info.UsageAdjustmentMaxTokens)
 	}
 }
+
+func TestSeparateReasoningNormalizationIsLimitedToXAI(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		channel    int
+		want       string
+	}{
+		{"OpenAI contradictory total stays untrusted", `{"usage":{"prompt_tokens":32,"completion_tokens":9,"total_tokens":135,"completion_tokens_details":{"reasoning_tokens":94}}}`, constant.ChannelTypeOpenAI, ""},
+		{"xAI unexplained total stays untrusted", `{"usage":{"prompt_tokens":32,"completion_tokens":9,"total_tokens":136,"completion_tokens_details":{"reasoning_tokens":94}}}`, constant.ChannelTypeXai, ""},
+		{"xAI Responses separate reasoning", `{"response":{"usage":{"input_tokens":32,"output_tokens":9,"total_tokens":135,"output_tokens_details":{"reasoning_tokens":94}}}}`, constant.ChannelTypeXai, "response.usage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			factor := 1.5
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: tc.channel, ChannelSetting: dto.ChannelSettings{ClaudeInputOutputTokenMultiplier: &factor}}}
+			response := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(tc.body))}
+			AdjustChannelUsageResponse(ctx, info, response)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			if tc.want == "" {
+				assert.JSONEq(t, tc.body, string(body))
+				return
+			}
+			assert.EqualValues(t, 48, gjson.GetBytes(body, tc.want+".input_tokens").Int())
+			assert.EqualValues(t, 155, gjson.GetBytes(body, tc.want+".output_tokens").Int())
+			assert.EqualValues(t, 203, gjson.GetBytes(body, tc.want+".total_tokens").Int())
+			assert.EqualValues(t, 141, gjson.GetBytes(body, tc.want+".output_tokens_details.reasoning_tokens").Int())
+		})
+	}
+}

@@ -105,7 +105,7 @@ func xAIStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			candidate := *xAIResp.Usage
 			candidate.CompletionTokens = candidate.TotalTokens - candidate.PromptTokens
 			candidate.CompletionTokenDetails.TextTokens = candidate.CompletionTokens - candidate.CompletionTokenDetails.ReasoningTokens
-			if service.ValidGPTTextUsage(&candidate) {
+			if service.ValidGPTTextUsage(&candidate, info) {
 				containStreamUsage = true
 				usage = &candidate
 				usage.UsageSource = "upstream"
@@ -158,7 +158,7 @@ func xAIHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response
 	if xaiResponse.Usage != nil {
 		xaiResponse.Usage.CompletionTokens = xaiResponse.Usage.TotalTokens - xaiResponse.Usage.PromptTokens
 		xaiResponse.Usage.CompletionTokenDetails.TextTokens = xaiResponse.Usage.CompletionTokens - xaiResponse.Usage.CompletionTokenDetails.ReasoningTokens
-		usageValid = service.ValidGPTTextUsage(xaiResponse.Usage)
+		usageValid = service.ValidGPTTextUsage(xaiResponse.Usage, info)
 	}
 	if !usageValid {
 		info.PreservePreConsumedQuota = true

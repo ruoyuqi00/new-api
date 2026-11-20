@@ -185,6 +185,18 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 		if output == 0 && original[totalPath] > input {
 			output = original[totalPath] - input
 		}
+	} else if info.ChannelType == constant.ChannelTypeXai {
+		// xAI may report visible output separately from reasoning, while the
+		// aggregate includes both. Normalize only that documented identity;
+		// OpenAI-style reports that already include reasoning stay unchanged.
+		reasoningPath := "completion_tokens_details.reasoning_tokens"
+		if outputPath == "output_tokens" {
+			reasoningPath = "output_tokens_details.reasoning_tokens"
+		}
+		reasoning := original[reasoningPath]
+		if original[totalPath] == input+output+reasoning {
+			output += reasoning
+		}
 	}
 	// OpenAI requires a complete report. Gemini also accepts its explicit
 	// input/output components without an aggregate. Empty reports retain the
