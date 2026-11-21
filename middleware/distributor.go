@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -113,8 +114,19 @@ func Distribute() func(c *gin.Context) {
 				}
 
 				preferredChannelID, affinityFound := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup)
-				channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup)
-				channelContextReady = channel != nil
+				socketSession := relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context())
+				pinnedSocket := socketSession != nil && socketSession.PinnedChannelID() > 0
+				if pinnedSocket {
+					channel, selectGroup, err = responsesSocketPinnedChannel(c, socketSession.PinnedChannelID(), usingGroup, modelRequest.Model)
+					if err != nil {
+						abortWithOpenAiMessage(c, http.StatusForbidden, err.Error(), types.ErrorCodeInvalidRequest)
+						return
+					}
+					selectedByAffinity = true
+				} else {
+					channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup)
+					channelContextReady = channel != nil
+				}
 				if channel == nil && affinityFound {
 					affinityUsable := false
 					affinityTemporarilyUnavailable := false
@@ -186,6 +198,10 @@ func Distribute() func(c *gin.Context) {
 				}
 
 				if channel == nil {
+					if pinnedSocket {
+						abortWithOpenAiMessage(c, http.StatusTooManyRequests, "Responses WebSocket channel is unavailable; reconnect", types.ErrorCodeGetChannelFailed)
+						return
+					}
 					retryParam := &service.RetryParam{
 						Ctx:               c,
 						ModelName:         modelRequest.Model,
@@ -262,6 +278,12 @@ func Distribute() func(c *gin.Context) {
 				return
 			}
 		}
+		if relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context()) != nil && channel != nil &&
+			(!channel.GetSetting().ResponsesWebSocketEnabled || channel.Type != constant.ChannelTypeOpenAI) {
+			service.ReleaseCurrentChannelPoolLease(c)
+			abortWithOpenAiMessage(c, http.StatusBadRequest, "Responses WebSocket is not enabled for this channel", types.ErrorCodeInvalidRequest)
+			return
+		}
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())
 		if channel != nil && !channelContextReady {
 			if setupErr := SetupContextForSelectedChannel(c, channel, modelRequest.Model); setupErr != nil {
@@ -280,6 +302,28 @@ func Distribute() func(c *gin.Context) {
 			service.RecordChannelAffinity(c, channel.Id)
 		}
 	}
+}
+
+func responsesSocketPinnedChannel(c *gin.Context, channelID int, group, modelName string) (*model.Channel, string, error) {
+	channel, err := model.CacheGetChannel(channelID)
+	if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled || !channel.GetSetting().ResponsesWebSocketEnabled {
+		return nil, "", errors.New("Responses WebSocket channel is unavailable; reconnect")
+	}
+	groups := []string{group}
+	if group == "auto" {
+		groups = service.GetUserAutoGroup(common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+	}
+	for _, candidate := range groups {
+		if !model.IsChannelEnabledForGroupModel(candidate, modelName, channelID) ||
+			!model.ChannelProtocolAffinityAllowed(channel, candidate, modelName, c.Request.URL.Path) {
+			continue
+		}
+		if group == "auto" {
+			common.SetContextKey(c, constant.ContextKeyAutoGroup, candidate)
+		}
+		return channel, candidate, nil
+	}
+	return nil, "", errors.New("Responses WebSocket channel cannot serve this model in the current group; reconnect")
 }
 
 // channelSupportsRequestPath reports whether a channel can serve the request path.

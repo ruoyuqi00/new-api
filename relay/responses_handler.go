@@ -24,6 +24,10 @@ import (
 
 func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
+	socketSession := relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context())
+	if socketSession != nil && (!info.ChannelSetting.ResponsesWebSocketEnabled || info.ApiType != appconstant.APITypeOpenAI) {
+		return types.NewErrorWithStatusCode(fmt.Errorf("Responses WebSocket is not enabled for this channel"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
 	if info.RelayMode == relayconstant.RelayModeResponsesCompact {
 		switch info.ApiType {
 		case appconstant.APITypeOpenAI, appconstant.APITypeCodex:
@@ -180,6 +184,11 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		requestBody = body
 	}
 
+	if socketSession != nil {
+		// A response.create accepted by a persistent upstream must never be
+		// retried against another connection or account.
+		info.ResponsesStreamRetryDisabled = true
+	}
 	var httpResp *http.Response
 	if appconstant.StreamUsageDrainEnabled && info.IsStream {
 		info.EnableStreamRecovery()
@@ -208,6 +217,40 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		defer info.FinishStreamRecovery()
 	}
 
+	if socketSession != nil && relaycommon.ResponsesWebSocketWarmup(c.Request) && httpResp != nil {
+		warmupData, readErr := io.ReadAll(io.LimitReader(httpResp.Body, relaycommon.ResponsesWebSocketMaxMessageBytes+1))
+		_ = httpResp.Body.Close()
+		if readErr != nil || len(warmupData) > relaycommon.ResponsesWebSocketMaxMessageBytes {
+			return types.NewErrorWithStatusCode(fmt.Errorf("Responses WebSocket warmup did not complete"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		confirmedEmpty := false
+		for _, line := range strings.Split(string(warmupData), "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			frame := strings.TrimPrefix(line, "data: ")
+			if event := gjson.Get(frame, "type").String(); event != "response.completed" && event != "response.done" {
+				continue
+			}
+			response := gjson.Get(frame, "response")
+			confirmedEmpty = response.Get("usage.input_tokens").Int() == 0 && response.Get("usage.output_tokens").Int() == 0 && response.Get("usage.total_tokens").Int() == 0 && len(response.Get("output").Array()) == 0
+		}
+		if confirmedEmpty {
+			if info.Billing != nil {
+				info.Billing.Refund(c)
+			}
+			for _, line := range strings.Split(string(warmupData), "\n") {
+				if strings.HasPrefix(line, "data: ") {
+					if err := helper.StringData(c, strings.TrimPrefix(line, "data: ")); err != nil {
+						return types.NewError(err, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+					}
+				}
+			}
+			return nil
+		}
+		// Unexpected positive usage still goes through normal settlement.
+		httpResp.Body = io.NopCloser(strings.NewReader(string(warmupData)))
+	}
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
 	if newAPIError != nil {
 		if newAPIError.GetErrorCode() == types.ErrorCodeUpstreamStreamRetry {

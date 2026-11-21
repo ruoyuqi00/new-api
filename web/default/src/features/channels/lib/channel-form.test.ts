@@ -132,6 +132,7 @@ describe('Claude cache multiplier channel form', () => {
     future_flag: { preserve: true },
     claude_cache_token_multiplier: 1.2,
     claude_input_output_token_multiplier: 1.3,
+    responses_websocket_enabled: true,
   }
   const channel = {
     id: 2695,
@@ -148,6 +149,7 @@ describe('Claude cache multiplier channel form', () => {
     const defaults = transformChannelToFormDefaults(channel)
     assert.equal(defaults.claude_cache_token_multiplier, 1.2)
     assert.equal(defaults.claude_input_output_token_multiplier, 1.3)
+    assert.equal(defaults.responses_websocket_enabled, true)
     const update = transformFormDataToUpdatePayload(
       { ...defaults, remark: 'unrelated edit' },
       channel.id

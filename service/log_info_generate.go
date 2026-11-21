@@ -44,6 +44,9 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	other["cache_ratio"] = cacheRatio
 	other["model_price"] = modelPrice
 	other["user_group_ratio"] = userGroupRatio
+	if ctx != nil && ctx.Request != nil && relaycommon.ResponsesWebSocketSessionFromContext(ctx.Request.Context()) != nil {
+		other["request_transport"] = "websocket"
+	}
 	startTime := relayInfo.GetLatencyStartTime()
 	other["frt"] = float64(relayInfo.FirstResponseTime.UnixMilli() - startTime.UnixMilli())
 	if startTime.After(relayInfo.StartTime) && relayInfo.FirstResponseTime.Before(startTime) {

@@ -70,6 +70,11 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 	{
 		playgroundRouter.POST("/chat/completions", controller.Playground)
 	}
+	responsesSocketRouter := router.Group("/v1")
+	responsesSocketRouter.Use(middleware.RouteTag("relay"), middleware.SystemPerformanceCheck(), middleware.TokenAuth())
+	responsesSocketRouter.GET("/responses", func(c *gin.Context) {
+		controller.RelayResponsesWebSocket(c, router)
+	})
 	relayV1Router := router.Group("/v1")
 	relayV1Router.Use(middleware.RouteTag("relay"))
 	relayV1Router.Use(middleware.SystemPerformanceCheck())

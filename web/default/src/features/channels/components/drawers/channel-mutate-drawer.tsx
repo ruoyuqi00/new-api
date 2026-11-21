@@ -280,6 +280,7 @@ const SENSITIVE_FORM_FIELDS = [
   'claude_cache_token_multiplier',
   'claude_input_output_token_multiplier',
   'pass_through_body_enabled',
+  'responses_websocket_enabled',
   'system_prompt',
   'system_prompt_override',
   'allow_service_tier',
@@ -341,6 +342,7 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.force_format ||
     values.thinking_to_content ||
     values.pass_through_body_enabled ||
+    values.responses_websocket_enabled ||
     values.system_prompt_override ||
     values.ignore_client_max_output_tokens ||
     values.claude_beta_query ||
@@ -4154,6 +4156,27 @@ export function ChannelMutateDrawer({
                                   </FormItem>
                                 )}
                               />
+                              {currentType === 1 && (
+                                <FormField
+                                  control={form.control}
+                                  name='responses_websocket_enabled'
+                                  render={({ field }) => (
+                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
+                                      <div className='space-y-0.5'>
+                                        <FormLabel>
+                                          {t('Responses WebSocket passthrough')}
+                                        </FormLabel>
+                                        <FormDescription>
+                                          {t('Allow persistent Responses WebSocket connections. The upstream must support WebSocket mode. Each response is billed separately.')}
+                                        </FormDescription>
+                                      </div>
+                                      <FormControl>
+                                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+                              )}
                             </div>
 
                             <FormField

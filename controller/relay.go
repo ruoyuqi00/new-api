@@ -353,6 +353,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		service.ReleaseCurrentChannelPoolLease(c)
 
+		if relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context()) != nil {
+			break
+		}
 		retryAction := gatewayRetry.next(c, relayInfo, newAPIError, channel.Id, common.RetryTimes-retryParam.GetRetry())
 		if retryAction == gptGatewayRetryStop || retryAction == gptGatewayRetryLegacy && !shouldRetryRelayOutcome(c, relayInfo, newAPIError, common.RetryTimes-retryParam.GetRetry()) {
 			break
