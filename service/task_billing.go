@@ -43,6 +43,13 @@ func FinalizePersistedTaskSubmissionBilling(c *gin.Context, info *relaycommon.Re
 	if info == nil || info.TaskRelayInfo == nil || info.PublicTaskID == "" || !info.TaskRelayInfo.SubmissionIntentPersisted {
 		return fmt.Errorf("missing public task submission identity")
 	}
+	var persisted model.Task
+	if err := model.DB.Select("lifecycle").Where("submission_key = ?", info.PublicTaskID).First(&persisted).Error; err != nil {
+		return err
+	}
+	if persisted.Lifecycle == model.TaskLifecycleMoonV1 {
+		return nil
+	}
 	billingState, err := model.GetTaskSubmissionBillingState(info.PublicTaskID)
 	if err != nil {
 		return err
@@ -325,6 +332,10 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	if task == nil {
 		return false
 	}
+	if task.Lifecycle == model.TaskLifecycleMoonV1 {
+		task.FailReason = reason
+		return settleMoonTaskBilling(ctx, task, 0, false) == nil
+	}
 	if task.SubmissionKey != nil {
 		logger.LogWarn(ctx, fmt.Sprintf("skip refund for upstream-charged task %s", task.TaskID))
 		return false
@@ -374,6 +385,12 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 // actualQuota 是任务完成后的实际应扣额度，与预扣额度 (task.Quota) 做差额结算。
 // reason 用于日志记录（例如 "token重算" 或 "adaptor调整"）。
 func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int, reason string, quotaClamps ...*common.QuotaClamp) {
+	if task != nil && task.Lifecycle == model.TaskLifecycleMoonV1 {
+		if err := settleMoonTaskBilling(ctx, task, actualQuota, true); err != nil {
+			logger.LogError(ctx, fmt.Sprintf("Moon settlement pending for %s: %v", task.TaskID, err))
+		}
+		return
+	}
 	if task == nil || actualQuota <= 0 {
 		return
 	}

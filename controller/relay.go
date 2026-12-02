@@ -782,6 +782,25 @@ func RelayTask(c *gin.Context) {
 
 	var result *relay.TaskSubmitResult
 	var taskErr *dto.TaskError
+	initialChannelMeta := relayInfo.ChannelMeta
+	relayInfo.InitChannelMeta(c)
+	replay, beginErr := service.BeginMoonVideoIdempotency(c, relayInfo)
+	relayInfo.ChannelMeta = initialChannelMeta
+	if beginErr != nil {
+		service.ReleaseCurrentChannelPoolLease(c)
+		respondTaskError(c, beginErr)
+		return
+	}
+	if replay != nil {
+		service.ReleaseCurrentChannelPoolLease(c)
+		respondMoonVideoReplay(c, replay)
+		return
+	}
+	defer func() {
+		if err := service.FinishMoonVideoIdempotency(c, relayInfo, taskErr); err != nil {
+			common.SysError(fmt.Sprintf("persist Moon submission identity failed (task_id=%s)", relayInfo.PublicTaskID))
+		}
+	}()
 
 	retryParam := &service.RetryParam{
 		Ctx:         c,

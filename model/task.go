@@ -5,12 +5,14 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	commonRelay "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 	"gorm.io/gorm"
 )
 
@@ -64,7 +66,14 @@ const (
 // do not receive automatic refunds from tasks covered by reconciliation.
 const TaskRefundLegacyCutoff int64 = 1740182400 // 2025-02-22 00:00:00 UTC
 
+const TaskLifecycleMoonV1 = "moon_v1"
+
 type Task struct {
+	Lifecycle                    string                      `json:"-" gorm:"type:varchar(20);index"`
+	MoonReservedAt               *int64                      `json:"-"`
+	MoonSettledAt                *int64                      `json:"-"`
+	MoonReservedQuota            int                         `json:"-"`
+	MoonNextPollAt               int64                       `json:"-" gorm:"index"`
 	SubmissionKey                *string                     `json:"-" gorm:"type:varchar(191);uniqueIndex:idx_tasks_submission_key"`
 	SubmissionBillingState       *TaskSubmissionBillingState `json:"-" gorm:"type:varchar(20);index:idx_tasks_submission_billing_state"`
 	SubmissionStage              *TaskSubmissionStage        `json:"-" gorm:"type:varchar(20);index:idx_tasks_submission_stage"`
@@ -245,9 +254,12 @@ func (m Properties) Value() (driver.Value, error) {
 }
 
 type TaskPrivateData struct {
-	Key            string `json:"key,omitempty"`
-	UpstreamTaskID string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
-	ResultURL      string `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
+	Key                       string `json:"key,omitempty"`
+	UpstreamTaskID            string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
+	ResultURL                 string `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
+	MoonResultAvailable       bool   `json:"moon_result_available,omitempty"`
+	MoonTotalTokens           int    `json:"moon_total_tokens,omitempty"`
+	MoonSubscriptionResetTime *int64 `json:"moon_subscription_reset_time,omitempty"`
 	// 计费上下文：用于异步退款/差额结算（轮询阶段读取）
 	BillingSource  string              `json:"billing_source,omitempty"`  // "wallet" 或 "subscription"
 	SubscriptionId int                 `json:"subscription_id,omitempty"` // 订阅 ID，用于订阅退款
@@ -271,6 +283,9 @@ type TaskBillingContext struct {
 func (t *Task) GetUpstreamTaskID() string {
 	if t.PrivateData.UpstreamTaskID != "" {
 		return t.PrivateData.UpstreamTaskID
+	}
+	if t.Lifecycle == TaskLifecycleMoonV1 {
+		return ""
 	}
 	return t.TaskID
 }
@@ -442,6 +457,7 @@ func TaskGetAllTasks(startIdx int, num int, queryParams SyncTaskQueryParams) []*
 func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 	var tasks []*Task
 	err := DB.Where("progress != ?", "100%").
+		Where("lifecycle IS NULL OR lifecycle != ?", TaskLifecycleMoonV1).
 		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess, TaskStatusUnknown}).
 		Where("submission_billing_state IS NULL OR submission_billing_state = ?", TaskSubmissionBillingFinalized).
 		Where("submit_time < ?", cutoffUnix).
@@ -482,6 +498,7 @@ func GetAllUnFinishSyncTasks(limit int) []*Task {
 	var err error
 	// get all tasks progress is not 100%
 	err = DB.Where("progress != ?", "100%").
+		Where("lifecycle IS NULL OR lifecycle != ?", TaskLifecycleMoonV1).
 		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess, TaskStatusUnknown}).
 		Where("submission_billing_state IS NULL OR submission_billing_state = ?", TaskSubmissionBillingFinalized).
 		Limit(limit).
@@ -763,6 +780,12 @@ func (t *Task) ToOpenAIVideo() *dto.OpenAIVideo {
 	openAIVideo.SetProgressStr(t.Progress)
 	openAIVideo.CreatedAt = t.CreatedAt
 	openAIVideo.CompletedAt = t.UpdatedAt
-	openAIVideo.SetMetadata("url", t.GetResultURL())
+	if t.Lifecycle == TaskLifecycleMoonV1 {
+		if t.Status == TaskStatusSuccess {
+			openAIVideo.SetMetadata("url", fmt.Sprintf("%s/v1/videos/%s/content", system_setting.ServerAddress, t.TaskID))
+		}
+	} else {
+		openAIVideo.SetMetadata("url", t.GetResultURL())
+	}
 	return openAIVideo
 }

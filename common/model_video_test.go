@@ -25,6 +25,8 @@ func TestIsVideoGenerationModel(t *testing.T) {
 		{name: "Moon Grok 1.5", channelType: constant.ChannelTypeOpenAI, model: "grok-v1.5-video", want: true},
 		{name: "Moon Seedance 2.0 PT", channelType: constant.ChannelTypeOpenAI, model: "seedance2.0-9-3-3-PT", want: true},
 		{name: "Moon Seedance 2.5 PT", channelType: constant.ChannelTypeOpenAI, model: "seedance2.5-30-10-10-PT", want: true},
+		{name: "Moon Fixed 5.5", channelType: constant.ChannelTypeOpenAI, model: "SD2.5-30-10-10-PT-5.5", want: true},
+		{name: "Moon Fixed 6", channelType: constant.ChannelTypeOpenAI, model: "seedance2.5-30-10-10-6", want: true},
 		{name: "Moon Seedance Fast PT", channelType: constant.ChannelTypeOpenAI, model: "seedance2.0-fast-PT", want: true},
 		{name: "Veo", channelType: constant.ChannelTypeGemini, model: "veo-3.1-generate-preview", want: true},
 		{name: "xAI video", channelType: constant.ChannelTypeXai, model: "grok-imagine-video-1.5", want: true},

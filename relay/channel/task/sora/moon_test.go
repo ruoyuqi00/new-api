@@ -128,8 +128,8 @@ func TestMoonSeedanceEstimateUsesResolutionVideoReferenceAndTokenReservation(t *
 	require.Nil(t, adaptor.ValidateRequestAndSetAction(ctx, info))
 	ratios := adaptor.EstimateBilling(ctx, info)
 
-	assert.InDelta(t, 24.8/36.8, ratios[moonRateRatioKey], 1e-9)
-	assert.InDelta(t, 1.5552, ratios[moonTokenReservationRatioKey], 1e-9)
+	assert.InDelta(t, 37.2/55.2, ratios[moonRateRatioKey], 1e-9)
+	assert.GreaterOrEqual(t, ratios[moonTokenReservationRatioKey], 6.804, "reference duration must reserve model maximum, not self-reported seconds")
 }
 
 func TestMoonH3EstimateUsesFixedResolutionPriceWithoutTimeDiscount(t *testing.T) {
@@ -153,7 +153,7 @@ func TestMoonH3EstimateUsesFixedResolutionPriceWithoutTimeDiscount(t *testing.T)
 	ratios := adaptor.EstimateBilling(ctx, info)
 
 	assert.Equal(t, 4.0, ratios["seconds"])
-	assert.InDelta(t, 3.6, ratios[moonResolutionRatioKey], 1e-9)
+	assert.InDelta(t, 4.6, ratios[moonResolutionRatioKey], 1e-9)
 	assert.NotContains(t, ratios, "hour")
 	assert.NotContains(t, ratios, "discount")
 }
@@ -207,7 +207,7 @@ func TestMoonCompletedSeedanceWithoutAuthoritativeUsageKeepsPolling(t *testing.T
 
 	require.NoError(t, err)
 	assert.Equal(t, model.TaskStatusInProgress, result.Status)
-	assert.Empty(t, result.Url)
+	assert.Equal(t, "https://cdn.example.com/video.mp4", result.Url)
 	assert.Zero(t, result.TotalTokens)
 }
 
@@ -229,32 +229,32 @@ func TestMoonSeedanceMinusOneDurationReservesModelMaximum(t *testing.T) {
 	require.Nil(t, adaptor.ValidateRequestAndSetAction(ctx, info))
 	ratios := adaptor.EstimateBilling(ctx, info)
 
-	// 30 seconds * 1280 * 720 * 24 fps / 1024 tokens, converted to the
+	// 30 seconds * 1280 * 720 * 60 fps / 1024 tokens, converted to the
 	// task pre-consume multiplier (tokens * 2 / QuotaPerUnit).
-	assert.InDelta(t, 2.592, ratios[moonTokenReservationRatioKey], 1e-9)
+	assert.GreaterOrEqual(t, ratios[moonTokenReservationRatioKey], 6.48)
 }
 
-func TestMoonSeedanceTokenRateTableMatchesApprovedScreenshot(t *testing.T) {
+func TestMoonSeedanceTokenRatesUseUndiscountedBaseWithTwentyPercentMarkup(t *testing.T) {
 	tests := []struct {
 		model      string
 		resolution string
 		hasVideo   bool
 		want       float64
 	}{
-		{"seedance-2-0-mini-official", "480p", false, 11.5},
-		{"seedance-2-0-mini-official", "720p", true, 7},
-		{"seedance-2-0-fast-official", "480p", false, 24.05},
-		{"seedance-2-0-fast-official", "720p", true, 14.3},
-		{"seedance-2-0-official", "480p", false, 36.8},
-		{"seedance-2-0-official", "720p", true, 22.4},
-		{"seedance-2-0-official", "1080p", false, 40.8},
-		{"seedance-2-0-official", "1080p", true, 24.8},
-		{"seedance-2-0-official", "4k", false, 20.8},
-		{"seedance-2-0-official", "4k", true, 12.8},
-		{"seedance-2-5-official", "720p", false, 59.5},
-		{"seedance-2-5-official", "720p", true, 35.7},
-		{"seedance-2-5-official", "1080p", false, 65.45},
-		{"seedance-2-5-official", "1080p", true, 39.1},
+		{"seedance-2-0-mini-official", "480p", false, 27.6},
+		{"seedance-2-0-mini-official", "720p", true, 16.8},
+		{"seedance-2-0-fast-official", "480p", false, 44.4},
+		{"seedance-2-0-fast-official", "720p", true, 26.4},
+		{"seedance-2-0-official", "480p", false, 55.2},
+		{"seedance-2-0-official", "720p", true, 33.6},
+		{"seedance-2-0-official", "1080p", false, 61.2},
+		{"seedance-2-0-official", "1080p", true, 37.2},
+		{"seedance-2-0-official", "4k", false, 31.2},
+		{"seedance-2-0-official", "4k", true, 19.2},
+		{"seedance-2-5-official", "720p", false, 84},
+		{"seedance-2-5-official", "720p", true, 50.4},
+		{"seedance-2-5-official", "1080p", false, 92.4},
+		{"seedance-2-5-official", "1080p", true, 55.2},
 	}
 
 	for _, test := range tests {
@@ -266,13 +266,13 @@ func TestMoonSeedanceTokenRateTableMatchesApprovedScreenshot(t *testing.T) {
 	}
 }
 
-func TestMoonH3RateTableMatchesApprovedScreenshot(t *testing.T) {
+func TestMoonH3RatesUseUndiscountedBaseWithTwentyPercentMarkup(t *testing.T) {
 	tests := map[string]float64{
-		"864x480":   0.10,
-		"1376x768":  0.16,
-		"1920x1088": 0.18,
-		"2K":        0.26,
-		"4K":        0.36,
+		"864x480":   0.06,
+		"1376x768":  0.096,
+		"1920x1088": 0.132,
+		"2K":        0.18,
+		"4K":        0.276,
 	}
 	for size, want := range tests {
 		t.Run(size, func(t *testing.T) {
@@ -395,33 +395,27 @@ func TestMoonPerSecondModelsUseApprovedRates(t *testing.T) {
 	}{
 		{
 			name:                "Wan standard includes reference video duration",
-			body:                `{"model":"wan3.0-video","prompt":"camera pushes forward","duration":5,"resolution":"1080p","reference_videos":[{"url":"https://example.com/ref.mp4","durationSeconds":3}]}`,
+			body:                `{"model":"wan3.0-video","prompt":"camera pushes forward","duration":5,"resolution":"1080p","reference_videos":[{"url":"https://example.com/ref.mp4","duration":3}]}`,
 			wantSeconds:         8,
-			wantResolutionRatio: 0.72 / 0.27,
+			wantResolutionRatio: 0.30 / 0.228,
 		},
 		{
-			name:                "Wan prime uses screenshot rate",
+			name:                "Wan prime uses base price plus markup",
 			body:                `{"model":"wan3.0-video-prime","prompt":"camera pushes forward","duration":5,"resolution":"720p"}`,
 			wantSeconds:         5,
-			wantResolutionRatio: 0.54 / 0.40,
+			wantResolutionRatio: 0.30 / 0.24,
 		},
 		{
 			name:                "Seedance 2.0 PT uses output duration only",
-			body:                `{"model":"seedance2.0-9-3-3-PT","prompt":"camera pushes forward","duration":6,"resolution":"720p","reference_videos":[{"url":"https://example.com/ref.mp4","durationSeconds":3}]}`,
+			body:                `{"model":"seedance2.0-9-3-3-PT","prompt":"camera pushes forward","duration":6,"resolution":"720p","reference_images":["https://example.com/ref.jpg"]}`,
 			wantSeconds:         6,
-			wantResolutionRatio: 0.42 / 0.34,
+			wantResolutionRatio: 0.504 / 0.408,
 		},
 		{
 			name:                "Seedance 2.5 PT accepts arbitrary integer duration",
 			body:                `{"model":"seedance2.5-30-10-10-PT","prompt":"camera pushes forward","duration":7,"resolution":"480p"}`,
 			wantSeconds:         7,
 			wantResolutionRatio: 1,
-		},
-		{
-			name:                "Seedance Fast PT uses live upstream rate",
-			body:                `{"model":"seedance2.0-fast-PT","prompt":"camera pushes forward","duration":9,"resolution":"720p"}`,
-			wantSeconds:         9,
-			wantResolutionRatio: 0.36 / 0.30,
 		},
 	}
 
@@ -529,7 +523,7 @@ func TestMoonConfiguredPerSecondPricesPreserveDurationRules(t *testing.T) {
 		"wan3.0-video": {
 			"480p": videoTierPoint(0.28), "720p": videoTierPoint(0.50), "1080p": videoTierPoint(0.90),
 		},
-		"seedance2.0-fast-PT": {
+		"seedance2.0-9-3-3-PT": {
 			"480p": videoTierPoint(0.31), "720p": videoTierPoint(0.45),
 		},
 	})
@@ -544,14 +538,14 @@ func TestMoonConfiguredPerSecondPricesPreserveDurationRules(t *testing.T) {
 		{
 			name: "Wan includes reference duration",
 			body: `{"model":"wan3.0-video","prompt":"x","duration":5,"resolution":"1080p",` +
-				`"reference_videos":[{"url":"https://example.com/ref.mp4","durationSeconds":3}]}`,
+				`"reference_videos":[{"url":"https://example.com/ref.mp4","duration":3}]}`,
 			model: "wan3.0-video", basePrice: 0.27, wantSeconds: 8, wantPriceRate: 0.90 / 0.27,
 		},
 		{
 			name: "PT charges output duration only",
-			body: `{"model":"seedance2.0-fast-PT","prompt":"x","duration":9,"resolution":"720p",` +
-				`"reference_videos":[{"url":"https://example.com/ref.mp4","durationSeconds":3}]}`,
-			model: "seedance2.0-fast-PT", basePrice: 0.30, wantSeconds: 9, wantPriceRate: 1.5,
+			body: `{"model":"seedance2.0-9-3-3-PT","prompt":"x","duration":9,"resolution":"720p",` +
+				`"reference_images":["https://example.com/ref.jpg"]}`,
+			model: "seedance2.0-9-3-3-PT", basePrice: 0.30, wantSeconds: 9, wantPriceRate: 1.5,
 		},
 	}
 

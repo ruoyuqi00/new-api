@@ -150,12 +150,17 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	moonCount := runMoonTaskPollingOnce(ctx)
+	summary.UnfinishedTasks = moonCount
+	if !constant.UpdateTask {
+		return summary
+	}
 
 	common.SysLog("任务进度轮询开始")
 	sweepTimedOutTasks(ctx)
 	sweepUnrefundedFailedTasks(ctx)
 	allTasks := model.GetAllUnFinishSyncTasks(constant.TaskQueryLimit)
-	summary.UnfinishedTasks = len(allTasks)
+	summary.UnfinishedTasks += len(allTasks)
 	platformTask := make(map[constant.TaskPlatform][]*model.Task)
 	for _, t := range allTasks {
 		platformTask[t.Platform] = append(platformTask[t.Platform], t)
@@ -489,6 +494,9 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if task == nil {
 		logger.LogError(ctx, fmt.Sprintf("Task %s not found in taskM", taskId))
 		return fmt.Errorf("task %s not found", taskId)
+	}
+	if task.Lifecycle == model.TaskLifecycleMoonV1 {
+		return updateMoonVideoTask(ctx, adaptor, ch, task)
 	}
 	key := ch.Key
 

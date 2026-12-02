@@ -2,6 +2,7 @@ package sora
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -78,12 +80,26 @@ type moonVideoRequest struct {
 	Videos          []moonVideoMedia         `json:"videos"`
 	ReferenceVideos []moonVideoMedia         `json:"reference_videos"`
 	Materials       []moonVideoMedia         `json:"materials"`
+	Input           struct {
+		Videos []moonVideoMedia `json:"videos"`
+	} `json:"input"`
 }
 
 type moonVideoMedia struct {
+	URL             string      `json:"url"`
 	Type            string      `json:"type"`
 	Role            string      `json:"role"`
 	DurationSeconds interface{} `json:"durationSeconds"`
+	DurationSnake   interface{} `json:"duration_seconds"`
+	Duration        interface{} `json:"duration"`
+}
+
+func (m *moonVideoMedia) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return common.Unmarshal(data, &m.URL)
+	}
+	type media moonVideoMedia
+	return common.Unmarshal(data, (*media)(m))
 }
 
 type moonStatusResponse struct {
@@ -100,8 +116,12 @@ type moonStatusResponse struct {
 		URL string `json:"url"`
 	} `json:"data"`
 	Usage struct {
-		TotalTokens int `json:"total_tokens"`
+		TotalTokens *int `json:"total_tokens"`
 	} `json:"usage"`
+	Billing struct {
+		Mode  string `json:"mode"`
+		State string `json:"state"`
+	} `json:"billing"`
 	Error *struct {
 		Message string `json:"message"`
 		Code    string `json:"code"`
@@ -198,7 +218,10 @@ func (a *TaskAdaptor) BuildRequestHeader(c *gin.Context, req *http.Request, info
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
 	req.Header.Set("Content-Type", c.Request.Header.Get("Content-Type"))
 	if a.isMoonGateway() {
-		idempotencyKey := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+		idempotencyKey := c.GetString("moon_upstream_idempotency_key")
+		if idempotencyKey == "" {
+			idempotencyKey = strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+		}
 		if idempotencyKey == "" && info.TaskRelayInfo != nil {
 			idempotencyKey = info.PublicTaskID
 		}
@@ -223,6 +246,20 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 	contentType := c.GetHeader("Content-Type")
 
 	if strings.HasPrefix(contentType, "application/json") {
+		if a.isMoonGateway() {
+			modelName := info.UpstreamModelName
+			if modelName == "" {
+				modelName = info.OriginModelName
+			}
+			if modelName == "" {
+				return bytes.NewReader(cachedBody), nil
+			}
+			body, err := sjson.SetBytes(cachedBody, "model", modelName)
+			if err != nil {
+				return nil, errors.Wrap(err, "set Moon model failed")
+			}
+			return bytes.NewReader(body), nil
+		}
 		var bodyMap map[string]interface{}
 		if err := common.Unmarshal(cachedBody, &bodyMap); err == nil {
 			bodyMap["model"] = info.UpstreamModelName
@@ -335,6 +372,10 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 
 // FetchTask fetch task status
 func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy string) (*http.Response, error) {
+	return a.FetchTaskWithContext(context.Background(), baseUrl, key, body, proxy)
+}
+
+func (a *TaskAdaptor) FetchTaskWithContext(ctx context.Context, baseUrl, key string, body map[string]any, proxy string) (*http.Response, error) {
 	taskID, ok := body["task_id"].(string)
 	if !ok {
 		return nil, fmt.Errorf("invalid task_id")
@@ -342,7 +383,7 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 
 	uri := fmt.Sprintf("%s/v1/videos/%s", baseUrl, taskID)
 
-	req, err := http.NewRequest(http.MethodGet, uri, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uri, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +393,15 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	client, err := service.GetHttpClientWithProxy(proxy)
 	if err != nil {
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
+	}
+	base, err := url.Parse(baseUrl)
+	if err == nil && strings.EqualFold(base.Hostname(), "moon.sixai.cc") {
+		req.Header.Set("User-Agent", "Moon-API/1.0")
+		moonClient := *client
+		if moonClient.Timeout <= 0 || moonClient.Timeout > 30*time.Second {
+			moonClient.Timeout = 30 * time.Second
+		}
+		return moonClient.Do(req)
 	}
 	return client.Do(req)
 }
@@ -459,6 +509,12 @@ func validateMoonVideoRequest(c *gin.Context, info *relaycommon.RelayInfo) *dto.
 	if !isMoonVideoModel(request.Model) {
 		return service.TaskErrorWrapperLocal(fmt.Errorf("model %s is not priced yet", request.Model), "model_not_priced", http.StatusBadRequest)
 	}
+	if request.Model == "seedance2.0-fast-PT" {
+		return service.TaskErrorWrapperLocal(fmt.Errorf("model is not accepting new generations"), "model_not_ready", http.StatusServiceUnavailable)
+	}
+	if (request.Model == "seedance2.0-9-3-3-PT" || request.Model == "seedance2.5-30-10-10-PT") && moonRequestHasVideo(request) {
+		return service.TaskErrorWrapperLocal(fmt.Errorf("this PT model does not support reference video"), "reference_video_unsupported", http.StatusBadRequest)
+	}
 	if strings.TrimSpace(request.Prompt) == "" && !moonContentHasText(request.Content) {
 		return service.TaskErrorWrapperLocal(fmt.Errorf("prompt or text content is required"), "invalid_request", http.StatusBadRequest)
 	}
@@ -488,7 +544,7 @@ func validateMoonVideoRequest(c *gin.Context, info *relaycommon.RelayInfo) *dto.
 			return service.TaskErrorWrapperLocal(fmt.Errorf("unsupported Seedance pricing tier"), "unsupported_pricing_tier", http.StatusBadRequest)
 		}
 	} else {
-		if duration <= 0 {
+		if request.Duration == nil && request.Seconds == nil {
 			duration = moonDefaultDuration(request.Model)
 		}
 		if !moonDurationSupported(request.Model, duration) {
@@ -609,6 +665,11 @@ func estimateMoonVideoBilling(c *gin.Context, info *relaycommon.RelayInfo) map[s
 		billableSeconds := float64(duration)
 		if isMoonWanModel(modelName) {
 			billableSeconds += moonReferenceVideoSeconds(request)
+			if value, ok := c.Get(moonQuoteContextKey); ok {
+				if prepared, ok := value.(moonPreparedQuote); ok && prepared.Model == modelName && prepared.BillableSeconds > 0 {
+					billableSeconds = prepared.BillableSeconds
+				}
+			}
 		}
 		return map[string]float64{
 			"seconds":              billableSeconds,
@@ -627,8 +688,20 @@ func estimateMoonVideoBilling(c *gin.Context, info *relaycommon.RelayInfo) map[s
 	} else if duration <= 0 {
 		duration = 5
 	}
-	totalSeconds := float64(duration) + moonReferenceVideoSeconds(request)
-	estimatedTokens := totalSeconds * moonResolutionPixels(quote.Tier) * 24 / 1024
+	// Real submissions prepare an authoritative free quote before estimating.
+	// Keep direct adaptor callers conservative without trusting self-reported
+	// reference durations: each input video can consume its model maximum.
+	referenceMaxSeconds := 15
+	if modelName == "seedance-2-5-official" {
+		referenceMaxSeconds = 30
+	}
+	totalSeconds := float64(duration + moonReferenceVideoCount(request)*referenceMaxSeconds)
+	estimatedTokens := totalSeconds * moonResolutionPixels(quote.Tier) * 60 / 1024
+	if prepared, ok := c.Get(moonQuoteContextKey); ok {
+		if upper, ok := prepared.(moonPreparedQuote); ok && upper.Model == modelName && upper.UpperBound > 0 {
+			estimatedTokens = float64(upper.UpperBound)
+		}
+	}
 	reservationRatio := estimatedTokens * 2 / common.QuotaPerUnit
 	if reservationRatio <= 0 {
 		reservationRatio = 1
@@ -656,6 +729,8 @@ func isMoonVideoModel(modelName string) bool {
 		"grok-v1.5-video",
 		"seedance2.0-9-3-3-PT",
 		"seedance2.5-30-10-10-PT",
+		"SD2.5-30-10-10-PT-5.5",
+		"seedance2.5-30-10-10-6",
 		"seedance2.0-fast-PT":
 		return true
 	default:
@@ -688,6 +763,10 @@ func moonDurationSupported(modelName string, duration int) bool {
 	case "seedance2.0-9-3-3-PT", "seedance2.0-fast-PT":
 		return duration >= 5 && duration <= 15
 	case "seedance2.5-30-10-10-PT":
+		return duration >= 4 && duration <= 30
+	case "SD2.5-30-10-10-PT-5.5":
+		return duration >= 4 && duration <= 30
+	case "seedance2.5-30-10-10-6":
 		return duration >= 5 && duration <= 30
 	case "grok-v1.5-video":
 		return duration >= 4 && duration <= 15
@@ -751,34 +830,34 @@ func moonDurationValue(value interface{}) (int, bool, error) {
 }
 
 func moonRequestHasVideo(request moonVideoRequest) bool {
-	if len(request.Videos) > 0 || len(request.ReferenceVideos) > 0 {
-		return true
-	}
+	return moonReferenceVideoCount(request) > 0
+}
+
+func moonReferenceVideoCount(request moonVideoRequest) int {
+	count := len(request.Videos) + len(request.ReferenceVideos) + len(request.Input.Videos)
 	for _, media := range request.Materials {
-		if strings.EqualFold(media.Type, "video") || strings.EqualFold(media.Role, "reference_video") {
-			return true
+		if strings.EqualFold(media.Type, "video") || strings.EqualFold(media.Type, "video_url") || strings.EqualFold(media.Type, "reference_video") || strings.EqualFold(media.Role, "reference_video") {
+			count++
 		}
 	}
 	for _, item := range request.Content {
 		itemType, _ := item["type"].(string)
-		if itemType == "video_url" {
-			return true
-		}
-		if _, ok := item["video_url"]; ok {
-			return true
+		_, hasURL := item["video_url"]
+		if itemType == "video_url" || itemType == "reference_video" || hasURL {
+			count++
 		}
 	}
-	return false
+	return count
 }
 
 func moonReferenceVideoSeconds(request moonVideoRequest) float64 {
 	total := 0.0
-	for _, media := range append(append([]moonVideoMedia{}, request.Videos...), request.ReferenceVideos...) {
-		total += moonNumericValue(media.DurationSeconds)
+	for _, media := range append(append(append([]moonVideoMedia{}, request.Videos...), request.ReferenceVideos...), request.Input.Videos...) {
+		total += media.durationSeconds()
 	}
 	for _, media := range request.Materials {
-		if strings.EqualFold(media.Type, "video") || strings.EqualFold(media.Role, "reference_video") {
-			total += moonNumericValue(media.DurationSeconds)
+		if strings.EqualFold(media.Type, "video") || strings.EqualFold(media.Type, "video_url") || strings.EqualFold(media.Type, "reference_video") || strings.EqualFold(media.Role, "reference_video") {
+			total += media.durationSeconds()
 		}
 	}
 	for _, item := range request.Content {
@@ -788,6 +867,16 @@ func moonReferenceVideoSeconds(request moonVideoRequest) float64 {
 		}
 	}
 	return total
+}
+
+func (m moonVideoMedia) durationSeconds() float64 {
+	if m.DurationSeconds != nil {
+		return moonNumericValue(m.DurationSeconds)
+	}
+	if m.DurationSnake != nil {
+		return moonNumericValue(m.DurationSnake)
+	}
+	return moonNumericValue(m.Duration)
 }
 
 func moonNumericValue(value interface{}) float64 {
@@ -832,36 +921,48 @@ func moonH3ResolutionRate(size, resolution string) float64 {
 }
 
 func parseMoonTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
+	return parseMoonTaskResultWithModel(respBody, "")
+}
+
+func parseMoonTaskResultWithModel(respBody []byte, modelName string) (*relaycommon.TaskInfo, error) {
 	var response moonStatusResponse
 	if err := common.Unmarshal(respBody, &response); err != nil {
 		return nil, errors.Wrap(err, "unmarshal Moon video response failed")
 	}
-	result := &relaycommon.TaskInfo{Code: 0, TotalTokens: response.Usage.TotalTokens}
+	if modelName != "" {
+		response.Model = modelName
+	}
+	result := &relaycommon.TaskInfo{Code: 0}
+	if response.Usage.TotalTokens != nil && *response.Usage.TotalTokens >= 0 {
+		result.TotalTokens = *response.Usage.TotalTokens
+	}
+	result.Url = strings.TrimSpace(response.URL)
+	if result.Url == "" {
+		result.Url = strings.TrimSpace(response.Metadata.URL)
+	}
+	if result.Url == "" {
+		result.Url = strings.TrimSpace(response.Output.ContentURL)
+	}
+	if result.Url == "" && len(response.Data) > 0 {
+		result.Url = strings.TrimSpace(response.Data[0].URL)
+	}
 	switch strings.ToLower(strings.TrimSpace(response.Status)) {
 	case "pending", "queued", "reserving", "submitted":
 		result.Status = model.TaskStatusQueued
 		result.Progress = taskcommon.ProgressQueued
-	case "processing", "running", "in_progress", "usage_pending", "funding_pending", "settlement_balance_required", "commit_pending", "refund_pending", "submitting_unknown", "reservation_unknown":
+	case "processing", "running", "in_progress", "usage_pending", "funding_pending", "settlement_balance_required", "commit_pending", "refund_pending", "release_pending", "submitting_unknown", "reservation_unknown":
 		result.Status = model.TaskStatusInProgress
 		result.Progress = taskcommon.ProgressInProgress
 	case "done", "completed", "success", "succeeded":
-		if isMoonSeedanceTokenModel(response.Model) && response.Usage.TotalTokens <= 0 {
+		tokenModel := isMoonSeedanceTokenModel(response.Model) || response.Billing.Mode == "video_tokens" || response.Model == ""
+		pendingBilling := response.Billing.State != "" && response.Billing.State != "settled" && response.Billing.State != "committed"
+		if pendingBilling || (tokenModel && (response.Usage.TotalTokens == nil || *response.Usage.TotalTokens < 0)) {
 			result.Status = model.TaskStatusInProgress
 			result.Progress = taskcommon.ProgressInProgress
 			return result, nil
 		}
 		result.Status = model.TaskStatusSuccess
 		result.Progress = taskcommon.ProgressComplete
-		result.Url = strings.TrimSpace(response.URL)
-		if result.Url == "" {
-			result.Url = strings.TrimSpace(response.Metadata.URL)
-		}
-		if result.Url == "" {
-			result.Url = strings.TrimSpace(response.Output.ContentURL)
-		}
-		if result.Url == "" && len(response.Data) > 0 {
-			result.Url = strings.TrimSpace(response.Data[0].URL)
-		}
 	case "failed", "cancelled", "canceled", "expired":
 		result.Status = model.TaskStatusFailure
 		result.Progress = taskcommon.ProgressComplete

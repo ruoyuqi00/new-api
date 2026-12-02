@@ -52,7 +52,7 @@ func TestResolveVideoTierPriceUsesCompleteOverrideOrInheritedRates(t *testing.T)
 	inherited, configured, err := ResolveVideoTierPrice("wan3.0-video", "1080p", false, 0.30)
 	require.NoError(t, err)
 	require.True(t, configured)
-	assert.InDelta(t, 0.30*(0.72/0.27), inherited.UnitPrice, 1e-12)
+	assert.InDelta(t, 0.30*(0.30/0.228), inherited.UnitPrice, 1e-12)
 	assert.True(t, inherited.Inherited)
 }
 
@@ -95,7 +95,7 @@ func TestGetVideoTierPricingMetadataReturnsEffectiveDefensiveCopy(t *testing.T) 
 	assert.True(t, metadata.Inherited)
 	assert.Equal(t, []string{"480p", "768p", "1080p", "2k", "4k"}, metadata.Tiers)
 	assert.InDelta(t, 0.20, metadata.Prices["480p"].Standard, 1e-12)
-	assert.InDelta(t, 0.72, metadata.Prices["4k"].Standard, 1e-12)
+	assert.InDelta(t, 0.92, metadata.Prices["4k"].Standard, 1e-12)
 
 	metadata.Prices["480p"] = VideoTierPricePoint{Standard: 99}
 	fresh, configured := GetVideoTierPricingMetadata("minimax-h3", 0.20)

@@ -161,6 +161,9 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 // 控制器负责 defer Refund 和成功后 Settle。
 func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitResult, *dto.TaskError) {
 	info.InitChannelMeta(c)
+	if taskErr := service.RequireMoonVideoIdempotencyOwner(c, info); taskErr != nil {
+		return nil, taskErr.WithSubmissionState(dto.TaskSubmissionNotSent)
+	}
 
 	// 1. 确定 platform → 创建适配器 → 验证请求
 	platform := constant.TaskPlatform(c.GetString("platform"))
@@ -204,6 +207,14 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		}
 		info.PriceData = priceData
 		resolveTaskPerCallBilling(info, modelName)
+		if preparer, ok := adaptor.(interface {
+			PrepareBilling(*gin.Context, *relaycommon.RelayInfo) *dto.TaskError
+		}); ok {
+			if taskErr := preparer.PrepareBilling(c, info); taskErr != nil {
+				info.TaskPricingResolved = false
+				return nil, taskErr.WithSubmissionState(dto.TaskSubmissionNotSent)
+			}
+		}
 
 		// 5. 计费估算：让适配器根据用户请求提供 OtherRatios（时长、分辨率等）
 		//    必须在 ModelPriceHelperPerCall 之后调用（它会重建 PriceData）。
@@ -221,14 +232,21 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 
 	// 7. 预扣费（仅首次 — 重试时 info.Billing 已存在，跳过）
+	service.MarkMoonVideoIdempotencyIntentStarted(c)
 	if _, err := service.PersistTaskSubmissionIntent(info, platform); err != nil {
 		return nil, service.TaskErrorWrapperLocal(errors.New("task submission state could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
 			WithSubmissionState(dto.TaskSubmissionNotSent)
 	}
-	if info.Billing == nil && !info.PriceData.FreeModel {
+	if info.Billing == nil && (service.IsMoonTaskSubmission(info) || !info.PriceData.FreeModel) {
 		info.ForcePreConsume = true
-		if apiErr := service.PreConsumeBilling(c, info.PriceData.Quota, info); apiErr != nil {
-			return nil, service.TaskErrorFromAPIError(apiErr).WithSubmissionState(dto.TaskSubmissionNotSent)
+		if service.IsMoonTaskSubmission(info) {
+			if apiErr := service.ReserveMoonTaskBilling(c, info, info.PriceData.Quota); apiErr != nil {
+				return nil, service.TaskErrorFromAPIError(apiErr).WithSubmissionState(dto.TaskSubmissionNotSent)
+			}
+		} else {
+			if apiErr := service.PreConsumeBilling(c, info.PriceData.Quota, info); apiErr != nil {
+				return nil, service.TaskErrorFromAPIError(apiErr).WithSubmissionState(dto.TaskSubmissionNotSent)
+			}
 		}
 	}
 
@@ -243,6 +261,10 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 
 	// 9. 发送请求
+	if err := service.MarkMoonVideoIdempotencyWritePossible(c, info); err != nil {
+		return nil, service.TaskErrorWrapperLocal(errors.New("video submission identity could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
+			WithSubmissionState(dto.TaskSubmissionNotSent)
+	}
 	if err := service.MarkTaskSubmissionWritePossible(info); err != nil {
 		return nil, service.TaskErrorWrapperLocal(errors.New("task submission state could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
 			WithSubmissionState(dto.TaskSubmissionNotSent)
@@ -272,7 +294,7 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		_ = resp.Body.Close()
-		state := classifyTaskSubmissionState(info.TaskSubmissionMayHaveBeenSent(), resp.StatusCode, false)
+		state := classifyTaskSubmissionResponse(info, resp.StatusCode)
 		if state == dto.TaskSubmissionRejected || state == dto.TaskSubmissionNotSent {
 			if err := service.MarkTaskSubmissionRejected(info); err != nil {
 				return nil, service.TaskErrorWrapperLocal(errors.New("task submission state could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
@@ -369,6 +391,16 @@ func doValidatedTaskResponse(c *gin.Context, adaptor channel.TaskAdaptor, resp *
 			WithSubmissionState(dto.TaskSubmissionAccepted)
 	}
 	return upstreamTaskID, taskData, buffer, nil
+}
+
+func classifyTaskSubmissionResponse(info *relaycommon.RelayInfo, statusCode int) dto.TaskSubmissionState {
+	if service.IsMoonTaskSubmission(info) {
+		switch statusCode {
+		case http.StatusPaymentRequired, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType:
+			return dto.TaskSubmissionRejected
+		}
+	}
+	return classifyTaskSubmissionState(info.TaskSubmissionMayHaveBeenSent(), statusCode, false)
 }
 
 func classifyTaskSubmissionState(wroteRequest bool, statusCode int, acceptedResponse bool) dto.TaskSubmissionState {

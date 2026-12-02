@@ -1,8 +1,11 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"maps"
+	"net/url"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -12,6 +15,14 @@ import (
 )
 
 var ErrTaskSubmissionMayHaveBeenSent = errors.New("task submission may have been sent upstream")
+
+func IsMoonTaskSubmission(info *relaycommon.RelayInfo) bool {
+	if info == nil || info.ChannelMeta == nil {
+		return false
+	}
+	parsed, err := url.Parse(info.ChannelBaseUrl)
+	return err == nil && strings.EqualFold(parsed.Hostname(), "moon.sixai.cc")
+}
 
 // PersistTaskSubmissionIntent records the frozen task and billing context
 // before any upstream request may be written. A request may refresh its own
@@ -31,6 +42,9 @@ func PersistTaskSubmissionIntent(info *relaycommon.RelayInfo, platform constant.
 			existing.Action != task.Action || existing.Quota != task.Quota ||
 			!sameTaskSubmissionBillingContext(existing.PrivateData.BillingContext, task.PrivateData.BillingContext) {
 			return false, errors.New("task submission intent conflicts with frozen context")
+		}
+		if existing.Lifecycle == model.TaskLifecycleMoonV1 {
+			task.PrivateData.MoonSubscriptionResetTime = existing.PrivateData.MoonSubscriptionResetTime
 		}
 		result := model.DB.Model(&model.Task{}).
 			Where("submission_key = ? AND submission_billing_state = ? AND submission_stage IN ?", info.PublicTaskID, model.TaskSubmissionBillingPending, []model.TaskSubmissionStage{model.TaskSubmissionStagePreWrite, model.TaskSubmissionStageRejected}).
@@ -84,6 +98,7 @@ func MarkTaskSubmissionWritePossible(info *relaycommon.RelayInfo) error {
 	}
 	result := model.DB.Model(&model.Task{}).
 		Where("submission_key = ? AND submission_billing_state = ? AND submission_stage = ?", info.PublicTaskID, model.TaskSubmissionBillingPending, model.TaskSubmissionStagePreWrite).
+		Where("lifecycle IS NULL OR lifecycle != ? OR (moon_reserved_at IS NOT NULL AND moon_settled_at IS NULL)", model.TaskLifecycleMoonV1).
 		Update("submission_stage", model.TaskSubmissionStageWritePossible)
 	if result.Error != nil {
 		return result.Error
@@ -129,6 +144,13 @@ func CompleteTaskSubmission(info *relaycommon.RelayInfo, platform constant.TaskP
 		return errors.New("missing owned task submission intent")
 	}
 	task := taskSubmissionRecord(info, platform, status, quota, upstreamTaskID, taskData)
+	if task.Lifecycle == model.TaskLifecycleMoonV1 {
+		var existing model.Task
+		if err := model.DB.Select("private_data").Where("submission_key = ?", info.PublicTaskID).First(&existing).Error; err != nil {
+			return err
+		}
+		task.PrivateData.MoonSubscriptionResetTime = existing.PrivateData.MoonSubscriptionResetTime
+	}
 	result := model.DB.Model(&model.Task{}).
 		Where("submission_key = ? AND submission_billing_state = ? AND submission_stage IN ?", info.PublicTaskID, model.TaskSubmissionBillingPending, []model.TaskSubmissionStage{model.TaskSubmissionStagePreWrite, model.TaskSubmissionStageWritePossible}).
 		Updates(map[string]any{
@@ -156,6 +178,17 @@ func DeleteTaskSubmissionIntent(info *relaycommon.RelayInfo) error {
 	if info == nil || info.TaskRelayInfo == nil || info.PublicTaskID == "" || !info.TaskRelayInfo.SubmissionIntentPersisted {
 		return nil
 	}
+	var existing model.Task
+	if err := model.DB.Where("submission_key = ?", info.PublicTaskID).First(&existing).Error; err != nil {
+		return err
+	}
+	if existing.Lifecycle == model.TaskLifecycleMoonV1 && existing.MoonReservedAt != nil {
+		if existing.SubmissionStage == nil || (*existing.SubmissionStage != model.TaskSubmissionStagePreWrite && *existing.SubmissionStage != model.TaskSubmissionStageRejected) {
+			return ErrTaskSubmissionMayHaveBeenSent
+		}
+		existing.FailReason = "Moon submission rejected"
+		return settleMoonTaskBilling(context.Background(), &existing, 0, false)
+	}
 	result := model.DB.Where("submission_key = ? AND submission_billing_state = ? AND submission_stage IN ?", info.PublicTaskID, model.TaskSubmissionBillingPending, []model.TaskSubmissionStage{model.TaskSubmissionStagePreWrite, model.TaskSubmissionStageRejected}).
 		Delete(&model.Task{})
 	if result.Error != nil {
@@ -179,6 +212,10 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 	submissionKey := info.PublicTaskID
 	billingState := model.TaskSubmissionBillingPending
 	task := model.InitTask(platform, info)
+	if IsMoonTaskSubmission(info) {
+		task.Lifecycle = model.TaskLifecycleMoonV1
+		task.PrivateData.Key = info.ApiKey
+	}
 	task.SubmissionKey = &submissionKey
 	task.SubmissionBillingState = &billingState
 	submissionStage := model.TaskSubmissionStagePreWrite
@@ -188,6 +225,9 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 	task.PrivateData.BillingSource = info.BillingSource
 	task.PrivateData.SubscriptionId = info.SubscriptionId
 	task.PrivateData.TokenId = info.TokenId
+	if info.IsPlayground {
+		task.PrivateData.TokenId = 0
+	}
 	task.PrivateData.NodeName = common.NodeName
 	task.PrivateData.BillingContext = &model.TaskBillingContext{
 		ModelPrice:      info.PriceData.ModelPrice,
@@ -200,5 +240,8 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 	task.Quota = quota
 	task.Data = taskData
 	task.Action = info.Action
+	if task.Lifecycle == model.TaskLifecycleMoonV1 {
+		task.Data, _ = common.Marshal(task.ToOpenAIVideo())
+	}
 	return task
 }

@@ -84,7 +84,7 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		BillingUnit:     VideoBillingUnitPerMillionTokens, BaseTier: "720p", DefaultTier: "720p",
 		Tiers: []string{"480p", "720p"}, RequiresReferenceVideoPricing: true,
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"480p": videoReferencePricePoint(11.5, 7), "720p": videoReferencePricePoint(11.5, 7),
+			"480p": videoReferencePricePoint(27.6, 16.8), "720p": videoReferencePricePoint(27.6, 16.8),
 		},
 		Aliases: videoTierAliases(map[string][]string{"480p": nil, "720p": nil}),
 	},
@@ -93,7 +93,7 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		BillingUnit:     VideoBillingUnitPerMillionTokens, BaseTier: "720p", DefaultTier: "720p",
 		Tiers: []string{"480p", "720p"}, RequiresReferenceVideoPricing: true,
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"480p": videoReferencePricePoint(24.05, 14.3), "720p": videoReferencePricePoint(24.05, 14.3),
+			"480p": videoReferencePricePoint(44.4, 26.4), "720p": videoReferencePricePoint(44.4, 26.4),
 		},
 		Aliases: videoTierAliases(map[string][]string{"480p": nil, "720p": nil}),
 	},
@@ -102,8 +102,8 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		BillingUnit:     VideoBillingUnitPerMillionTokens, BaseTier: "720p", DefaultTier: "720p",
 		Tiers: []string{"480p", "720p", "1080p", "4k"}, RequiresReferenceVideoPricing: true,
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"480p": videoReferencePricePoint(36.8, 22.4), "720p": videoReferencePricePoint(36.8, 22.4),
-			"1080p": videoReferencePricePoint(40.8, 24.8), "4k": videoReferencePricePoint(20.8, 12.8),
+			"480p": videoReferencePricePoint(55.2, 33.6), "720p": videoReferencePricePoint(55.2, 33.6),
+			"1080p": videoReferencePricePoint(61.2, 37.2), "4k": videoReferencePricePoint(31.2, 19.2),
 		},
 		Aliases: videoTierAliases(map[string][]string{"480p": nil, "720p": nil, "1080p": nil, "4k": nil}),
 	},
@@ -112,7 +112,7 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		BillingUnit:     VideoBillingUnitPerMillionTokens, BaseTier: "720p", DefaultTier: "720p",
 		Tiers: []string{"720p", "1080p"}, RequiresReferenceVideoPricing: true,
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"720p": videoReferencePricePoint(59.5, 35.7), "1080p": videoReferencePricePoint(65.45, 39.1),
+			"720p": videoReferencePricePoint(84, 50.4), "1080p": videoReferencePricePoint(92.4, 55.2),
 		},
 		Aliases: videoTierAliases(map[string][]string{"720p": nil, "1080p": nil}),
 	},
@@ -121,8 +121,8 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		BillingUnit:     VideoBillingUnitPerSecond, BaseTier: "480p", DefaultTier: "480p",
 		Tiers: []string{"480p", "768p", "1080p", "2k", "4k"},
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"480p": videoPricePoint(0.10), "768p": videoPricePoint(0.16), "1080p": videoPricePoint(0.18),
-			"2k": videoPricePoint(0.26), "4k": videoPricePoint(0.36),
+			"480p": videoPricePoint(0.06), "768p": videoPricePoint(0.096), "1080p": videoPricePoint(0.132),
+			"2k": videoPricePoint(0.18), "4k": videoPricePoint(0.276),
 		},
 		Aliases: videoTierAliases(map[string][]string{
 			"480p":  {"864x480", "480x864", "640x640", "544x800", "800x544", "576x736", "736x576", "992x416"},
@@ -135,7 +135,7 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		PublicModelName: "wan3.0-video",
 		BillingUnit:     VideoBillingUnitPerSecond, BaseTier: "480p", DefaultTier: "720p", Tiers: []string{"480p", "720p", "1080p"},
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"480p": videoPricePoint(0.27), "720p": videoPricePoint(0.36), "1080p": videoPricePoint(0.72),
+			"480p": videoPricePoint(0.228), "720p": videoPricePoint(0.276), "1080p": videoPricePoint(0.30),
 		},
 		Aliases: videoTierAliases(map[string][]string{
 			"480p": {"854x480", "832x480", "864x480", "480x854"},
@@ -146,7 +146,7 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		PublicModelName: "wan3.0-video-prime",
 		BillingUnit:     VideoBillingUnitPerSecond, BaseTier: "480p", DefaultTier: "720p", Tiers: []string{"480p", "720p", "1080p"},
 		LegacyPrices: map[string]VideoTierPricePoint{
-			"480p": videoPricePoint(0.40), "720p": videoPricePoint(0.54), "1080p": videoPricePoint(1.08),
+			"480p": videoPricePoint(0.24), "720p": videoPricePoint(0.30), "1080p": videoPricePoint(0.36),
 		},
 		Aliases: videoTierAliases(map[string][]string{
 			"480p": {"854x480", "832x480", "864x480", "480x854"},
@@ -156,13 +156,13 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 	"seedance2.0-9-3-3-pt": {
 		PublicModelName: "seedance2.0-9-3-3-PT",
 		BillingUnit:     VideoBillingUnitPerSecond, BaseTier: "480p", DefaultTier: "720p", Tiers: []string{"480p", "720p"},
-		LegacyPrices: map[string]VideoTierPricePoint{"480p": videoPricePoint(0.34), "720p": videoPricePoint(0.42)},
+		LegacyPrices: map[string]VideoTierPricePoint{"480p": videoPricePoint(0.408), "720p": videoPricePoint(0.504)},
 		Aliases:      videoTierAliases(map[string][]string{"480p": {"854x480", "832x480", "864x480", "480x854"}, "720p": {"1280x720", "720x1280"}}),
 	},
 	"seedance2.5-30-10-10-pt": {
 		PublicModelName: "seedance2.5-30-10-10-PT",
 		BillingUnit:     VideoBillingUnitPerSecond, BaseTier: "480p", DefaultTier: "720p", Tiers: []string{"480p", "720p"},
-		LegacyPrices: map[string]VideoTierPricePoint{"480p": videoPricePoint(0.45), "720p": videoPricePoint(0.67)},
+		LegacyPrices: map[string]VideoTierPricePoint{"480p": videoPricePoint(0.54), "720p": videoPricePoint(0.804)},
 		Aliases:      videoTierAliases(map[string][]string{"480p": {"854x480", "832x480", "864x480", "480x854"}, "720p": {"1280x720", "720x1280"}}),
 	},
 	"seedance2.0-fast-pt": {
@@ -171,10 +171,22 @@ var videoTierPriceDefinitions = map[string]videoTierPriceDefinition{
 		LegacyPrices: map[string]VideoTierPricePoint{"480p": videoPricePoint(0.30), "720p": videoPricePoint(0.36)},
 		Aliases:      videoTierAliases(map[string][]string{"480p": {"854x480", "832x480", "864x480", "480x854"}, "720p": {"1280x720", "720x1280"}}),
 	},
+	"sd2.5-30-10-10-pt-5.5": {
+		PublicModelName: "SD2.5-30-10-10-PT-5.5",
+		BillingUnit:     VideoBillingUnitPerSuccessfulTask, BaseTier: "720p", DefaultTier: "720p", Tiers: []string{"720p"},
+		LegacyPrices: map[string]VideoTierPricePoint{"720p": videoPricePoint(6.6)},
+		Aliases:      videoTierAliases(map[string][]string{"720p": {"1280x720", "720x1280"}}),
+	},
+	"seedance2.5-30-10-10-6": {
+		PublicModelName: "seedance2.5-30-10-10-6",
+		BillingUnit:     VideoBillingUnitPerSuccessfulTask, BaseTier: "720p", DefaultTier: "720p", Tiers: []string{"720p"},
+		LegacyPrices: map[string]VideoTierPricePoint{"720p": videoPricePoint(7.2)},
+		Aliases:      videoTierAliases(map[string][]string{"720p": {"1280x720", "720x1280"}}),
+	},
 	"grok-v1.5-video": {
 		PublicModelName: "grok-v1.5-video",
 		BillingUnit:     VideoBillingUnitPerSuccessfulTask, BaseTier: "720p", DefaultTier: "720p", Tiers: []string{"720p", "1080p"},
-		LegacyPrices: map[string]VideoTierPricePoint{"720p": videoPricePoint(0.60), "1080p": videoPricePoint(0.60)},
+		LegacyPrices: map[string]VideoTierPricePoint{"720p": videoPricePoint(0.72), "1080p": videoPricePoint(0.72)},
 		Aliases:      videoTierAliases(map[string][]string{"720p": {"1280x720", "720x1280"}, "1080p": {"1920x1080", "1080x1920"}}),
 	},
 }

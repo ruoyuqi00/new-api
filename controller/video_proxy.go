@@ -128,6 +128,8 @@ func VideoProxy(c *gin.Context) {
 	if baseURL == "" {
 		baseURL = "https://api.openai.com"
 	}
+	base, _ := url.Parse(baseURL)
+	moon := base != nil && strings.EqualFold(base.Hostname(), "moon.sixai.cc")
 
 	var videoURL string
 	proxy := channel.GetSetting().Proxy
@@ -140,7 +142,11 @@ func VideoProxy(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "", nil)
+	method := http.MethodGet
+	if moon && c.Request.Method == http.MethodHead {
+		method = http.MethodHead
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "", nil)
 	if err != nil {
 		logger.LogError(c.Request.Context(), fmt.Sprintf("Failed to create request: %s", err.Error()))
 		videoProxyError(c, http.StatusInternalServerError, "server_error", "Failed to create proxy request")
@@ -172,6 +178,23 @@ func VideoProxy(c *gin.Context) {
 	case constant.ChannelTypeOpenAI, constant.ChannelTypeSora:
 		videoURL = fmt.Sprintf("%s/v1/videos/%s/content", baseURL, task.GetUpstreamTaskID())
 		req.Header.Set("Authorization", "Bearer "+channel.Key)
+		if moon {
+			key := strings.TrimSpace(task.PrivateData.Key)
+			if key == "" && !channel.ChannelInfo.IsMultiKey {
+				key = strings.TrimSpace(channel.Key)
+			}
+			if key == "" || task.PrivateData.UpstreamTaskID == "" {
+				videoProxyError(c, http.StatusBadGateway, "server_error", "Video content is unavailable")
+				return
+			}
+			req.Header.Set("Authorization", "Bearer "+key)
+			req.Header.Set("User-Agent", "Moon-API/1.0")
+			for _, header := range []string{"Range", "If-Range", "If-None-Match", "If-Modified-Since"} {
+				if value := c.GetHeader(header); value != "" {
+					req.Header.Set(header, value)
+				}
+			}
+		}
 	case constant.ChannelTypeXai:
 		videoURL = task.GetResultURL()
 		authorization, authErr := xAIVideoProxyAuthorization(channel, task, videoURL)
@@ -216,6 +239,23 @@ func VideoProxy(c *gin.Context) {
 		videoProxyError(c, http.StatusInternalServerError, "server_error", "Failed to create proxy request")
 		return
 	}
+	if moon {
+		scopedClient := *client
+		originalRedirect := client.CheckRedirect
+		scopedClient.CheckRedirect = func(redirected *http.Request, via []*http.Request) error {
+			if redirected.URL.Scheme != base.Scheme || !strings.EqualFold(redirected.URL.Host, base.Host) {
+				redirected.Header.Del("Authorization")
+			}
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			if originalRedirect != nil {
+				return originalRedirect(redirected, via)
+			}
+			return nil
+		}
+		client = &scopedClient
+	}
 	if channel.Type == constant.ChannelTypeXai {
 		initiallyAuthorized := req.Header.Get("Authorization") != ""
 		baseClient := client
@@ -248,7 +288,8 @@ func VideoProxy(c *gin.Context) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	moonContentStatus := moon && (resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable || resp.StatusCode == http.StatusNotModified)
+	if resp.StatusCode != http.StatusOK && !moonContentStatus {
 		logger.LogError(c.Request.Context(), fmt.Sprintf("Upstream returned status %d for %s", resp.StatusCode, videoURL))
 		videoProxyError(c, http.StatusBadGateway, "server_error",
 			fmt.Sprintf("Upstream service returned status %d", resp.StatusCode))
@@ -256,13 +297,27 @@ func VideoProxy(c *gin.Context) {
 	}
 
 	for key, values := range resp.Header {
+		if moon {
+			switch strings.ToLower(key) {
+			case "content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified", "content-disposition":
+			default:
+				continue
+			}
+		}
 		for _, value := range values {
 			c.Writer.Header().Add(key, value)
 		}
 	}
 
 	c.Writer.Header().Set("Cache-Control", "public, max-age=86400")
+	if moon {
+		c.Writer.Header().Set("Cache-Control", "private, no-store")
+	}
 	c.Writer.WriteHeader(resp.StatusCode)
+	if moon && (method == http.MethodHead || resp.StatusCode == http.StatusNotModified) {
+		c.Writer.WriteHeaderNow()
+		return
+	}
 	if _, err = io.Copy(c.Writer, resp.Body); err != nil {
 		logger.LogError(c.Request.Context(), fmt.Sprintf("Failed to stream video content: %s", err.Error()))
 	}

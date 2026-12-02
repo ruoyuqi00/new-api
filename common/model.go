@@ -45,6 +45,8 @@ var (
 		"grok-v1.5-video",
 		"seedance2.0-9-3-3-pt",
 		"seedance2.5-30-10-10-pt",
+		"sd2.5-30-10-10-pt-5.5",
+		"seedance2.5-30-10-10-6",
 		"seedance2.0-fast-pt",
 	}
 	OpenAITextModels = []string{
@@ -108,6 +110,8 @@ func IsVideoGenerationModel(channelType int, modelName string) bool {
 			"grok-v1.5-video",
 			"seedance2.0-9-3-3-pt",
 			"seedance2.5-30-10-10-pt",
+			"sd2.5-30-10-10-pt-5.5",
+			"seedance2.5-30-10-10-6",
 			"seedance2.0-fast-pt":
 			return true
 		default:
