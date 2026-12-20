@@ -34,6 +34,10 @@ For commercial licensing, please contact support@quantumnous.com
 
 /* Shiki dual themes: token colors follow dark theme (pre background stays `bg-background` on the block) */
 @layer components {
+  .yucore-ui-button {
+    position: relative;
+  }
+
   .shiki span {
     color: var(--shiki-light) !important;
     font-style: var(--shiki-light-font-style) !important;
@@ -67,7 +71,6 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-ui-button {
-  position: relative;
   isolation: isolate;
   border-color: rgb(190 242 255 / 0.14);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 8px 24px rgb(0 0 0 / 0.1);
@@ -1406,65 +1409,26 @@ For commercial licensing, please contact support@quantumnous.com
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 18%, transparent), 0 8px 24px rgb(0 0 0 / 0.08);
 }
 
-.yucore-auth-jade-background {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: #071b1c;
-}
-
-.yucore-auth-jade-background img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 58% center;
-  opacity: 0.78;
-  filter: saturate(0.86) contrast(1.04) brightness(0.72);
-}
-
-.yucore-auth-jade-background::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: linear-gradient(90deg, rgb(3 12 14 / 0.78), rgb(3 12 14 / 0.4) 45%, rgb(3 12 14 / 0.76)), linear-gradient(180deg, rgb(3 12 14 / 0.28), rgb(3 12 14 / 0.72));
-}
-
 .yucore-auth-form-card {
-  transform: translateZ(0);
-  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 260ms ease;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, #638d80);
+  background: color-mix(in oklch, var(--card) 94%, #237565);
+  box-shadow: 0 20px 60px rgb(0 10 9 / 0.22);
 }
 
-.yucore-auth-form-card::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: '';
-  border: 1px solid rgb(190 242 255 / 0.08);
-  border-radius: inherit;
-  background: linear-gradient(125deg, rgb(103 232 249 / 0.07), transparent 32%, rgb(250 204 21 / 0.045));
-  opacity: 0.8;
+.yucore-auth-form-card form > button[type='submit'] {
+  min-height: 2.9rem;
+  background: #c2ddcf;
+  color: #10251f;
+}
+
+.yucore-auth-form-card form > button[type='submit']:hover:not(:disabled) {
+  background: #dbede1;
+  background-image: none;
 }
 
 .yucore-auth-form-card form {
   position: relative;
   z-index: 1;
-}
-
-.yucore-auth-form-card form > button[type='submit'] {
-  min-height: 2.9rem;
-  border: 1px solid rgb(190 242 255 / 0.4);
-  background: linear-gradient(120deg, rgb(190 242 255 / 0.96), rgb(103 232 249 / 0.86) 55%, rgb(250 204 21 / 0.72));
-  color: rgb(5 17 20);
-  box-shadow: 0 12px 34px rgb(34 211 238 / 0.16);
-  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
-}
-
-.yucore-auth-form-card form > button[type='submit']:hover:not(:disabled) {
-  filter: saturate(1.14) brightness(1.05);
-  transform: translateY(-1px);
-  box-shadow: 0 16px 42px rgb(34 211 238 / 0.24);
 }
 
 .yucore-auth-form-card [data-slot='button'][data-variant='outline'] {
@@ -1477,16 +1441,8 @@ For commercial licensing, please contact support@quantumnous.com
   background: rgb(103 232 249 / 0.08);
 }
 
-.yucore-auth-page .yucore-auth-visual-copy,
-.yucore-auth-page .yucore-auth-signal {
+.yucore-auth-page .yucore-auth-visual-copy {
   text-shadow: 0 2px 18px rgb(0 0 0 / 0.44);
-}
-
-.yucore-auth-page .yucore-auth-signal {
-  border-color: rgb(190 242 255 / 0.18);
-  background: rgb(3 12 14 / 0.68);
-  box-shadow: 0 16px 42px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.1);
-  backdrop-filter: blur(12px);
 }
 
 .yucore-app-shell [data-slot='sidebar-inner'] {
@@ -1521,78 +1477,17 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
-.yucore-auth-form-panel {
-  border-color: rgb(190 242 255 / 0.18);
-  background:
-    radial-gradient(circle at 50% 0%, rgb(190 242 255 / 0.12), transparent 34%),
-    linear-gradient(180deg, rgb(255 255 255 / 0.095), rgb(255 255 255 / 0.032)),
-    rgb(4 6 12 / 0.78);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16),
-    inset 0 -1px 0 rgb(103 232 249 / 0.08),
-    0 0 0 1px rgb(103 232 249 / 0.05),
-    0 28px 90px rgb(0 0 0 / 0.42),
-    0 0 120px rgb(103 232 249 / 0.1);
-}
-
-.yucore-auth-card-rail {
-  background:
-    linear-gradient(90deg, rgb(103 232 249 / 0.08), transparent 45%, rgb(250 204 21 / 0.07)),
-    rgb(0 0 0 / 0.18);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
 .yucore-auth-form {
   position: relative;
 }
 
-.yucore-auth-form::before {
-  position: absolute;
-  top: -0.75rem;
-  left: 0;
-  width: 3.5rem;
-  height: 1px;
-  content: '';
-  background: linear-gradient(90deg, rgb(103 232 249 / 0.8), transparent);
-}
-
-.yucore-auth-form .yucore-auth-field label {
-  color: rgb(241 245 249 / 0.78);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.yucore-auth-form .yucore-auth-control {
+.yucore-auth-form-card form :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), textarea) {
   min-height: 3rem;
-  border-color: rgb(190 242 255 / 0.14);
-  background: rgb(3 9 14 / 0.58);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  border-color: var(--border);
+  background: color-mix(in oklch, var(--background) 94%, #237565);
 }
 
-.yucore-auth-form .yucore-auth-control:hover {
-  border-color: rgb(103 232 249 / 0.28);
-  background: rgb(5 14 20 / 0.72);
-}
-
-.yucore-auth-form .yucore-auth-control:focus-visible {
-  border-color: rgb(103 232 249 / 0.62);
-  box-shadow:
-    0 0 0 3px rgb(103 232 249 / 0.14),
-    0 10px 30px rgb(0 0 0 / 0.18),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
-.yucore-auth-form-card form [data-slot='input'],
-.yucore-auth-form-card form [data-slot='textarea'] {
-  min-height: 3rem;
-  border-color: rgb(190 242 255 / 0.14);
-  background: rgb(3 9 14 / 0.58);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
-}
-
-.yucore-auth-form-card form [data-slot='input']:focus-visible,
-.yucore-auth-form-card form [data-slot='textarea']:focus-visible {
+.yucore-auth-form-card form :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), textarea):focus-visible {
   border-color: rgb(103 232 249 / 0.62);
   box-shadow:
     0 0 0 3px rgb(103 232 249 / 0.14),
@@ -1602,7 +1497,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-auth-form-card form [data-slot='form-label'],
 .yucore-auth-form-card form label {
-  color: rgb(241 245 249 / 0.78);
+  color: var(--foreground);
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1610,49 +1505,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-auth-secondary-action {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 12px 32px rgb(0 0 0 / 0.16);
-}
-
-.yucore-home-gate {
-  isolation: isolate;
-}
-
-.yucore-home-gate::before,
-.yucore-home-gate::after {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  content: "";
-}
-
-.yucore-home-gate::before {
-  z-index: -1;
-  background:
-    radial-gradient(circle at 50% 30%, rgb(103 232 249 / 0.12), transparent 25%),
-    radial-gradient(circle at 50% 49%, rgb(250 204 21 / 0.08), transparent 36%),
-    linear-gradient(180deg, rgb(0 0 0 / 0.42), transparent 30%, rgb(0 0 0 / 0.36));
-}
-
-.yucore-home-gate::after {
-  z-index: 0;
-  background: radial-gradient(circle at 50% 42%, transparent 0 36%, rgb(0 0 0 / 0.34) 76%, rgb(0 0 0 / 0.56) 100%);
-}
-
-.yucore-home-gate-copy {
-  z-index: 3;
-}
-
-.yucore-home-mist-duel {
-  z-index: 1;
-  opacity: 0.34;
-  transform: translateY(24%) scale(0.9);
-  transform-origin: center bottom;
-}
-
-.yucore-home-title {
-  text-shadow:
-    1.4px 0 rgb(34 211 238 / 0.6),
-    -1.4px 0 rgb(248 113 113 / 0.46),
-    0 0 42px rgb(255 255 255 / 0.18);
 }
 
 .yucore-home-fixed-background canvas {
@@ -1779,11 +1631,6 @@ For commercial licensing, please contact support@quantumnous.com
   --yucore-preset-primary-foreground: oklch(0.14 0.01 50);
 }
 
-.yucore-home-fixed-background .yucore-energy-vortex {
-  top: 6%;
-  opacity: 0.38;
-}
-
 .yucore-home-fixed-background .yucore-grid {
   opacity: 0.34;
 }
@@ -1800,285 +1647,20 @@ For commercial licensing, please contact support@quantumnous.com
   --yucore-loader-duration: 5800ms;
 }
 
-.yucore-auth-background canvas {
-  opacity: 0.74;
-}
-
-.yucore-background-motion-focused .yucore-energy-vortex,
-.yucore-background-motion-focused .yucore-energy-thread,
-.yucore-background-motion-focused .yucore-background-power-field,
 .yucore-background-motion-focused .yucore-grid {
   animation: none !important;
   will-change: auto !important;
 }
 
-.yucore-background-webgl-active .yucore-energy-vortex,
-.yucore-background-webgl-active .yucore-energy-thread,
-.yucore-background-webgl-active .yucore-background-power-field,
-.yucore-background-webgl-active .yucore-background-power-field::before,
-.yucore-background-webgl-active .yucore-background-power-field::after,
 .yucore-background-webgl-active .yucore-grid {
   animation: none !important;
   will-change: auto !important;
-}
-
-.yucore-auth-background .yucore-energy-vortex {
-  top: 9%;
-  opacity: 0.28;
-}
-
-.yucore-auth-background .yucore-grid {
-  opacity: 0.22;
-}
-
-.yucore-auth-background .yucore-scanlines {
-  opacity: 0.12;
-}
-
-.yucore-auth-background .yucore-background-particle-mesh-hero {
-  opacity: 0.54;
-  -webkit-mask-image:
-    radial-gradient(ellipse at 50% 58%, transparent 0 18vmin, rgb(0 0 0 / 0.42) 30vmin, black 48vmin, black 100%),
-    radial-gradient(circle at 50% 30%, transparent 0 11vmin, rgb(0 0 0 / 0.34) 18vmin, black 31vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 8%, black 92%, transparent 100%);
-  mask-image:
-    radial-gradient(ellipse at 50% 58%, transparent 0 18vmin, rgb(0 0 0 / 0.42) 30vmin, black 48vmin, black 100%),
-    radial-gradient(circle at 50% 30%, transparent 0 11vmin, rgb(0 0 0 / 0.34) 18vmin, black 31vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 8%, black 92%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-
-.yucore-background-earth-core {
-  left: 56%;
-  top: 44%;
-  width: clamp(16rem, 32vmin, 30rem);
-  aspect-ratio: 1;
-  opacity: 0.54;
-  filter: saturate(1.28) contrast(1.2) brightness(1.04) drop-shadow(0 0 36px rgb(103 232 249 / 0.24));
-  mix-blend-mode: screen;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-}
-
-.yucore-background-earth-core::before,
-.yucore-background-earth-core::after {
-  position: absolute;
-  inset: -9%;
-  z-index: -1;
-  content: "";
-  border: 1px solid rgb(103 232 249 / 0.26);
-  border-right-color: rgb(250 204 21 / 0.2);
-  border-radius: 9999px;
-  box-shadow: 0 0 30px rgb(103 232 249 / 0.12);
-  transform: rotateX(68deg) rotateZ(16deg);
-}
-
-.yucore-background-earth-core::after {
-  inset: -18%;
-  border-color: rgb(251 113 133 / 0.15);
-  border-left-color: rgb(103 232 249 / 0.24);
-  transform: rotateX(74deg) rotateZ(-34deg);
-}
-
-.yucore-background-earth-static {
-  opacity: 0.88;
-  filter: saturate(1.16) contrast(1.08) brightness(0.82);
-  mix-blend-mode: screen;
-}
-
-.yucore-background-earth-core-hero {
-  left: 50%;
-  top: 29%;
-  width: clamp(18rem, 37vmin, 31rem);
-  opacity: 0.82;
-  filter: saturate(1.42) contrast(1.3) brightness(1.12) drop-shadow(0 0 58px rgb(103 232 249 / 0.38));
-}
-
-.yucore-auth-background .yucore-background-earth-core-hero {
-  left: 29%;
-  top: 38%;
-  width: clamp(17rem, 31vmin, 28rem);
-  opacity: 0.7;
-}
-
-@media (max-width: 919px) {
-  .yucore-auth-background .yucore-background-earth-core-hero {
-    left: 50%;
-    top: 29%;
-    width: clamp(14rem, 62vmin, 23rem);
-    opacity: 0.28;
-  }
-}
-
-.yucore-background-earth-core-calm {
-  width: clamp(15rem, 29vmin, 27rem);
-  opacity: 0.46;
-}
-
-.yucore-background-earth-core-workbench {
-  left: 56%;
-  top: 44%;
-  width: clamp(18rem, 34vmin, 31rem);
-  opacity: 0.62;
-}
-
-.yucore-authenticated-background .yucore-background-earth-core-workbench {
-  left: auto;
-  right: clamp(-7rem, -5vw, -2rem);
-  top: 37%;
-  width: clamp(14rem, 25vmin, 23rem);
-  opacity: 0.34;
-  filter: saturate(1.3) contrast(1.18) brightness(1) drop-shadow(0 0 42px rgb(103 232 249 / 0.24));
-  transform: translate(0, -50%);
-}
-
-.yucore-authenticated-background-studio .yucore-background-earth-core-workbench {
-  right: clamp(-9rem, -7vw, -3rem);
-  top: 40%;
-  width: clamp(15rem, 28vmin, 26rem);
-  opacity: 0.3;
-}
-
-.yucore-authenticated-background-console .yucore-motion-canvas {
-  opacity: 0.88;
-  filter: saturate(1.28) contrast(1.18) brightness(1.08);
-}
-
-.yucore-authenticated-background-console .yucore-background-power-field-workbench {
-  opacity: 0.54;
-  mask-image:
-    radial-gradient(ellipse at 72% 38%, transparent 0 9vmin, rgb(0 0 0 / 0.44) 18vmin, black 34vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 8%, black 92%, transparent 100%);
-  mask-composite: intersect;
-}
-
-.yucore-authenticated-background-console::before,
-.yucore-authenticated-background-console::after {
-  pointer-events: none;
-  position: absolute;
-  inset: -8%;
-  z-index: 4;
-  content: "";
-  mix-blend-mode: screen;
-}
-
-.yucore-authenticated-background-console::before {
-  background:
-    linear-gradient(102deg, transparent 0 18%, rgb(103 232 249 / 0.13) 26%, transparent 34% 58%, rgb(250 204 21 / 0.095) 66%, transparent 74% 100%),
-    linear-gradient(24deg, transparent 0 44%, rgb(255 255 255 / 0.08) 48%, transparent 52% 100%),
-    radial-gradient(circle at 18% 28%, rgb(103 232 249 / 0.12), transparent 22%),
-    radial-gradient(circle at 78% 62%, rgb(250 204 21 / 0.08), transparent 24%);
-  opacity: 0.54;
-  transform: translate3d(-3%, 1%, 0) scale(1.03);
-}
-
-.yucore-authenticated-background-console::after {
-  background-image:
-    radial-gradient(circle, rgb(236 254 255 / 0.52) 0 1px, transparent 1.7px),
-    radial-gradient(circle, rgb(250 204 21 / 0.34) 0 1px, transparent 1.9px),
-    radial-gradient(circle, rgb(251 113 133 / 0.22) 0 0.85px, transparent 1.65px);
-  background-position:
-    0 0,
-    27px 19px,
-    52px 9px;
-  background-size:
-    46px 46px,
-    78px 78px,
-    112px 112px;
-  opacity: 0.24;
-  mask-image:
-    radial-gradient(ellipse at 48% 46%, transparent 0 24vmin, rgb(0 0 0 / 0.45) 40vmin, black 66vmin),
-    linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
-  mask-composite: intersect;
-  transform: translate3d(1%, -1%, 0);
 }
 
 .yucore-console-background {
   contain: strict;
   isolation: isolate;
   background: #05070a;
-}
-
-.yucore-console-background-base {
-  z-index: 0;
-  background:
-    linear-gradient(112deg, rgb(34 211 238 / 0.055) 0%, transparent 32%, transparent 68%, rgb(250 204 21 / 0.035) 100%),
-    linear-gradient(180deg, #070a0d 0%, #06080a 48%, #040608 100%);
-}
-
-.yucore-console-background-signal {
-  z-index: 1;
-  opacity: 0.48;
-}
-
-.yucore-console-background-grid {
-  z-index: 2;
-  top: 44%;
-  left: -22%;
-  width: 144%;
-  height: 82%;
-  background-image:
-    linear-gradient(rgb(103 232 249 / 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(103 232 249 / 0.038) 1px, transparent 1px);
-  background-size: 88px 68px;
-  mask-image: linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 0.72) 18%, black 72%, transparent 100%);
-  transform: perspective(760px) rotateX(61deg) translateY(8%) scale(1.08);
-  transform-origin: 50% 100%;
-}
-
-.yucore-console-background-rails {
-  z-index: 3;
-  background:
-    linear-gradient(158deg, transparent 0 31%, rgb(103 232 249 / 0.075) 31.08%, transparent 31.16% 100%),
-    linear-gradient(21deg, transparent 0 69%, rgb(250 204 21 / 0.052) 69.08%, transparent 69.16% 100%),
-    linear-gradient(90deg, transparent 0 14%, rgb(255 255 255 / 0.035) 14.06%, transparent 14.12% 86%, rgb(255 255 255 / 0.028) 86.06%, transparent 86.12% 100%);
-  opacity: 0.72;
-}
-
-.yucore-console-background-vignette {
-  z-index: 4;
-  background:
-    linear-gradient(90deg, rgb(2 4 6 / 0.28) 0%, transparent 24%, transparent 78%, rgb(2 4 6 / 0.2) 100%),
-    linear-gradient(180deg, rgb(2 4 6 / 0.12) 0%, transparent 18%, transparent 72%, rgb(2 4 6 / 0.48) 100%);
-}
-
-@media (max-width: 720px) {
-  .yucore-console-background-signal {
-    opacity: 0.4;
-  }
-
-  .yucore-console-background-grid {
-    top: 48%;
-    left: -58%;
-    width: 216%;
-    background-size: 76px 62px;
-    opacity: 0.72;
-  }
-
-  .yucore-console-background-rails {
-    opacity: 0.46;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .yucore-console-background-signal {
-    opacity: 0.34;
-  }
-}
-
-.yucore-public-background canvas {
-  opacity: 0.72;
-  filter: saturate(1.18) contrast(1.18) brightness(1.02);
-}
-
-.yucore-public-background .yucore-background-earth-core-calm {
-  left: auto;
-  right: clamp(-6rem, -4vw, -2rem);
-  top: 36%;
-  width: clamp(15rem, 27vmin, 25rem);
-  opacity: 0.34;
-  transform: translate(0, -50%);
 }
 
 .yucore-persistent-core-public {
@@ -2093,18 +1675,10 @@ For commercial licensing, please contact support@quantumnous.com
   opacity: 0.36;
 }
 
-[data-yucore-home-phase="boot"] .yucore-home-gate {
-  pointer-events: none;
-}
-
 [data-yucore-home-phase="boot"] .yucore-home-fixed-background {
   opacity: 0;
   filter: blur(5px);
   animation: yucore-home-background-boot-bridge var(--yucore-loader-duration) cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-[data-yucore-home-phase="boot"] .yucore-home-gate::before {
-  opacity: 0.42;
 }
 
 [data-yucore-home-phase="stable"] .yucore-home-fixed-background {
@@ -2136,176 +1710,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-auth-visual-copy {
   text-shadow: 0 0 30px rgb(0 0 0 / 0.34);
-}
-
-.yucore-auth-axis {
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.32), rgb(250 204 21 / 0.2), transparent);
-  box-shadow:
-    0 0 28px rgb(103 232 249 / 0.16),
-    0 0 64px rgb(250 204 21 / 0.08);
-  opacity: 0.7;
-}
-
-.yucore-auth-network-panel {
-  isolation: isolate;
-  border: 1px solid rgb(190 242 255 / 0.08);
-  border-radius: 2rem;
-  background:
-    radial-gradient(circle at 50% 50%, rgb(103 232 249 / 0.1), transparent 24%),
-    linear-gradient(135deg, transparent 0 24%, rgb(103 232 249 / 0.035) 24.1% 24.2%, transparent 24.3% 75.7%, rgb(250 204 21 / 0.03) 75.8% 75.9%, transparent 76%);
-  opacity: 0.58;
-  transform: perspective(1000px) rotateX(56deg) rotateZ(-7deg) scale(1.08);
-}
-
-.yucore-auth-network-panel::before,
-.yucore-auth-network-panel::after {
-  position: absolute;
-  inset: 12%;
-  content: '';
-  border: 1px solid rgb(103 232 249 / 0.13);
-  border-radius: 50%;
-  box-shadow: 0 0 40px rgb(103 232 249 / 0.08);
-}
-
-.yucore-auth-network-panel::after {
-  inset: 28%;
-  border-color: rgb(250 204 21 / 0.16);
-  box-shadow: 0 0 34px rgb(250 204 21 / 0.08);
-}
-
-.yucore-auth-network-orbit {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  border: 1px dashed rgb(190 242 255 / 0.16);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.yucore-auth-network-orbit-a {
-  width: 44%;
-  height: 70%;
-}
-
-.yucore-auth-network-orbit-b {
-  width: 70%;
-  height: 44%;
-  border-color: rgb(250 204 21 / 0.13);
-}
-
-.yucore-auth-network-core {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 3.5rem;
-  height: 3.5rem;
-  border: 1px solid rgb(190 242 255 / 0.38);
-  border-radius: 0.9rem;
-  background: linear-gradient(145deg, rgb(103 232 249 / 0.2), rgb(250 204 21 / 0.1));
-  box-shadow: 0 0 0 8px rgb(103 232 249 / 0.04), 0 0 42px rgb(103 232 249 / 0.2);
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.yucore-auth-network-core::after {
-  position: absolute;
-  inset: 35%;
-  content: '';
-  border-radius: 50%;
-  background: rgb(216 251 255 / 0.9);
-  box-shadow: 0 0 18px rgb(103 232 249 / 0.9);
-}
-
-.yucore-auth-network-rail {
-  position: absolute;
-  top: 50%;
-  height: 1px;
-  width: 36%;
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.46), transparent);
-  transform-origin: center;
-}
-
-.yucore-auth-network-rail-a {
-  left: 2%;
-  transform: rotate(24deg);
-}
-
-.yucore-auth-network-rail-b {
-  right: 2%;
-  background: linear-gradient(90deg, transparent, rgb(250 204 21 / 0.4), transparent);
-  transform: rotate(-24deg);
-}
-
-.yucore-auth-signal {
-  min-width: 9.25rem;
-  contain: paint;
-  backface-visibility: hidden;
-  will-change: transform;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.09),
-    0 18px 50px rgb(0 0 0 / 0.24),
-    0 0 34px rgb(103 232 249 / 0.08);
-}
-
-.yucore-auth-signal::before {
-  position: absolute;
-  top: 0.75rem;
-  left: -0.35rem;
-  width: 0.35rem;
-  height: 0.35rem;
-  content: '';
-  border-radius: 50%;
-  background: rgb(103 232 249 / 0.86);
-  box-shadow: 0 0 14px rgb(103 232 249 / 0.76);
-}
-
-.yucore-auth-signal::after {
-  position: absolute;
-  right: 0.75rem;
-  bottom: 0.45rem;
-  width: 1.75rem;
-  height: 1px;
-  content: '';
-  background: linear-gradient(90deg, transparent, rgb(250 204 21 / 0.48));
-}
-
-.yucore-auth-signal-field {
-  z-index: 0;
-}
-
-.yucore-auth-signal-a {
-  top: 21%;
-  left: 9%;
-}
-
-.yucore-auth-signal-b {
-  top: 24%;
-  right: 7%;
-}
-
-.yucore-auth-signal-c {
-  top: 16%;
-  left: 34%;
-}
-
-.yucore-auth-signal-d {
-  top: 50%;
-  right: 6%;
-}
-
-.yucore-auth-form-column {
-  position: relative;
-}
-
-.yucore-auth-form-column::before {
-  pointer-events: none;
-  position: absolute;
-  inset: -12% -10% -10%;
-  z-index: -1;
-  content: "";
-  background:
-    radial-gradient(circle at 52% 22%, rgb(103 232 249 / 0.13), transparent 34%),
-    radial-gradient(circle at 70% 72%, rgb(250 204 21 / 0.08), transparent 30%);
-  filter: blur(20px);
 }
 
 .yucore-workbench-header {
@@ -2408,416 +1812,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-public-reading-surface a {
   color: rgb(165 243 252);
-}
-
-.yucore-background-power-field {
-  overflow: hidden;
-  mix-blend-mode: screen;
-  opacity: 0.4;
-  mask-image: radial-gradient(ellipse at 50% 42%, black 0 62%, transparent 92%);
-}
-
-.yucore-background-power-field::before,
-.yucore-background-power-field::after {
-  position: absolute;
-  inset: -8%;
-  content: "";
-  pointer-events: none;
-}
-
-.yucore-background-power-field::before {
-  background-image:
-    radial-gradient(circle, rgb(190 242 255 / 0.6) 0 1px, transparent 1.6px),
-    radial-gradient(circle, rgb(250 204 21 / 0.42) 0 1px, transparent 1.7px),
-    radial-gradient(circle, rgb(251 113 133 / 0.34) 0 1px, transparent 1.5px);
-  background-position:
-    0 0,
-    17px 21px,
-    39px 13px;
-  background-size:
-    58px 58px,
-    92px 92px,
-    128px 128px;
-  opacity: 0.38;
-  transform: translate3d(-1.5%, 0, 0) scale(1.03);
-  animation: yucore-background-power-dots 18s linear infinite;
-  will-change: background-position, transform;
-}
-
-.yucore-background-power-field::after {
-  background:
-    linear-gradient(28deg, transparent 0 28%, rgb(103 232 249 / 0.14) 28.25%, transparent 28.65% 100%),
-    linear-gradient(148deg, transparent 0 46%, rgb(250 204 21 / 0.1) 46.25%, transparent 46.65% 100%),
-    linear-gradient(104deg, transparent 0 64%, rgb(251 113 133 / 0.08) 64.25%, transparent 64.6% 100%),
-    radial-gradient(circle at 18% 30%, rgb(103 232 249 / 0.11), transparent 22%),
-    radial-gradient(circle at 82% 42%, rgb(250 204 21 / 0.08), transparent 26%);
-  opacity: 0.48;
-  transform: translate3d(0, 0, 0);
-  animation: yucore-background-power-lines 13s ease-in-out infinite;
-  will-change: background-position, transform, opacity;
-}
-
-.yucore-background-power-field-hero {
-  opacity: 0.38;
-  mask-image:
-    radial-gradient(circle at 50% 31%, transparent 0 15vmin, rgb(0 0 0 / 0.38) 22vmin, black 34vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 7%, black 94%, transparent 100%);
-  mask-composite: intersect;
-}
-
-.yucore-background-power-field-workbench {
-  opacity: 0.56;
-  mask-image:
-    radial-gradient(ellipse at 72% 38%, transparent 0 10vmin, rgb(0 0 0 / 0.42) 19vmin, black 34vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 7%, black 94%, transparent 100%);
-  mask-composite: intersect;
-}
-
-.yucore-background-power-field-calm {
-  opacity: 0.34;
-}
-
-.yucore-background-particle-mesh {
-  overflow: hidden;
-  mix-blend-mode: screen;
-  opacity: 0.52;
-  pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 8%, black 90%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, black 8%, black 90%, transparent 100%);
-}
-
-.yucore-background-particle-mesh::before,
-.yucore-background-particle-mesh::after {
-  position: absolute;
-  inset: -9%;
-  content: "";
-  pointer-events: none;
-  will-change: background-position, opacity, transform;
-}
-
-.yucore-background-particle-mesh::before {
-  background-image:
-    radial-gradient(circle, rgb(236 254 255 / 0.72) 0 0.9px, transparent 1.7px),
-    radial-gradient(circle, rgb(250 204 21 / 0.4) 0 1px, transparent 2px),
-    radial-gradient(circle, rgb(251 113 133 / 0.28) 0 0.85px, transparent 1.8px),
-    radial-gradient(circle at 18% 28%, rgb(103 232 249 / 0.12), transparent 18%),
-    radial-gradient(circle at 78% 66%, rgb(250 204 21 / 0.08), transparent 22%);
-  background-position:
-    0 0,
-    32px 21px,
-    58px 7px,
-    center,
-    center;
-  background-size:
-    54px 54px,
-    86px 86px,
-    138px 138px,
-    100% 100%,
-    100% 100%;
-  opacity: 0.48;
-  transform: translate3d(-1.5%, 0.8%, 0) scale(1.03);
-}
-
-.yucore-background-particle-mesh::after {
-  background:
-    linear-gradient(106deg, transparent 0 18%, rgb(103 232 249 / 0.12) 27%, transparent 34% 62%, rgb(250 204 21 / 0.085) 70%, transparent 82%),
-    linear-gradient(22deg, transparent 0 48%, rgb(255 255 255 / 0.08) 50%, transparent 52% 100%),
-    linear-gradient(153deg, transparent 0 38%, rgb(251 113 133 / 0.065) 40%, transparent 42% 100%);
-  opacity: 0.42;
-  transform: translate3d(1.2%, -1%, 0) rotate(-0.4deg) scale(1.04);
-}
-
-.yucore-background-particle-mesh-hero {
-  opacity: 0.3;
-  -webkit-mask-image:
-    radial-gradient(circle at 50% 31%, transparent 0 12vmin, rgb(0 0 0 / 0.32) 18vmin, black 31vmin, black 100%),
-    radial-gradient(ellipse at 50% 58%, transparent 0 13vmin, rgb(0 0 0 / 0.3) 20vmin, black 36vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%);
-  mask-image:
-    radial-gradient(circle at 50% 31%, transparent 0 12vmin, rgb(0 0 0 / 0.32) 18vmin, black 31vmin, black 100%),
-    radial-gradient(ellipse at 50% 58%, transparent 0 13vmin, rgb(0 0 0 / 0.3) 20vmin, black 36vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-
-.yucore-background-particle-mesh-workbench {
-  opacity: 0.44;
-  -webkit-mask-image:
-    radial-gradient(ellipse at 50% 48%, transparent 0 13vmin, rgb(0 0 0 / 0.38) 24vmin, black 42vmin, black 100%),
-    radial-gradient(ellipse at 72% 38%, transparent 0 10vmin, rgb(0 0 0 / 0.34) 18vmin, black 31vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 8%, black 92%, transparent 100%);
-  mask-image:
-    radial-gradient(ellipse at 50% 48%, transparent 0 13vmin, rgb(0 0 0 / 0.38) 24vmin, black 42vmin, black 100%),
-    radial-gradient(ellipse at 72% 38%, transparent 0 10vmin, rgb(0 0 0 / 0.34) 18vmin, black 31vmin, black 100%),
-    linear-gradient(to bottom, transparent 0%, black 8%, black 92%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-
-.yucore-background-particle-mesh-calm {
-  opacity: 0.4;
-}
-
-.yucore-background-constellation {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0.72;
-  mask-image: linear-gradient(180deg, transparent, black 12%, black 84%, transparent);
-}
-
-.yucore-background-constellation-node {
-  position: absolute;
-  width: 0.3rem;
-  height: 0.3rem;
-  border: 1px solid rgb(216 251 255 / 0.8);
-  border-radius: 50%;
-  background: rgb(103 232 249 / 0.86);
-  box-shadow: 0 0 0 0.25rem rgb(103 232 249 / 0.08), 0 0 18px rgb(103 232 249 / 0.72);
-}
-
-.yucore-background-constellation-node-a { top: 22%; left: 13%; }
-.yucore-background-constellation-node-b { top: 34%; left: 42%; background: rgb(250 204 21 / 0.9); box-shadow: 0 0 0 0.25rem rgb(250 204 21 / 0.08), 0 0 18px rgb(250 204 21 / 0.72); }
-.yucore-background-constellation-node-c { top: 19%; right: 18%; }
-.yucore-background-constellation-node-d { top: 62%; right: 31%; background: rgb(251 113 133 / 0.84); box-shadow: 0 0 0 0.25rem rgb(251 113 133 / 0.08), 0 0 18px rgb(251 113 133 / 0.64); }
-.yucore-background-constellation-node-e { bottom: 18%; left: 28%; }
-
-.yucore-background-constellation-route {
-  position: absolute;
-  height: 1px;
-  transform-origin: left center;
-  background: linear-gradient(90deg, rgb(103 232 249 / 0.05), rgb(103 232 249 / 0.5), rgb(250 204 21 / 0.16), transparent);
-  box-shadow: 0 0 14px rgb(103 232 249 / 0.16);
-}
-
-.yucore-background-constellation-route-a { top: 27%; left: 13%; width: 30%; transform: rotate(18deg); }
-.yucore-background-constellation-route-b { top: 35%; left: 42%; width: 28%; background: linear-gradient(90deg, rgb(250 204 21 / 0.08), rgb(250 204 21 / 0.46), transparent); transform: rotate(-23deg); }
-.yucore-background-constellation-route-c { top: 62%; left: 29%; width: 42%; background: linear-gradient(90deg, rgb(103 232 249 / 0.06), rgb(251 113 133 / 0.35), transparent); transform: rotate(-8deg); }
-
-.yucore-background-constellation-ring {
-  position: absolute;
-  top: 41%;
-  left: 50%;
-  width: min(42rem, 62vw);
-  aspect-ratio: 2.25;
-  border: 1px solid rgb(103 232 249 / 0.12);
-  border-radius: 50%;
-  transform: translate(-50%, -50%) rotate(-14deg);
-  box-shadow: inset 0 0 38px rgb(103 232 249 / 0.04), 0 0 28px rgb(103 232 249 / 0.05);
-}
-
-.yucore-background-constellation-ring-b {
-  top: 57%;
-  width: min(32rem, 48vw);
-  border-color: rgb(250 204 21 / 0.1);
-  transform: translate(-50%, -50%) rotate(24deg);
-}
-
-.yucore-mist-duel {
-  isolation: isolate;
-  pointer-events: none;
-  opacity: 0.7;
-  mix-blend-mode: screen;
-  mask-image: linear-gradient(180deg, transparent 0%, black 20%, black 78%, transparent 100%);
-}
-
-.yucore-mist-duel-hero {
-  opacity: 0.78;
-}
-
-.yucore-mist-duel-calm {
-  opacity: 0.42;
-}
-
-.yucore-mist-duel-workbench {
-  opacity: 0.5;
-}
-
-.yucore-mist-duel-fog {
-  position: absolute;
-  inset: 12% -10% 2%;
-  border-radius: 50%;
-  filter: blur(24px);
-  opacity: 0.5;
-  transform: translate3d(-2%, 0, 0) scale(1.08);
-}
-
-.yucore-mist-duel-fog-back {
-  background:
-    radial-gradient(ellipse at 35% 60%, rgb(103 232 249 / 0.1), transparent 45%),
-    radial-gradient(ellipse at 66% 56%, rgb(250 204 21 / 0.08), transparent 42%),
-    linear-gradient(172deg, transparent 0 38%, rgb(202 236 231 / 0.1) 49%, transparent 63%);
-}
-
-.yucore-mist-duel-fog-front {
-  inset: 45% -18% -14%;
-  background:
-    radial-gradient(ellipse at 28% 50%, rgb(197 245 241 / 0.16), transparent 42%),
-    radial-gradient(ellipse at 72% 48%, rgb(135 206 214 / 0.13), transparent 45%),
-    linear-gradient(180deg, transparent 12%, rgb(4 18 23 / 0.62) 80%);
-  filter: blur(18px);
-  opacity: 0.72;
-  transform: translate3d(2%, 0, 0) scale(1.1);
-}
-
-.yucore-mist-duel-scene {
-  overflow: visible;
-  filter: drop-shadow(0 0 24px rgb(103 232 249 / 0.12));
-}
-
-.yucore-mist-duel-aura {
-  opacity: 0.62;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.yucore-mist-duel-mountain-line {
-  fill: none;
-  stroke: rgb(191 241 237 / 0.12);
-  stroke-width: 1.2;
-  stroke-dasharray: 1 10;
-  vector-effect: non-scaling-stroke;
-}
-
-.yucore-mist-duel-figure {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-}
-
-.yucore-mist-duel-figure-cyan {
-  fill: rgb(3 27 35 / 0.82);
-  stroke: rgb(103 232 249 / 0.6);
-}
-
-.yucore-mist-duel-figure-amber {
-  fill: rgb(31 24 13 / 0.82);
-  stroke: rgb(250 204 21 / 0.58);
-}
-
-.yucore-mist-duel-head {
-  stroke-width: 1.1;
-}
-
-.yucore-mist-duel-body {
-  stroke-width: 1.2;
-  stroke-linejoin: round;
-}
-
-.yucore-mist-duel-limb,
-.yucore-mist-duel-sash {
-  fill: none;
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.yucore-mist-duel-sash {
-  stroke-width: 2;
-  opacity: 0.8;
-}
-
-.yucore-mist-duel-blade {
-  fill: none;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  filter: url('#yucore-mist-duel-glow');
-}
-
-.yucore-mist-duel-blade-cyan { stroke: url('#yucore-mist-duel-cyan'); }
-.yucore-mist-duel-blade-amber { stroke: url('#yucore-mist-duel-amber'); }
-
-.yucore-mist-duel-crossing-blade {
-  fill: none;
-  stroke: rgb(237 254 255 / 0.9);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  filter: url('#yucore-mist-duel-glow');
-}
-
-.yucore-mist-duel-energy-arc {
-  fill: none;
-  stroke-width: 1.2;
-  stroke-linecap: round;
-  stroke-dasharray: 0.04 0.03;
-  vector-effect: non-scaling-stroke;
-}
-
-.yucore-mist-duel-energy-arc-cyan { stroke: rgb(103 232 249 / 0.58); }
-.yucore-mist-duel-energy-arc-amber { stroke: rgb(250 204 21 / 0.5); }
-
-.yucore-mist-duel-ground {
-  pointer-events: none;
-}
-
-.yucore-mist-duel-vignette {
-  background: radial-gradient(ellipse at 50% 46%, transparent 0 24%, rgb(1 8 12 / 0.12) 58%, rgb(1 5 8 / 0.58) 100%);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .yucore-mist-duel-fog-back { animation: yucore-mist-duel-fog-back 18s ease-in-out infinite; }
-  .yucore-mist-duel-fog-front { animation: yucore-mist-duel-fog-front 13s ease-in-out infinite; }
-  .yucore-mist-duel-figure-cyan { animation: yucore-mist-duel-cyan-step 4.8s ease-in-out infinite; }
-  .yucore-mist-duel-figure-amber { animation: yucore-mist-duel-amber-step 4.8s ease-in-out infinite; }
-  .yucore-mist-duel-crossing-blade { animation: yucore-mist-duel-crossing 4.8s ease-in-out infinite; }
-  .yucore-mist-duel-energy-arc-cyan { animation: yucore-mist-duel-arc-cyan 5.2s ease-in-out infinite; }
-  .yucore-mist-duel-energy-arc-amber { animation: yucore-mist-duel-arc-amber 5.2s ease-in-out infinite; }
-  .yucore-mist-duel-aura { animation: yucore-mist-duel-aura 5.8s ease-in-out infinite; }
-}
-
-@keyframes yucore-mist-duel-fog-back {
-  0%, 100% { opacity: 0.38; transform: translate3d(-2%, 0, 0) scale(1.08); }
-  50% { opacity: 0.68; transform: translate3d(3%, -2%, 0) scale(1.14); }
-}
-
-@keyframes yucore-mist-duel-fog-front {
-  0%, 100% { opacity: 0.58; transform: translate3d(2%, 0, 0) scale(1.1); }
-  50% { opacity: 0.82; transform: translate3d(-3%, -1%, 0) scale(1.17); }
-}
-
-@keyframes yucore-mist-duel-cyan-step {
-  0%, 100% { transform: translate3d(-1.2%, 0, 0) rotate(-1deg); }
-  42% { transform: translate3d(2.2%, -1.6%, 0) rotate(2deg); }
-  56% { transform: translate3d(1.2%, -0.6%, 0) rotate(0.6deg); }
-}
-
-@keyframes yucore-mist-duel-amber-step {
-  0%, 100% { transform: translate3d(1.2%, 0, 0) rotate(1deg); }
-  42% { transform: translate3d(-2.2%, -1.2%, 0) rotate(-2deg); }
-  56% { transform: translate3d(-1.2%, -0.5%, 0) rotate(-0.6deg); }
-}
-
-@keyframes yucore-mist-duel-crossing {
-  0%, 34%, 100% { opacity: 0.12; stroke-width: 1.2; }
-  42%, 58% { opacity: 0.96; stroke-width: 2.8; }
-}
-
-@keyframes yucore-mist-duel-arc-cyan {
-  0%, 100% { opacity: 0.12; stroke-dashoffset: 0.1; }
-  48%, 62% { opacity: 0.72; stroke-dashoffset: -0.18; }
-}
-
-@keyframes yucore-mist-duel-arc-amber {
-  0%, 100% { opacity: 0.1; stroke-dashoffset: -0.12; }
-  48%, 62% { opacity: 0.64; stroke-dashoffset: 0.18; }
-}
-
-@keyframes yucore-mist-duel-aura {
-  0%, 100% { opacity: 0.42; transform: scale(0.94); }
-  50% { opacity: 0.74; transform: scale(1.06); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .yucore-mist-duel-fog-back,
-  .yucore-mist-duel-fog-front,
-  .yucore-mist-duel-figure-cyan,
-  .yucore-mist-duel-figure-amber,
-  .yucore-mist-duel-crossing-blade,
-  .yucore-mist-duel-energy-arc-cyan,
-  .yucore-mist-duel-energy-arc-amber,
-  .yucore-mist-duel-aura { animation: none; }
 }
 
 .yucore-background-static *,
@@ -4276,157 +3270,12 @@ For commercial licensing, please contact support@quantumnous.com
   transform: translate(-50%, -50%) rotate(24deg);
 }
 
-.yucore-intro-word {
-  position: relative;
-  text-shadow:
-    1.5px 0 rgb(34 211 238 / 0.72),
-    -1.5px 0 rgb(248 113 113 / 0.56),
-    0 0 34px rgb(255 255 255 / 0.16);
-}
-
-.yucore-intro-word::before,
-.yucore-intro-word::after {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  content: attr(data-text);
-  opacity: 0.58;
-  mix-blend-mode: screen;
-}
-
-.yucore-intro-word::before {
-  color: rgb(103 232 249);
-  transform: translateX(-2px);
-  clip-path: inset(0 0 54% 0);
-}
-
-.yucore-intro-word::after {
-  color: rgb(251 113 133);
-  transform: translateX(2px);
-  clip-path: inset(46% 0 0 0);
-}
-
 .yucore-intro-loader span {
   transform: translateX(-120%);
 }
 
-.yucore-hero-spotlight {
-  background: radial-gradient(circle, rgb(34 211 238 / 0.12), transparent 64%);
-  filter: blur(18px);
-}
-
 .yucore-hero-spotlight-right {
   background: radial-gradient(circle, rgb(250 204 21 / 0.12), transparent 68%);
-}
-
-.yucore-energy-vortex {
-  background:
-    conic-gradient(
-      from 18deg,
-      transparent 0deg,
-      rgb(103 232 249 / 0.18) 28deg,
-      transparent 72deg,
-      rgb(250 204 21 / 0.14) 118deg,
-      transparent 168deg,
-      rgb(216 180 254 / 0.12) 230deg,
-      transparent 300deg,
-      rgb(103 232 249 / 0.14) 342deg,
-      transparent 360deg
-    ),
-    radial-gradient(circle, transparent 0 32%, rgb(103 232 249 / 0.1) 33% 34%, transparent 35% 100%);
-  filter: blur(0.2px);
-  mask-image: radial-gradient(circle, transparent 0 22%, black 34% 64%, transparent 78%);
-}
-
-.yucore-energy-thread {
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(103 232 249 / 0.08) 20%,
-    rgb(250 204 21 / 0.5) 48%,
-    rgb(103 232 249 / 0.22) 58%,
-    transparent 100%
-  );
-  box-shadow:
-    0 0 18px rgb(103 232 249 / 0.18),
-    0 0 48px rgb(250 204 21 / 0.1);
-  transform-origin: center;
-}
-
-.yucore-energy-thread-a {
-  transform: rotate(-8deg);
-}
-
-.yucore-energy-thread-b {
-  transform: rotate(12deg);
-}
-
-.yucore-command-deck {
-  perspective: 1200px;
-}
-
-.yucore-command-glow {
-  background:
-    radial-gradient(circle at 62% 28%, rgb(250 204 21 / 0.24), transparent 34%),
-    radial-gradient(circle at 24% 68%, rgb(34 211 238 / 0.18), transparent 40%);
-  filter: blur(28px);
-  opacity: 0.82;
-}
-
-.yucore-command-frame {
-  transform: rotateX(0deg) rotateY(0deg) translateZ(0);
-  transform-origin: center bottom;
-  transition:
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 260ms ease,
-    box-shadow 260ms ease;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 36px 120px rgb(0 0 0 / 0.46);
-  background:
-    linear-gradient(135deg, rgb(16 34 40 / 0.84), rgb(6 11 16 / 0.9) 44%, rgb(24 18 25 / 0.84)),
-    rgb(5 7 12 / 0.78) !important;
-}
-
-.yucore-command-deck:hover .yucore-command-frame,
-.yucore-command-deck:focus-within .yucore-command-frame {
-  transform: rotateX(1.4deg) rotateY(-1.2deg) translateY(-4px);
-  border-color: rgb(103 232 249 / 0.22);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16),
-    0 42px 130px rgb(0 0 0 / 0.5),
-    0 0 52px rgb(34 211 238 / 0.08);
-}
-
-.yucore-command-surface::before {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: '';
-  border: 1px solid rgb(255 255 255 / 0.04);
-  border-radius: inherit;
-  background:
-    linear-gradient(90deg, transparent 0 18%, rgb(103 232 249 / 0.06) 18.1% 18.2%, transparent 18.3% 81.7%, rgb(250 204 21 / 0.05) 81.8% 81.9%, transparent 82%),
-    linear-gradient(180deg, rgb(255 255 255 / 0.03), transparent 24%);
-  opacity: 0.75;
-}
-
-.yucore-command-surface {
-  background:
-    linear-gradient(180deg, rgb(11 24 30 / 0.8), rgb(4 8 13 / 0.78)),
-    rgb(2 5 8 / 0.68) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
-}
-
-.yucore-command-stage-corner {
-  position: absolute;
-  width: 2.4rem;
-  height: 2.4rem;
-  pointer-events: none;
-  border-color: rgb(103 232 249 / 0.5);
-  border-style: solid;
-  opacity: 0.72;
 }
 
 .yucore-command-stage-corner-tl {
@@ -4444,34 +3293,6 @@ For commercial licensing, please contact support@quantumnous.com
   border-radius: 0 0 0.6rem 0;
 }
 
-.yucore-command-orbit {
-  border: 1px solid rgb(255 255 255 / 0.06);
-  box-shadow:
-    inset 0 0 90px rgb(34 211 238 / 0.03),
-    0 0 80px rgb(250 204 21 / 0.04);
-}
-
-.yucore-command-orbit::before,
-.yucore-command-orbit::after {
-  position: absolute;
-  content: "";
-  border-radius: 9999px;
-}
-
-.yucore-command-orbit::before {
-  inset: 10%;
-  border: 1px dashed rgb(103 232 249 / 0.12);
-}
-
-.yucore-command-orbit::after {
-  inset: 24%;
-  border: 1px solid rgb(250 204 21 / 0.08);
-}
-
-.yucore-command-node {
-  box-shadow: 0 0 18px currentcolor;
-}
-
 .yucore-command-node-a {
   top: 15%;
   left: 13%;
@@ -4485,63 +3306,6 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-command-node-c {
   bottom: 8%;
   left: 42%;
-}
-
-.yucore-command-scan {
-  background: linear-gradient(
-    120deg,
-    transparent 0%,
-    transparent 42%,
-    rgb(255 255 255 / 0.08) 50%,
-    transparent 58%,
-    transparent 100%
-  );
-  opacity: 0;
-  transform: translateX(-60%);
-}
-
-.yucore-holo-stage {
-  background:
-    radial-gradient(circle at 50% 42%, rgb(103 232 249 / 0.1), transparent 23%),
-    linear-gradient(160deg, rgb(8 22 28 / 0.92), rgb(2 5 8 / 0.96) 62%, rgb(28 18 14 / 0.9)) !important;
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.04),
-    inset 0 -46px 80px rgb(34 211 238 / 0.08);
-}
-
-.yucore-holo-grid {
-  background-image:
-    linear-gradient(rgb(103 232 249 / 0.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(250 204 21 / 0.08) 1px, transparent 1px);
-  background-size:
-    28px 28px,
-    28px 28px;
-  mask-image: radial-gradient(circle at center, black 0 48%, transparent 78%);
-  transform: perspective(460px) rotateX(58deg) translateY(16%);
-  transform-origin: center bottom;
-}
-
-.yucore-holo-radar {
-  background:
-    conic-gradient(
-      from 0deg,
-      transparent 0deg,
-      rgb(103 232 249 / 0.16) 32deg,
-      transparent 76deg,
-      transparent 360deg
-    ),
-    radial-gradient(circle, transparent 0 38%, rgb(250 204 21 / 0.13) 39% 40%, transparent 41% 100%);
-  box-shadow:
-    0 0 0 1px rgb(103 232 249 / 0.08),
-    0 0 48px rgb(34 211 238 / 0.14);
-}
-
-.yucore-route-core {
-  color: inherit;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.03),
-    0 0 34px color-mix(in srgb, currentcolor 18%, transparent),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
 .yucore-route-core-grid {
@@ -4613,30 +3377,9 @@ For commercial licensing, please contact support@quantumnous.com
   transform: rotate(45deg);
 }
 
-.yucore-holo-beam {
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.48), transparent);
-  transform-origin: center;
-}
-
 .yucore-holo-beam-vertical {
   background: linear-gradient(90deg, transparent, rgb(250 204 21 / 0.36), transparent);
   transform: translate(-50%, -50%) rotate(90deg);
-}
-
-.yucore-telemetry-bar {
-  transform-origin: left center;
-}
-
-.yucore-route-step {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
-}
-
-.yucore-route-step::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.18), transparent);
-  transform: translateX(-110%);
 }
 
 .yucore-scroll-cue {
@@ -4662,99 +3405,15 @@ For commercial licensing, please contact support@quantumnous.com
   animation: none !important;
 }
 
-.yucore-studio-grid {
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
-  background-size:
-    32px 32px,
-    32px 32px;
-  mask-image: radial-gradient(circle at 64% 50%, black 0 42%, transparent 76%);
-}
-
-.yucore-studio-workbench {
-  isolation: isolate;
-  background:
-    linear-gradient(145deg, rgb(11 28 33 / 0.78), rgb(6 10 16 / 0.88) 46%, rgb(25 18 25 / 0.78)),
-    rgb(3 7 11 / 0.72) !important;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.1),
-    0 30px 100px rgb(0 0 0 / 0.34);
-}
-
 .yucore-studio-workbench-rail {
   background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.42), rgb(250 204 21 / 0.34), transparent);
   box-shadow: 0 0 22px rgb(103 232 249 / 0.22);
   opacity: 0.7;
 }
 
-.yucore-studio-entry .yucore-canvas-node {
-  transform: translate3d(0, 0, 0) rotateX(0deg);
-  transform-origin: center bottom;
-  transition:
-    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    background 220ms ease;
-}
-
-.yucore-studio-entry .yucore-canvas-node:hover,
-.yucore-studio-entry .yucore-canvas-node:focus-within {
-  z-index: 4;
-  transform: translate3d(0, -8px, 0) rotateX(2deg) scale(1.025);
-  border-color: rgb(103 232 249 / 0.36);
-  background: rgb(5 13 20 / 0.78);
-  box-shadow:
-    0 0 0 1px rgb(103 232 249 / 0.14),
-    0 28px 70px rgb(0 0 0 / 0.48),
-    0 0 36px rgb(34 211 238 / 0.12);
-}
-
-.yucore-studio-entry .yucore-studio-status {
-  transition:
-    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 220ms ease,
-    background 220ms ease;
-}
-
-.yucore-studio-entry .yucore-studio-status:hover,
-.yucore-studio-entry .yucore-studio-status:focus-within {
-  transform: translateX(-3px);
-  border-color: rgb(250 204 21 / 0.28);
-  background: rgb(255 255 255 / 0.07);
-}
-
-.yucore-canvas-dots {
-  background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px);
-  background-size: 20px 20px;
-  mask-image: radial-gradient(circle at center, black 0 62%, transparent 100%);
-}
-
-.yucore-canvas-connection {
-  background: linear-gradient(90deg, rgb(103 232 249 / 0.06), rgb(103 232 249 / 0.46), rgb(250 204 21 / 0.24));
-  transform: rotate(17deg);
-  transform-origin: left center;
-}
-
 .yucore-canvas-connection-b {
   background: linear-gradient(90deg, rgb(250 204 21 / 0.08), rgb(244 63 94 / 0.42), rgb(103 232 249 / 0.18));
   transform: rotate(-18deg);
-}
-
-.yucore-canvas-node {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 24px 70px rgb(0 0 0 / 0.34);
-}
-
-.yucore-canvas-compose {
-  box-shadow:
-    0 0 42px rgb(250 204 21 / 0.16),
-    inset 0 1px 0 rgb(255 255 255 / 0.14);
-}
-
-.yucore-render-progress span {
-  transform: translateX(-35%);
 }
 
 .yucore-canvas-flow {
@@ -4769,143 +3428,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-canvas-motion-stage {
   isolation: isolate;
-  background:
-    radial-gradient(circle at 50% 36%, rgb(34 211 238 / 0.17), transparent 34%),
-    radial-gradient(circle at 78% 34%, rgb(250 204 21 / 0.1), transparent 30%),
-    linear-gradient(135deg, rgb(5 8 13 / 0.64), rgb(14 13 10 / 0.48));
-}
-
-.yucore-canvas-motion-stage::before,
-.yucore-canvas-motion-stage::after {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  content: "";
-}
-
-.yucore-canvas-motion-stage::before {
-  background:
-    radial-gradient(circle at 72% 26%, rgb(103 232 249 / 0.24), transparent 24%),
-    radial-gradient(circle at 78% 42%, rgb(250 204 21 / 0.16), transparent 32%),
-    radial-gradient(circle at 12% 34%, rgb(103 232 249 / 0.16), transparent 24%),
-    radial-gradient(circle at 28% 78%, rgb(251 113 133 / 0.07), transparent 36%),
-    linear-gradient(110deg, transparent 0 22%, rgb(103 232 249 / 0.12) 29%, transparent 38% 55%, rgb(250 204 21 / 0.09) 64%, transparent 74% 100%);
-  background-size:
-    100% 100%,
-    100% 100%,
-    100% 100%,
-    100% 100%,
-    150% 150%;
-  mix-blend-mode: screen;
-  opacity: 1;
-}
-
-.yucore-canvas-motion-stage::after {
-  background:
-    linear-gradient(rgb(103 232 249 / 0.09) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(250 204 21 / 0.052) 1px, transparent 1px),
-    linear-gradient(118deg, transparent 0 47%, rgb(103 232 249 / 0.12) 49%, transparent 51% 100%),
-    linear-gradient(63deg, transparent 0 50%, rgb(250 204 21 / 0.075) 51%, transparent 53% 100%),
-    linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.24) 68%, rgb(0 0 0 / 0.52) 100%);
-  background-size:
-    56px 56px,
-    56px 56px,
-    420px 420px,
-    520px 520px,
-    100% 100%;
-  mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 86%, transparent 100%);
-  opacity: 0.66;
-}
-
-.yucore-canvas-particle-field {
-  pointer-events: none;
-  z-index: 1;
-  background:
-    radial-gradient(circle, rgb(236 254 255 / 0.74) 0 1.1px, transparent 1.85px),
-    radial-gradient(circle, rgb(250 204 21 / 0.58) 0 1.05px, transparent 1.95px),
-    radial-gradient(circle, rgb(251 113 133 / 0.34) 0 0.9px, transparent 1.7px),
-    linear-gradient(112deg, transparent 0 42%, rgb(103 232 249 / 0.2) 45%, transparent 49% 100%),
-    linear-gradient(64deg, transparent 0 46%, rgb(250 204 21 / 0.16) 49%, transparent 53% 100%);
-  background-position:
-    0 0,
-    22px 18px,
-    38px 12px,
-    0 0,
-    0 0;
-  background-size:
-    28px 28px,
-    48px 48px,
-    74px 74px,
-    360px 360px,
-    520px 520px;
-  mask-image:
-    radial-gradient(ellipse at 54% 42%, rgb(0 0 0 / 0.38) 0 20%, black 36%, rgb(0 0 0 / 0.92) 76%, transparent 98%),
-    linear-gradient(to bottom, transparent 0%, black 15%, black 88%, transparent 100%);
-  mask-composite: intersect;
-  mix-blend-mode: screen;
-  opacity: 1;
-}
-
-.yucore-canvas-particle-field::before,
-.yucore-canvas-particle-field::after {
-  position: absolute;
-  inset: -16%;
-  content: "";
-  mix-blend-mode: screen;
-}
-
-.yucore-canvas-particle-field::before {
-  background:
-    conic-gradient(
-      from 34deg at 54% 42%,
-      transparent 0 38deg,
-      rgb(103 232 249 / 0.22) 46deg,
-      transparent 58deg 146deg,
-      rgb(250 204 21 / 0.16) 158deg,
-      transparent 174deg 360deg
-    );
-  mask-image: radial-gradient(ellipse at 54% 42%, transparent 0 25%, black 31% 52%, transparent 66%);
-  opacity: 0.96;
-}
-
-.yucore-canvas-particle-field::after {
-  background:
-    radial-gradient(circle at 18% 26%, rgb(103 232 249 / 0.18), transparent 18%),
-    radial-gradient(circle at 82% 68%, rgb(250 204 21 / 0.15), transparent 22%),
-    linear-gradient(100deg, transparent 0 18%, rgb(255 255 255 / 0.14) 24%, transparent 31% 64%, rgb(103 232 249 / 0.12) 72%, transparent 80% 100%);
-  filter: blur(0.4px);
-  opacity: 0.92;
-}
-
-.yucore-canvas-motion-stage-lines::before,
-.yucore-canvas-motion-stage-dots::before {
-  opacity: 0.66;
-}
-
-.yucore-canvas-motion-stage-lines::after,
-.yucore-canvas-motion-stage-dots::after {
-  opacity: 0.5;
-}
-
-.yucore-canvas-motion-stage-lines .yucore-canvas-particle-field,
-.yucore-canvas-motion-stage-dots .yucore-canvas-particle-field {
-  opacity: 0.96;
-}
-
-.yucore-canvas-motion-stage-blank::before,
-.yucore-canvas-motion-stage-blank::after {
-  display: none;
-}
-
-.yucore-canvas-motion-stage-blank .yucore-canvas-particle-field {
-  display: none;
-}
-
-.yucore-canvas-motion-stage-blank {
-  background:
-    radial-gradient(circle at 50% 36%, rgb(255 255 255 / 0.025), transparent 32%),
-    linear-gradient(135deg, rgb(5 7 10 / 0.86), rgb(14 12 9 / 0.72));
+  background: color-mix(in oklch, var(--background) 93%, #22433e);
 }
 
 .yucore-canvas-agent-panel {
@@ -4925,45 +3448,6 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-canvas-agent-panel > * {
   position: relative;
   z-index: 1;
-}
-
-.yucore-canvas-agent-panel::before,
-.yucore-canvas-agent-panel::after {
-  pointer-events: none;
-  position: absolute;
-  inset: -12%;
-  z-index: 0;
-  content: "";
-  mix-blend-mode: screen;
-}
-
-.yucore-canvas-agent-panel::before {
-  background-image:
-    radial-gradient(circle, rgb(236 254 255 / 0.42) 0 1px, transparent 1.7px),
-    radial-gradient(circle, rgb(250 204 21 / 0.32) 0 0.95px, transparent 1.75px),
-    radial-gradient(circle, rgb(251 113 133 / 0.18) 0 0.85px, transparent 1.65px),
-    linear-gradient(104deg, transparent 0 30%, rgb(103 232 249 / 0.18) 38%, transparent 48% 66%, rgb(250 204 21 / 0.12) 74%, transparent 84% 100%);
-  background-position:
-    0 0,
-    28px 18px,
-    52px 9px,
-    0 0;
-  background-size:
-    44px 44px,
-    72px 72px,
-    106px 106px,
-    420px 420px;
-  opacity: 0.82;
-  mask-image: radial-gradient(ellipse at 50% 44%, black 0 58%, transparent 100%);
-}
-
-.yucore-canvas-agent-panel::after {
-  background:
-    conic-gradient(from 22deg at 50% 42%, transparent 0 38deg, rgb(103 232 249 / 0.22) 52deg, transparent 76deg 148deg, rgb(250 204 21 / 0.18) 168deg, transparent 196deg 280deg, rgb(190 242 255 / 0.14) 300deg, transparent 326deg 360deg),
-    linear-gradient(118deg, transparent 0 28%, rgb(103 232 249 / 0.16) 38%, transparent 48% 64%, rgb(250 204 21 / 0.12) 74%, transparent 86% 100%),
-    radial-gradient(circle at 50% 40%, transparent 0 18%, rgb(103 232 249 / 0.13) 34%, transparent 62%);
-  opacity: 0.74;
-  mask-image: radial-gradient(ellipse at 50% 43%, transparent 0 16%, black 30% 60%, transparent 78%);
 }
 
 .yucore-canvas-motion-stage > .react-flow,
@@ -5163,22 +3647,6 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .yucore-command-frame,
-  .yucore-command-deck:hover .yucore-command-frame,
-  .yucore-command-deck:focus-within .yucore-command-frame {
-    transform: none;
-    transition: none;
-  }
-
-  .yucore-studio-entry .yucore-canvas-node,
-  .yucore-studio-entry .yucore-canvas-node:hover,
-  .yucore-studio-entry .yucore-canvas-node:focus-within,
-  .yucore-studio-entry .yucore-studio-status,
-  .yucore-studio-entry .yucore-studio-status:hover,
-  .yucore-studio-entry .yucore-studio-status:focus-within {
-    transform: none;
-    transition: none;
-  }
 
   .yucore-media-canvas-node,
   .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node,
@@ -5617,66 +4085,6 @@ For commercial licensing, please contact support@quantumnous.com
     animation: yucore-grid-drift 18s linear infinite;
   }
 
-  .yucore-background-power-field::before {
-    animation: yucore-background-power-dots 16s linear infinite;
-  }
-
-  .yucore-background-power-field::after {
-    animation: yucore-background-power-lines 11s ease-in-out infinite;
-  }
-
-  .yucore-background-particle-mesh::before {
-    animation: yucore-background-particle-mesh-drift 24s linear infinite;
-  }
-
-  .yucore-background-particle-mesh::after {
-    animation: yucore-background-particle-mesh-lines 13s ease-in-out infinite;
-  }
-
-  .yucore-background-constellation-node {
-    animation: yucore-background-constellation-node 3.8s ease-in-out infinite;
-  }
-
-  .yucore-background-constellation-node-b { animation-delay: -1.1s; }
-  .yucore-background-constellation-node-c { animation-delay: -2.3s; }
-  .yucore-background-constellation-node-d { animation-delay: -0.7s; }
-  .yucore-background-constellation-node-e { animation-delay: -3s; }
-
-  .yucore-background-constellation-route {
-    animation: yucore-background-constellation-route 8s ease-in-out infinite;
-  }
-
-  .yucore-background-constellation-route-b { animation-delay: -2.5s; }
-  .yucore-background-constellation-route-c { animation-delay: -5s; }
-
-  .yucore-background-constellation-ring-a {
-    animation: yucore-background-constellation-ring-a 24s linear infinite;
-  }
-
-  .yucore-background-constellation-ring-b {
-    animation: yucore-background-constellation-ring-b 31s linear infinite reverse;
-  }
-
-  .yucore-authenticated-background-console::before {
-    animation: yucore-console-background-flow 12s ease-in-out infinite;
-  }
-
-  .yucore-authenticated-background-console::after {
-    animation: yucore-console-background-dots 20s linear infinite;
-  }
-
-  .yucore-energy-vortex {
-    animation: yucore-energy-vortex 22s linear infinite;
-  }
-
-  .yucore-energy-thread {
-    animation: yucore-energy-thread 6.4s ease-in-out infinite;
-  }
-
-  .yucore-energy-thread-b {
-    animation-delay: 1.4s;
-  }
-
   .yucore-panel {
     transition:
       transform 180ms ease,
@@ -5797,26 +4205,6 @@ For commercial licensing, please contact support@quantumnous.com
     animation: yucore-persistent-core-sweep 7.4s linear infinite;
   }
 
-  .yucore-auth-signal {
-    animation: yucore-auth-signal-float 5.6s ease-in-out infinite;
-  }
-
-  .yucore-auth-signal-b {
-    animation-delay: -1.2s;
-  }
-
-  .yucore-auth-signal-c {
-    animation-delay: -2.4s;
-  }
-
-  .yucore-auth-signal-d {
-    animation-delay: -3.6s;
-  }
-
-  .yucore-auth-axis {
-    animation: yucore-auth-axis 4.8s ease-in-out infinite;
-  }
-
   .yucore-intro-orbit {
     animation: yucore-intro-orbit 3.4s linear infinite;
   }
@@ -5826,126 +4214,20 @@ For commercial licensing, please contact support@quantumnous.com
     animation-direction: reverse;
   }
 
-  .yucore-intro-word::before {
-    animation: yucore-glitch-top 1.2s steps(2, end) infinite;
-  }
-
-  .yucore-intro-word::after {
-    animation: yucore-glitch-bottom 1.05s steps(2, end) infinite;
-  }
-
   .yucore-intro-loader span {
     animation: yucore-loader-line 1.45s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-  }
-
-  @media (min-width: 920px) {
-    .yucore-command-frame {
-      transform: rotateX(4deg) rotateY(-5deg) translateZ(0);
-      transition:
-        transform 260ms ease,
-        border-color 260ms ease;
-    }
-
-    .yucore-command-deck:hover .yucore-command-frame {
-      border-color: rgb(250 204 21 / 0.24);
-      transform: rotateX(2deg) rotateY(-2deg) translateY(-2px);
-    }
-  }
-
-  .yucore-holo-grid {
-    animation: yucore-holo-grid 7s linear infinite;
-  }
-
-  .yucore-holo-radar {
-    animation: yucore-radar-spin 5.6s linear infinite;
   }
 
   .yucore-route-core-kernel {
     animation: yucore-route-kernel 2.8s ease-in-out infinite;
   }
 
-  .yucore-holo-beam {
-    animation: yucore-holo-beam 3.6s ease-in-out infinite;
-  }
-
-  .yucore-command-orbit {
-    animation: yucore-command-orbit 18s linear infinite;
-  }
-
-  .yucore-command-node {
-    animation: yucore-command-node 2.8s ease-in-out infinite;
-  }
-
-  .yucore-command-scan {
-    animation: yucore-command-scan 5.2s ease-in-out infinite;
-  }
-
-  .yucore-telemetry-bar {
-    animation: yucore-telemetry 1.8s ease-in-out infinite;
-  }
-
-  .yucore-route-step {
-    animation: yucore-route-step 2.4s ease-in-out infinite;
-  }
-
-  .yucore-route-step::after {
-    animation: yucore-route-sweep 2.4s ease-in-out infinite;
-  }
-
   .yucore-scroll-cue {
     animation: yucore-scroll-cue 1.8s ease-in-out infinite;
   }
 
-  .yucore-studio-grid {
-    animation: yucore-studio-grid 16s linear infinite;
-  }
-
-  .yucore-canvas-dots {
-    animation: yucore-canvas-dots 10s linear infinite;
-  }
-
-  .yucore-canvas-node {
-    animation: yucore-canvas-node 4.8s ease-in-out infinite;
-  }
-
   .yucore-canvas-flow {
     animation: yucore-flow-pulse 2.4s ease-in-out infinite;
-  }
-
-  .yucore-canvas-motion-stage::before {
-    animation: yucore-canvas-energy-net 18s linear infinite;
-  }
-
-  .yucore-canvas-motion-stage::after {
-    animation: yucore-canvas-grid-flow 22s linear infinite;
-  }
-
-  .yucore-canvas-particle-field {
-    animation: yucore-canvas-particle-field 24s linear infinite;
-  }
-
-  .yucore-canvas-particle-field::before {
-    animation: yucore-canvas-particle-shell 18s linear infinite;
-  }
-
-  .yucore-canvas-particle-field::after {
-    animation: yucore-canvas-particle-sweep 8.8s ease-in-out infinite;
-  }
-
-  .yucore-canvas-agent-panel::before {
-    animation: yucore-canvas-agent-field 20s linear infinite;
-  }
-
-  .yucore-canvas-agent-panel::after {
-    animation: yucore-canvas-agent-shell 14s linear infinite;
-  }
-
-  .yucore-canvas-compose {
-    animation: yucore-core-breathe 3s ease-in-out infinite;
-  }
-
-  .yucore-render-progress span {
-    animation: yucore-render-progress 2.4s ease-in-out infinite;
   }
 
   .yucore-access-grid {
@@ -7174,30 +5456,6 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
-@keyframes yucore-auth-signal-float {
-  0%,
-  100% {
-    opacity: 0.62;
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    opacity: 0.92;
-    transform: translate3d(0, -8px, 0);
-  }
-}
-
-@keyframes yucore-auth-axis {
-  0%,
-  100% {
-    opacity: 0.34;
-    transform: scaleX(0.72);
-  }
-  50% {
-    opacity: 0.78;
-    transform: scaleX(1);
-  }
-}
-
 @keyframes yucore-loader-sphere-core {
   0%,
   100% {
@@ -7480,60 +5738,6 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
-@keyframes yucore-command-orbit {
-  to {
-    rotate: 360deg;
-  }
-}
-
-@keyframes yucore-command-node {
-  0%,
-  100% {
-    opacity: 0.48;
-    transform: scale(0.86);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.22);
-  }
-}
-
-@keyframes yucore-command-scan {
-  0%,
-  58% {
-    opacity: 0;
-    transform: translateX(-60%);
-  }
-  68% {
-    opacity: 1;
-  }
-  88%,
-  100% {
-    opacity: 0;
-    transform: translateX(60%);
-  }
-}
-
-@keyframes yucore-holo-grid {
-  to {
-    background-position:
-      0 28px,
-      28px 0;
-  }
-}
-
-@keyframes yucore-holo-beam {
-  0%,
-  100% {
-    opacity: 0.24;
-    filter: blur(0);
-  }
-  50% {
-    opacity: 0.78;
-    filter: blur(0.4px);
-  }
-}
-
 @keyframes yucore-radar-spin {
   to {
     transform: translate(-50%, -50%) rotate(360deg);
@@ -7549,42 +5753,6 @@ For commercial licensing, please contact support@quantumnous.com
   50% {
     transform: scale(1.04);
     filter: saturate(1.25);
-  }
-}
-
-@keyframes yucore-route-kernel {
-  0%,
-  100% {
-    opacity: 0.74;
-    transform: rotate(45deg) scale(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: rotate(45deg) scale(1.06);
-  }
-}
-
-@keyframes yucore-telemetry {
-  0%,
-  100% {
-    opacity: 0.22;
-    transform: scaleX(0.32);
-  }
-  50% {
-    opacity: 0.88;
-    transform: scaleX(1);
-  }
-}
-
-@keyframes yucore-route-step {
-  0%,
-  100% {
-    border-color: rgb(255 255 255 / 0.1);
-    color: rgb(255 255 255 / 0.58);
-  }
-  50% {
-    border-color: rgb(103 232 249 / 0.24);
-    color: rgb(236 254 255 / 0.78);
   }
 }
 
@@ -7615,118 +5783,6 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
-@keyframes yucore-studio-grid {
-  to {
-    background-position:
-      32px 32px,
-      32px 0;
-  }
-}
-
-@keyframes yucore-canvas-dots {
-  to {
-    background-position: 20px 20px;
-  }
-}
-
-@keyframes yucore-canvas-energy-net {
-  0% {
-    background-position:
-      0 0,
-      0 0,
-      0 0,
-      0% 50%;
-  }
-  100% {
-    background-position:
-      0 0,
-      0 0,
-      0 0,
-      140% 50%;
-  }
-}
-
-@keyframes yucore-canvas-grid-flow {
-  to {
-    background-position:
-      56px 56px,
-      56px 0,
-      420px 210px,
-      -260px 520px,
-      0 0;
-  }
-}
-
-@keyframes yucore-canvas-particle-field {
-  0% {
-    background-position:
-      0 0,
-      22px 18px,
-      38px 12px,
-      0 0,
-      0 0;
-  }
-  100% {
-    background-position:
-      64px 96px,
-      -58px 108px,
-      118px -72px,
-      420px 260px,
-      -310px 620px;
-  }
-}
-
-@keyframes yucore-canvas-particle-shell {
-  to {
-    transform: rotate(360deg) scale(1.04);
-  }
-}
-
-@keyframes yucore-canvas-particle-sweep {
-  0%,
-  100% {
-    opacity: 0.48;
-    transform: translate3d(-4%, 2%, 0) scale(1);
-  }
-  50% {
-    opacity: 0.82;
-    transform: translate3d(5%, -3%, 0) scale(1.04);
-  }
-}
-
-@keyframes yucore-canvas-agent-field {
-  0% {
-    background-position:
-      0 0,
-      28px 18px,
-      0 0;
-    transform: translate3d(-1%, 0.5%, 0) scale(1.02);
-  }
-  100% {
-    background-position:
-      88px -76px,
-      -64px 118px,
-      360px -240px;
-    transform: translate3d(1%, -0.5%, 0) scale(1.035);
-  }
-}
-
-@keyframes yucore-canvas-agent-shell {
-  to {
-    transform: rotate(360deg) scale(1.02);
-  }
-}
-
-@keyframes yucore-canvas-node {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5px);
-  }
-}
-
 @keyframes yucore-flow-pulse {
   0%,
   100% {
@@ -7736,16 +5792,6 @@ For commercial licensing, please contact support@quantumnous.com
   50% {
     opacity: 1;
     transform: scale(1.22);
-  }
-}
-
-@keyframes yucore-render-progress {
-  0%,
-  100% {
-    transform: translateX(-35%);
-  }
-  50% {
-    transform: translateX(30%);
   }
 }
 
@@ -7804,13 +5850,6 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 @media (max-width: 900px) {
-  .yucore-authenticated-background .yucore-background-earth-core-workbench {
-    right: clamp(-8rem, -18vw, -3.5rem);
-    top: 35%;
-    width: clamp(14rem, 46vmin, 21rem);
-    opacity: 0.32;
-    filter: saturate(1.26) contrast(1.14) brightness(0.98) drop-shadow(0 0 34px rgb(103 232 249 / 0.2));
-  }
 
   .yucore-persistent-core-console:not(.yucore-persistent-core-public) {
     --yucore-console-core-compact-opacity: 0.46;
@@ -7829,11 +5868,6 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 @media (max-width: 640px) {
-  .yucore-authenticated-background .yucore-background-earth-core-workbench {
-    right: clamp(-10rem, -28vw, -5.5rem);
-    top: 30%;
-    opacity: 0.28;
-  }
 
   .yucore-persistent-core-console:not(.yucore-persistent-core-public) {
     --yucore-console-core-compact-opacity: 0.38;
@@ -7892,46 +5926,13 @@ For commercial licensing, please contact support@quantumnous.com
   .yucore-persistent-core *,
   .yucore-persistent-core *::before,
   .yucore-persistent-core *::after,
-  .yucore-auth-signal,
-  .yucore-auth-axis,
   .yucore-intro-orbit,
-  .yucore-intro-word::before,
-  .yucore-intro-word::after,
   .yucore-intro-loader span,
   .yucore-intro-stage,
   .yucore-grid,
-  .yucore-background-power-field,
-  .yucore-background-power-field::before,
-  .yucore-background-power-field::after,
-  .yucore-background-particle-mesh,
-  .yucore-background-particle-mesh::before,
-  .yucore-background-particle-mesh::after,
-  .yucore-background-constellation-node,
-  .yucore-background-constellation-route,
-  .yucore-background-constellation-ring,
-  .yucore-authenticated-background-console::before,
-  .yucore-authenticated-background-console::after,
-  .yucore-energy-vortex,
-  .yucore-energy-thread,
-  .yucore-command-orbit,
-  .yucore-command-node,
-  .yucore-command-scan,
-  .yucore-holo-grid,
-  .yucore-holo-radar,
   .yucore-route-core-kernel,
-  .yucore-holo-beam,
-  .yucore-telemetry-bar,
-  .yucore-route-step,
-  .yucore-route-step::after,
   .yucore-scroll-cue,
-  .yucore-studio-grid,
-  .yucore-canvas-dots,
-  .yucore-canvas-motion-stage::before,
-  .yucore-canvas-motion-stage::after,
-  .yucore-canvas-node,
   .yucore-canvas-flow,
-  .yucore-canvas-compose,
-  .yucore-render-progress span,
   .yucore-render-progress-bar,
   .yucore-access-grid,
   .yucore-access-ring,

@@ -107,12 +107,6 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
         disabled={opening}
         onClick={openDoor}
       >
-        <span className='yucore-door-light' aria-hidden='true'>
-          <span className='yucore-door-light-core' />
-        </span>
-        <span className='yucore-door-backdrop' aria-hidden='true'>
-          <img src='/yucore/jade-horizon.webp' alt='' />
-        </span>
         <span
           className='yucore-door-leaf yucore-door-leaf-left'
           aria-hidden='true'
@@ -130,10 +124,6 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
         <span className='yucore-door-seam' aria-hidden='true' />
         <span className='yucore-door-prompt'>
           <span className='yucore-door-wordmark'>YuCore</span>
-          <span className='yucore-door-status'>
-            <span className='yucore-door-status-dot' />
-            {t('Core station ready')}
-          </span>
           <span className='yucore-door-action'>
             {t('Open the YuCore door')}
             <ArrowRight size={16} aria-hidden='true' />

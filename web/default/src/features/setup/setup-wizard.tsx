@@ -36,7 +36,7 @@ import {
 } from '@/components/ui/card'
 import { Form } from '@/components/ui/form'
 import { Skeleton } from '@/components/ui/skeleton'
-import { YucoreBackground, YucorePersistentCore } from '@/features/yucore-brand'
+import { YucoreBackground } from '@/features/yucore-brand'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { cn } from '@/lib/utils'
 
@@ -281,19 +281,7 @@ export function SetupWizard() {
 
   return (
     <div className='dark relative min-h-svh overflow-hidden bg-[#05070c] py-10 text-white'>
-      <YucoreBackground
-        coreMode='ambient'
-        intensity='calm'
-        className='fixed yucore-public-background opacity-95'
-      />
-      <YucorePersistentCore
-        active
-        className='yucore-persistent-core-console yucore-persistent-core-public'
-      />
-      <div
-        aria-hidden='true'
-        className='pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(circle_at_16%_0%,rgba(103,232,249,0.08),transparent_26%),linear-gradient(180deg,rgba(0,0,0,0.02),rgba(0,0,0,0.22))]'
-      />
+      <YucoreBackground />
       <div className='absolute top-4 right-4 z-20 sm:top-6 sm:right-6'>
         <LanguageSwitcher />
       </div>
@@ -344,22 +332,18 @@ export function SetupWizard() {
                     key={step.titleKey}
                     className={cn(
                       'rounded-xl border p-3',
-                      isActive
-                        ? 'border-primary ring-primary/20 ring-2'
-                        : isCompleted
-                          ? 'border-primary/40 bg-primary/5'
-                          : 'border-muted bg-card'
+                      isActive && 'border-primary ring-primary/20 ring-2',
+                      isCompleted && 'border-primary/40 bg-primary/5',
+                      !isActive && !isCompleted && 'border-muted bg-card'
                     )}
                   >
                     <div className='flex items-start gap-3'>
                       <span
                         className={cn(
                           'flex size-6 items-center justify-center rounded-md border text-xs font-semibold',
-                          isActive
+                          isActive || isCompleted
                             ? 'border-primary bg-primary text-primary-foreground'
-                            : isCompleted
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : 'border-muted-foreground/40 text-muted-foreground'
+                            : 'border-muted-foreground/40 text-muted-foreground'
                         )}
                       >
                         {index + 1}
@@ -378,14 +362,16 @@ export function SetupWizard() {
               })}
             </ol>
 
-            {isLoading ? (
+            {isLoading && (
               <LoadingState message={t('Loading setup status…')} />
-            ) : isError ? (
+            )}
+            {!isLoading && isError && (
               <ErrorState
                 title={t('We could not load the setup status.')}
                 onRetry={() => refetch()}
               />
-            ) : (
+            )}
+            {!isLoading && !isError && (
               <Form {...form}>
                 <form
                   className='space-y-6'

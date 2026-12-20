@@ -179,11 +179,7 @@ export function Pricing() {
             'text-foreground [&_nav]:border [&_nav]:border-border/60 [&_nav]:bg-background/70 [&_nav]:backdrop-blur-2xl [&_nav_a]:text-muted-foreground [&_nav_a:hover]:text-foreground',
         }}
       >
-        <YucorePageShell
-          intensity='calm'
-          persistentCoreClassName='yucore-persistent-core-public'
-          showPersistentCore
-        >
+        <YucorePageShell>
           <LoadingSkeleton viewMode={viewMode} />
         </YucorePageShell>
       </PublicLayout>
@@ -200,11 +196,7 @@ export function Pricing() {
           'text-foreground [&_nav]:border [&_nav]:border-border/60 [&_nav]:bg-background/70 [&_nav]:backdrop-blur-2xl [&_nav_a]:text-muted-foreground [&_nav_a:hover]:text-foreground',
       }}
     >
-      <YucorePageShell
-        intensity='workbench'
-        persistentCoreClassName='yucore-persistent-core-public'
-        showPersistentCore
-      >
+      <YucorePageShell>
         <PageTransition className='mx-auto max-w-[1440px]'>
           <header className='yucore-model-catalog-hero relative overflow-hidden rounded-[2rem] border border-emerald-200/15 bg-[#12221e] px-5 pt-8 pb-6 text-[#f0f5ed] sm:px-10 sm:pt-12'>
             <div

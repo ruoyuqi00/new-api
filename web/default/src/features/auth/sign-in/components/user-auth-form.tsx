@@ -361,7 +361,6 @@ export function UserAuthForm({
                   <FormLabel>{t('Username or Email')}</FormLabel>
                   <FormControl>
                     <Input
-                      className='yucore-auth-control'
                       placeholder={t('Enter your username or email')}
                       autoComplete='username'
                       {...field}
@@ -381,7 +380,6 @@ export function UserAuthForm({
                   <FormLabel>{t('Password')}</FormLabel>
                   <FormControl>
                     <PasswordInput
-                      className='yucore-auth-control'
                       placeholder={t('Enter password')}
                       autoComplete='current-password'
                       {...field}

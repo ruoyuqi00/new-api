@@ -3796,7 +3796,6 @@ export function YucoreStudioWorkspace({
 
   return (
     <YucorePageShell
-      intensity='workbench'
       paddedTop={false}
       showBackground={false}
       className='yucore-studio-shell h-full min-h-0 !bg-transparent'
@@ -4037,15 +4036,8 @@ export function YucoreStudioWorkspace({
 
             {view === 'canvas' && (
               <section
-                className={cn(
-                  'yucore-canvas-motion-stage relative h-full min-h-0 overflow-hidden bg-[#050b0e]/62',
-                  `yucore-canvas-motion-stage-${canvasBackgroundMode}`
-                )}
+                className='yucore-canvas-motion-stage relative h-full min-h-0 overflow-hidden'
               >
-                <div
-                  className='yucore-canvas-particle-field absolute inset-0'
-                  aria-hidden='true'
-                />
                 <ReactFlow
                   key={activeCanvas?.id ?? 'draft-canvas'}
                   className='yucore-flow-canvas yucore-studio-full-canvas relative z-[2]'

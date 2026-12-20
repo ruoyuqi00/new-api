@@ -20,18 +20,14 @@ import { cn } from '@/lib/utils'
 
 import { YucoreBackground } from './yucore-background'
 import { YucoreEntranceLoader } from './yucore-entrance-loader'
-import { YucorePersistentCore } from './yucore-persistent-core'
 
 interface YucorePageShellProps {
   children: React.ReactNode
   className?: string
   contentClassName?: string
-  intensity?: 'calm' | 'hero' | 'workbench'
   paddedTop?: boolean
-  persistentCoreClassName?: string
   showBackground?: boolean
   showEntranceLoader?: boolean
-  showPersistentCore?: boolean
 }
 
 export function YucorePageShell(props: YucorePageShellProps) {
@@ -44,26 +40,7 @@ export function YucorePageShell(props: YucorePageShellProps) {
       )}
     >
       {props.showEntranceLoader && <YucoreEntranceLoader />}
-      {props.showBackground !== false && (
-        <YucoreBackground
-          active
-          coreMode='ambient'
-          corePlacement='hero'
-          intensity={props.intensity ?? 'calm'}
-          showEarthCore={!props.showPersistentCore}
-        />
-      )}
-      {props.showPersistentCore && (
-        <YucorePersistentCore
-          active
-          animated={false}
-          className={cn(
-            'yucore-persistent-core-console',
-            props.persistentCoreClassName
-          )}
-          webglActive={false}
-        />
-      )}
+      {props.showBackground !== false && <YucoreBackground />}
       <div
         className={cn(
           'relative mx-auto w-full max-w-[1800px] px-3 pb-8 sm:px-6 sm:pb-10 xl:px-8',

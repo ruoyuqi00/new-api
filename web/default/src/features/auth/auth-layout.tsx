@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
  */
 import { Link } from '@tanstack/react-router'
-import { Activity, CheckCircle2, ShieldCheck } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { useEffect } from 'react'
 
 import { VisualEffectsSwitch } from '@/components/visual-effects-switch'
@@ -48,13 +48,6 @@ const authTrustItems = [
   'Model hub and media studio',
 ]
 
-const authMotionNodes = [
-  ['Identity', 'session protected', 'yucore-auth-signal-a'],
-  ['Wallet', 'quota linked', 'yucore-auth-signal-b'],
-  ['API Keys', 'scopes ready', 'yucore-auth-signal-c'],
-  ['Studio', 'media unlocked', 'yucore-auth-signal-d'],
-]
-
 export function AuthLayout({ children }: AuthLayoutProps) {
   const { t } = useYucoreTranslation()
 
@@ -69,20 +62,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
 
   return (
     <div className='yucore-app-shell yucore-auth-page bg-background text-foreground relative min-h-svh overflow-hidden'>
-      <picture className='yucore-auth-jade-background' aria-hidden='true'>
-        <source
-          media='(max-width: 768px)'
-          srcSet='/yucore/jade-horizon-mobile.webp'
-        />
-        <img src='/yucore/jade-horizon.webp' alt='' fetchPriority='high' />
-      </picture>
-      <YucoreBackground
-        active
-        coreMode='ambient'
-        corePlacement='auth'
-        intensity='calm'
-        className='yucore-auth-background yucore-background-motion-focused fixed opacity-35'
-      />
+      <YucoreBackground tone='auth' />
       <Link
         to='/'
         className='absolute top-4 left-4 z-10 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
@@ -104,10 +84,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             <h1 className='max-w-2xl text-[clamp(2.8rem,4.8vw,4.85rem)] leading-[0.9] font-semibold tracking-tight text-white'>
               YuCore AI Core
             </h1>
-            <div className='mt-2 max-w-2xl bg-[linear-gradient(100deg,#67e8f9_0%,#facc15_52%,#fb7185_100%)] bg-clip-text text-[clamp(2.3rem,4vw,4.2rem)] leading-[0.9] font-semibold tracking-tight text-transparent'>
+            <div className='mt-2 max-w-2xl text-[clamp(2.3rem,4vw,4.2rem)] leading-[0.9] font-semibold tracking-tight text-[#e5d3ab]'>
               {t('access gateway')}
             </div>
-            <p className='mt-5 max-w-xl text-sm leading-7 text-white/58'>
+            <p className='mt-5 max-w-xl text-sm leading-7 text-white/80'>
               {t(
                 'Register once to connect API keys, model routing, wallet visibility, usage audit, Codex workflows, and creative studio production.'
               )}
@@ -117,7 +97,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               {authModelTags.map((tag) => (
                 <span
                   key={tag.label}
-                  className='rounded-full border border-white/10 bg-black/25 px-3 py-1.5 text-xs font-medium text-white/58 backdrop-blur-md'
+                  className='rounded-full border border-white/10 bg-black/25 px-3 py-1.5 text-xs font-medium text-white/80 backdrop-blur-md'
                 >
                   {tag.translate ? t(tag.label) : tag.label}
                 </span>
@@ -128,7 +108,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               {authTrustItems.map((item) => (
                 <div
                   key={item}
-                  className='flex items-center gap-2 text-sm text-white/58'
+                  className='flex items-center gap-2 text-sm text-white/80'
                 >
                   <CheckCircle2
                     className='size-4 shrink-0 text-emerald-300'
@@ -139,67 +119,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               ))}
             </div>
           </div>
-
-          <div
-            className='yucore-auth-network-panel pointer-events-none absolute inset-[10%_-8%_16%] z-0'
-            aria-hidden='true'
-          >
-            <span className='yucore-auth-network-orbit yucore-auth-network-orbit-a' />
-            <span className='yucore-auth-network-orbit yucore-auth-network-orbit-b' />
-            <span className='yucore-auth-network-core' />
-            <span className='yucore-auth-network-rail yucore-auth-network-rail-a' />
-            <span className='yucore-auth-network-rail yucore-auth-network-rail-b' />
-          </div>
-
-          <div className='yucore-auth-signal-field pointer-events-none absolute inset-0'>
-            {authMotionNodes.map(([title, detail, className]) => (
-              <div
-                key={title}
-                className={`yucore-auth-signal ${className} absolute rounded-2xl border border-white/10 bg-black/60 px-3 py-2.5 text-left`}
-              >
-                <div className='truncate text-sm font-semibold text-white'>
-                  {t(title)}
-                </div>
-                <div className='mt-0.5 truncate text-xs text-white/42'>
-                  {t(detail)}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className='yucore-auth-axis pointer-events-none absolute inset-x-[-10%] top-[47%] h-px' />
         </section>
 
-        <div className='yucore-auth-form-column mx-auto flex w-full max-w-[480px] flex-col justify-center'>
-          <div className='mb-5 min-[920px]:hidden'>
-            <div className='mb-3'>
-              <YucoreBrandMark />
-            </div>
-            <h1 className='text-3xl leading-tight font-semibold tracking-tight text-white'>
-              {t('Create the YuCore access layer.')}
-            </h1>
-            <p className='mt-3 text-sm leading-6 text-white/52'>
-              {t(
-                'API keys, quota, logs, model routes, and studio workflows start from one account.'
-              )}
-            </p>
-          </div>
-          <div className='yucore-panel yucore-auth-form-panel yucore-auth-form-card text-foreground relative overflow-hidden rounded-3xl p-5 sm:p-8'>
-            <div className='pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.42),transparent)]' />
-            <div className='pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(103,232,249,0.1),transparent_36%)]' />
-            <div className='yucore-auth-card-rail relative z-10 mb-6 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 px-3 py-2.5 text-[10px] tracking-[0.16em] text-white/44 uppercase'>
-              <span className='inline-flex items-center gap-2'>
-                <ShieldCheck
-                  className='size-3.5 text-cyan-200'
-                  aria-hidden='true'
-                />
-                {t('Secure access workspace')}
-              </span>
-              <span className='inline-flex items-center gap-1.5 text-emerald-200/80'>
-                <Activity className='size-3.5' aria-hidden='true' />
-                {t('Identity layer ready')}
-              </span>
-            </div>
-            <div className='relative'>{children}</div>
+        <div className='mx-auto flex w-full max-w-[480px] flex-col justify-center'>
+          <div className='yucore-auth-form-card relative rounded-2xl p-5 sm:p-8'>
+            {children}
           </div>
         </div>
       </div>

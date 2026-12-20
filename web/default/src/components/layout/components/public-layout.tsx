@@ -48,21 +48,7 @@ export function PublicLayout(props: PublicLayoutProps) {
           : 'bg-background text-foreground'
       )}
     >
-      {showYuCoreBackground && (
-        <>
-          <YucoreBackground
-            active
-            coreMode='ambient'
-            corePlacement='hero'
-            intensity='calm'
-            className='yucore-public-background fixed opacity-95'
-          />
-          <div
-            aria-hidden='true'
-            className='yucore-background-readability pointer-events-none fixed inset-0 z-0'
-          />
-        </>
-      )}
+      {showYuCoreBackground && <YucoreBackground />}
       <PublicHeader
         navContent={props.navContent}
         navLinks={props.navLinks}

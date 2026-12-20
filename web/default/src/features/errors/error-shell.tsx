@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { YucoreBackground, YucorePersistentCore } from '@/features/yucore-brand'
+import { YucoreBackground } from '@/features/yucore-brand'
 import { cn } from '@/lib/utils'
 
 type YucoreErrorShellProps = {
@@ -32,24 +32,7 @@ export function YucoreErrorShell(props: YucoreErrorShellProps) {
         props.className
       )}
     >
-      <YucoreBackground
-        active
-        coreMode='ambient'
-        corePlacement='hero'
-        intensity='calm'
-        showEarthCore={false}
-        className='yucore-public-background fixed opacity-95'
-      />
-      <YucorePersistentCore
-        active
-        animated={false}
-        className='yucore-persistent-core-console yucore-persistent-core-public'
-        webglActive={false}
-      />
-      <div
-        aria-hidden='true'
-        className='yucore-background-readability pointer-events-none fixed inset-0 z-0'
-      />
+      <YucoreBackground />
       <div className='relative z-10 min-h-svh'>{props.children}</div>
     </div>
   )

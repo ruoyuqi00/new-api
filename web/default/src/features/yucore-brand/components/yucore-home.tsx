@@ -23,6 +23,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 
 import { useYucoreTranslation } from '../i18n/use-yucore-translation'
+import { YucoreBackground } from './yucore-background'
 import { YucoreBrandMark } from './yucore-brand-mark'
 import { YucoreCommandCenter } from './yucore-command-center'
 import { YucoreEntranceLoader } from './yucore-entrance-loader'
@@ -30,7 +31,6 @@ import {
   scheduleYucoreHomeDetails,
   type YucoreHomeSchedulerHost,
 } from './yucore-home-details-scheduler'
-import { YucoreMistDuel } from './yucore-mist-duel'
 import { YucoreScrollReveal } from './yucore-scroll-reveal'
 
 interface YucoreHomeProps {
@@ -70,16 +70,9 @@ export function YucoreHome(props: YucoreHomeProps) {
       data-yucore-home-phase={revealHero ? 'stable' : 'boot'}
     >
       <YucoreEntranceLoader onOpen={() => setRevealHero(true)} />
-      <picture className='yucore-jade-horizon' aria-hidden='true'>
-        <source
-          media='(max-width: 768px)'
-          srcSet='/yucore/jade-horizon-mobile.webp'
-        />
-        <img src='/yucore/jade-horizon.webp' alt='' fetchPriority='high' />
-      </picture>
-      <section className='yucore-home-gate relative z-10 flex min-h-svh items-center justify-center px-5 pt-24 pb-16 text-center'>
-        <YucoreMistDuel intensity='hero' className='yucore-home-mist-duel' />
-        <div className='yucore-home-gate-copy relative flex w-full max-w-3xl flex-col items-center'>
+      <YucoreBackground tone='hero' />
+      <section className='relative z-10 flex min-h-svh items-center justify-center px-5 pt-24 pb-16 text-center'>
+        <div className='relative flex w-full max-w-3xl flex-col items-center'>
           <div
             className={
               revealHero
@@ -89,27 +82,12 @@ export function YucoreHome(props: YucoreHomeProps) {
           >
             <YucoreBrandMark />
           </div>
-          <div
-            className={
-              revealHero
-                ? 'landing-animate-fade-up mb-5 inline-flex items-center gap-2 rounded-full border border-amber-300/20 bg-black/35 px-3 py-1.5 text-xs font-medium text-amber-100 opacity-0 backdrop-blur-xl'
-                : 'mb-5 inline-flex translate-y-6 items-center gap-2 rounded-full border border-amber-300/20 bg-black/35 px-3 py-1.5 text-xs font-medium text-amber-100 opacity-0 backdrop-blur-xl'
-            }
-            style={{ animationDelay: '80ms' }}
-          >
-            <span className='relative flex size-2'>
-              <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-70' />
-              <span className='relative inline-flex size-2 rounded-full bg-amber-200' />
-            </span>
-            {t('YuCore AI Core is coming online')}
-          </div>
           <h1
             className={
               revealHero
-                ? 'yucore-intro-word yucore-home-title landing-animate-fade-up text-[2.25rem] leading-[0.9] font-semibold tracking-normal whitespace-nowrap text-white opacity-0 sm:text-[3.75rem] lg:text-[6.8rem]'
-                : 'yucore-intro-word yucore-home-title translate-y-6 text-[2.25rem] leading-[0.9] font-semibold tracking-normal whitespace-nowrap text-white opacity-0 sm:text-[3.75rem] lg:text-[6.8rem]'
+                ? 'yucore-home-title landing-animate-fade-up text-[2.25rem] leading-[0.9] font-semibold tracking-normal whitespace-nowrap text-white opacity-0 sm:text-[3.75rem] lg:text-[6.8rem]'
+                : 'yucore-home-title translate-y-6 text-[2.25rem] leading-[0.9] font-semibold tracking-normal whitespace-nowrap text-white opacity-0 sm:text-[3.75rem] lg:text-[6.8rem]'
             }
-            data-text={t('YuCore AI Core')}
             style={{ animationDelay: '160ms' }}
           >
             {t('YuCore AI Core')}
@@ -152,8 +130,8 @@ export function YucoreHome(props: YucoreHomeProps) {
             href='#yucore-command-system'
             className={
               revealHero
-                ? 'landing-animate-fade-up absolute bottom-[-7rem] flex flex-col items-center gap-3 text-xs font-semibold tracking-[0.24em] text-white/40 uppercase opacity-0 transition hover:text-white/70'
-                : 'absolute bottom-[-7rem] flex translate-y-6 flex-col items-center gap-3 text-xs font-semibold tracking-[0.24em] text-white/40 uppercase opacity-0'
+                ? 'landing-animate-fade-up absolute -bottom-36 flex flex-col items-center gap-3 text-xs font-semibold tracking-[0.24em] text-white/65 uppercase opacity-0 transition hover:text-white sm:-bottom-28'
+                : 'absolute -bottom-36 flex translate-y-6 flex-col items-center gap-3 text-xs font-semibold tracking-[0.24em] text-white/65 uppercase opacity-0 sm:-bottom-28'
             }
             style={{ animationDelay: '500ms' }}
           >
@@ -167,8 +145,6 @@ export function YucoreHome(props: YucoreHomeProps) {
         id='yucore-command-system'
         className='relative z-10 mx-auto grid min-h-svh w-full max-w-7xl scroll-mt-10 items-center gap-8 px-5 pt-24 pb-12 min-[920px]:grid-cols-[0.86fr_1.14fr] min-[920px]:gap-5 sm:px-8 lg:px-10 xl:gap-10'
       >
-        <div className='yucore-hero-spotlight pointer-events-none absolute top-[14%] left-[2%] h-72 w-72 rounded-full' />
-        <div className='yucore-hero-spotlight yucore-hero-spotlight-right pointer-events-none absolute top-[16%] right-[7%] h-96 w-96 rounded-full' />
         <div className='max-w-3xl min-[920px]:max-w-none'>
           <div
             className={
@@ -179,30 +155,16 @@ export function YucoreHome(props: YucoreHomeProps) {
           >
             <YucoreBrandMark />
           </div>
-          <div
-            className={
-              revealHero
-                ? 'landing-animate-fade-up mb-5 inline-flex items-center gap-2 rounded-full border border-amber-300/20 bg-amber-300/10 px-3 py-1.5 text-xs font-medium text-amber-100 opacity-0'
-                : 'mb-5 inline-flex translate-y-6 items-center gap-2 rounded-full border border-amber-300/20 bg-amber-300/10 px-3 py-1.5 text-xs font-medium text-amber-100 opacity-0'
-            }
-            style={{ animationDelay: '80ms' }}
-          >
-            <span className='relative flex size-2'>
-              <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-70' />
-              <span className='relative inline-flex size-2 rounded-full bg-amber-200' />
-            </span>
-            {t('YuCore AI Core is coming online')}
-          </div>
           <h2
             className={
               revealHero
-                ? 'landing-animate-fade-up max-w-4xl text-[clamp(2.7rem,7vw,6.1rem)] leading-[0.92] font-semibold tracking-tight opacity-0'
-                : 'max-w-4xl translate-y-6 text-[clamp(2.7rem,7vw,6.1rem)] leading-[0.92] font-semibold tracking-tight opacity-0'
+                ? 'landing-animate-fade-up max-w-4xl text-[clamp(2.5rem,4.9vw,4.4rem)] leading-[0.92] font-semibold tracking-tight opacity-0'
+                : 'max-w-4xl translate-y-6 text-[clamp(2.5rem,4.9vw,4.4rem)] leading-[0.92] font-semibold tracking-tight opacity-0'
             }
             style={{ animationDelay: '160ms' }}
           >
             {t('YuCore AI Core')}
-            <span className='block bg-[linear-gradient(100deg,#67e8f9_0%,#facc15_48%,#fb7185_100%)] bg-clip-text text-transparent'>
+            <span className='yucore-home-section-title mt-2 block'>
               {t('command system')}
             </span>
           </h2>

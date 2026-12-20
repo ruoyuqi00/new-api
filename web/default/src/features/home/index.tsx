@@ -26,7 +26,6 @@ import {
   YucoreBackground,
   YucoreBrandMark,
   YucoreHome,
-  YucorePersistentCore,
 } from '@/features/yucore-brand'
 import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
@@ -36,14 +35,7 @@ import { useHomePageContent } from './hooks'
 function CustomHomeSurface(props: { children: React.ReactNode }) {
   return (
     <div className='yucore-app-shell bg-background text-foreground relative min-h-svh overflow-hidden'>
-      <YucoreBackground
-        coreMode='ambient'
-        corePlacement='hero'
-        intensity='hero'
-        showEarthCore={false}
-        className='yucore-home-custom-background fixed'
-      />
-      <YucorePersistentCore active className='yucore-persistent-core-home' />
+      <YucoreBackground />
       <div className='relative z-10 min-h-svh'>{props.children}</div>
     </div>
   )

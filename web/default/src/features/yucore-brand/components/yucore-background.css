@@ -1,0 +1,168 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+.yucore-landscape {
+  --landscape-veil: linear-gradient(180deg, rgb(5 21 21 / 0.22), rgb(5 21 21 / 0.43) 46%, transparent 75%, rgb(5 21 21 / 0.32));
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0a1b1a;
+}
+
+.yucore-landscape img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% center;
+}
+
+.yucore-landscape::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: var(--landscape-veil);
+}
+
+.yucore-landscape[data-tone='auth'] {
+  --landscape-veil: linear-gradient(180deg, rgb(6 21 20 / 0.26), rgb(6 21 20 / 0.62) 59%, rgb(6 21 20 / 0.72));
+}
+
+.yucore-landscape[data-tone='reading'] {
+  --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.68), rgb(9 23 23 / 0.97));
+}
+
+.yucore-landscape[data-tone='console'] {
+  --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.86), rgb(9 23 23 / 0.98));
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .yucore-landscape img {
+    object-position: 28% center;
+  }
+}
+
+.light .yucore-landscape[data-tone='hero'] {
+  --landscape-veil: linear-gradient(180deg, rgb(246 244 229 / 0.34), rgb(246 244 229 / 0.79) 45%, rgb(246 244 229 / 0.15) 78%, rgb(246 244 229 / 0.62));
+}
+
+.light .yucore-landscape[data-tone='reading'],
+.light .yucore-landscape[data-tone='console'] {
+  --landscape-veil: linear-gradient(180deg, rgb(245 245 235 / 0.87), rgb(245 245 235 / 0.98));
+  background: #eeefe4;
+}
+
+.yucore-home .yucore-home-title {
+  text-shadow: 0 2px 28px rgb(0 0 0 / 0.32);
+}
+
+.light .yucore-app-shell.yucore-home .yucore-home-title {
+  text-shadow: none;
+}
+
+.yucore-home-section-title {
+  color: #e5d3ab;
+}
+
+.light .yucore-home-section-title {
+  color: #684a22;
+}
+
+html:not([data-yucore-effects='reduced']) .yucore-home[data-yucore-home-phase='stable'] .yucore-landscape[data-tone='hero'] img {
+  animation: yucore-landscape-camera 30s ease-out both;
+}
+
+@keyframes yucore-landscape-camera {
+  from { transform: scale(1.02); }
+  to { transform: scale(1); }
+}
+
+.yucore-showcase {
+  --showcase-accent: #d5ba85;
+  --showcase-base: #172925;
+  --showcase-ink: #e7eee4;
+  --showcase-inset: #10201d;
+  border: 1px solid color-mix(in srgb, var(--showcase-ink) 22%, transparent);
+  background: var(--showcase-base);
+  color: var(--showcase-ink);
+  box-shadow: 0 24px 56px rgb(5 18 16 / 0.2);
+}
+
+.light .yucore-showcase {
+  --showcase-accent: #765322;
+  --showcase-base: #edf1e7;
+  --showcase-ink: #18372e;
+  --showcase-inset: #e2e9db;
+}
+
+.yucore-showcase-inset {
+  background: var(--showcase-inset);
+}
+
+.yucore-showcase-tab {
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.yucore-showcase-tab:hover,
+.yucore-showcase-tab[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--showcase-accent) 13%, transparent);
+}
+
+.yucore-showcase-tab[aria-pressed='true'] {
+  border-bottom-color: var(--showcase-accent);
+}
+
+.yucore-showcase-tab:focus-visible {
+  outline: 2px solid var(--showcase-accent);
+  outline-offset: -3px;
+}
+
+.yucore-showcase .yucore-showcase-primary {
+  background-color: #c2ddcf;
+  color: #10251f;
+}
+
+.yucore-showcase .yucore-showcase-primary:hover {
+  background-color: #dbede1;
+}
+
+html:not([data-yucore-effects='reduced']) .yucore-showcase-reveal {
+  animation: yucore-showcase-enter 220ms ease-out both;
+}
+
+@keyframes yucore-showcase-enter {
+  from { opacity: 0.5; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-yucore-effects='reduced']) .yucore-home[data-yucore-home-phase='stable'] .yucore-landscape img,
+  html:not([data-yucore-effects='reduced']) .yucore-showcase-reveal {
+    animation: none;
+  }
+
+  .yucore-showcase-tab {
+    transition: none;
+  }
+}

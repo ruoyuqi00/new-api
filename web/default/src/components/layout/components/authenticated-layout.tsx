@@ -23,10 +23,7 @@ import { SkipToMain } from '@/components/skip-to-main'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { LayoutProvider } from '@/context/layout-provider'
 import { SearchProvider } from '@/context/search-provider'
-import {
-  YUCORE_BRAND_NAME,
-  YucoreConsoleBackground,
-} from '@/features/yucore-brand'
+import { YUCORE_BRAND_NAME, YucoreBackground } from '@/features/yucore-brand'
 import { getCookie } from '@/lib/cookies'
 import { cn } from '@/lib/utils'
 
@@ -50,10 +47,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
           defaultOpen={defaultOpen}
           className='yucore-app-shell bg-background text-foreground relative flex-col overflow-hidden'
         >
-          <YucoreConsoleBackground
-            active
-            className='yucore-authenticated-background-console'
-          />
+          <YucoreBackground tone='console' />
           <SkipToMain />
           <AppHeader />
           <div className='flex min-h-0 w-full flex-1'>
