@@ -42,7 +42,7 @@ export function PublicLayout(props: PublicLayoutProps) {
   return (
     <div
       className={cn(
-        'relative min-h-svh overflow-x-clip',
+        'yucore-public-shell relative min-h-svh overflow-x-clip',
         showYuCoreBackground
           ? 'yucore-app-shell bg-background text-foreground'
           : 'bg-background text-foreground'

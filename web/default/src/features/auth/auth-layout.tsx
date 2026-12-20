@@ -69,12 +69,19 @@ export function AuthLayout({ children }: AuthLayoutProps) {
 
   return (
     <div className='yucore-app-shell yucore-auth-page bg-background text-foreground relative min-h-svh overflow-hidden'>
+      <picture className='yucore-auth-jade-background' aria-hidden='true'>
+        <source
+          media='(max-width: 768px)'
+          srcSet='/yucore/jade-horizon-mobile.webp'
+        />
+        <img src='/yucore/jade-horizon.webp' alt='' fetchPriority='high' />
+      </picture>
       <YucoreBackground
         active
         coreMode='ambient'
         corePlacement='auth'
-        intensity='hero'
-        className='yucore-auth-background yucore-background-motion-focused fixed'
+        intensity='calm'
+        className='yucore-auth-background yucore-background-motion-focused fixed opacity-35'
       />
       <Link
         to='/'
@@ -165,7 +172,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               )}
             </p>
           </div>
-          <div className='yucore-panel yucore-auth-form-panel text-foreground relative overflow-hidden rounded-3xl p-5 sm:p-8'>
+          <div className='yucore-panel yucore-auth-form-panel yucore-auth-form-card text-foreground relative overflow-hidden rounded-3xl p-5 sm:p-8'>
             <div className='pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.42),transparent)]' />
             <div className='pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(103,232,249,0.1),transparent_36%)]' />
             <div className='relative'>{children}</div>
