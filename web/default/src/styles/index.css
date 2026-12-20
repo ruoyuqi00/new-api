@@ -1638,7 +1638,14 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-home-gate-copy {
+  z-index: 3;
+}
+
+.yucore-home-mist-duel {
   z-index: 1;
+  opacity: 0.34;
+  transform: translateY(24%) scale(0.9);
+  transform-origin: center bottom;
 }
 
 .yucore-home-title {
@@ -2607,6 +2614,210 @@ For commercial licensing, please contact support@quantumnous.com
   width: min(32rem, 48vw);
   border-color: rgb(250 204 21 / 0.1);
   transform: translate(-50%, -50%) rotate(24deg);
+}
+
+.yucore-mist-duel {
+  isolation: isolate;
+  pointer-events: none;
+  opacity: 0.7;
+  mix-blend-mode: screen;
+  mask-image: linear-gradient(180deg, transparent 0%, black 20%, black 78%, transparent 100%);
+}
+
+.yucore-mist-duel-hero {
+  opacity: 0.78;
+}
+
+.yucore-mist-duel-calm {
+  opacity: 0.42;
+}
+
+.yucore-mist-duel-workbench {
+  opacity: 0.5;
+}
+
+.yucore-mist-duel-fog {
+  position: absolute;
+  inset: 12% -10% 2%;
+  border-radius: 50%;
+  filter: blur(24px);
+  opacity: 0.5;
+  transform: translate3d(-2%, 0, 0) scale(1.08);
+}
+
+.yucore-mist-duel-fog-back {
+  background:
+    radial-gradient(ellipse at 35% 60%, rgb(103 232 249 / 0.1), transparent 45%),
+    radial-gradient(ellipse at 66% 56%, rgb(250 204 21 / 0.08), transparent 42%),
+    linear-gradient(172deg, transparent 0 38%, rgb(202 236 231 / 0.1) 49%, transparent 63%);
+}
+
+.yucore-mist-duel-fog-front {
+  inset: 45% -18% -14%;
+  background:
+    radial-gradient(ellipse at 28% 50%, rgb(197 245 241 / 0.16), transparent 42%),
+    radial-gradient(ellipse at 72% 48%, rgb(135 206 214 / 0.13), transparent 45%),
+    linear-gradient(180deg, transparent 12%, rgb(4 18 23 / 0.62) 80%);
+  filter: blur(18px);
+  opacity: 0.72;
+  transform: translate3d(2%, 0, 0) scale(1.1);
+}
+
+.yucore-mist-duel-scene {
+  overflow: visible;
+  filter: drop-shadow(0 0 24px rgb(103 232 249 / 0.12));
+}
+
+.yucore-mist-duel-aura {
+  opacity: 0.62;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.yucore-mist-duel-mountain-line {
+  fill: none;
+  stroke: rgb(191 241 237 / 0.12);
+  stroke-width: 1.2;
+  stroke-dasharray: 1 10;
+  vector-effect: non-scaling-stroke;
+}
+
+.yucore-mist-duel-figure {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.yucore-mist-duel-figure-cyan {
+  fill: rgb(3 27 35 / 0.82);
+  stroke: rgb(103 232 249 / 0.6);
+}
+
+.yucore-mist-duel-figure-amber {
+  fill: rgb(31 24 13 / 0.82);
+  stroke: rgb(250 204 21 / 0.58);
+}
+
+.yucore-mist-duel-head {
+  stroke-width: 1.1;
+}
+
+.yucore-mist-duel-body {
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.yucore-mist-duel-limb,
+.yucore-mist-duel-sash {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.yucore-mist-duel-sash {
+  stroke-width: 2;
+  opacity: 0.8;
+}
+
+.yucore-mist-duel-blade {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  filter: url('#yucore-mist-duel-glow');
+}
+
+.yucore-mist-duel-blade-cyan { stroke: url('#yucore-mist-duel-cyan'); }
+.yucore-mist-duel-blade-amber { stroke: url('#yucore-mist-duel-amber'); }
+
+.yucore-mist-duel-crossing-blade {
+  fill: none;
+  stroke: rgb(237 254 255 / 0.9);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  filter: url('#yucore-mist-duel-glow');
+}
+
+.yucore-mist-duel-energy-arc {
+  fill: none;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-dasharray: 0.04 0.03;
+  vector-effect: non-scaling-stroke;
+}
+
+.yucore-mist-duel-energy-arc-cyan { stroke: rgb(103 232 249 / 0.58); }
+.yucore-mist-duel-energy-arc-amber { stroke: rgb(250 204 21 / 0.5); }
+
+.yucore-mist-duel-ground {
+  pointer-events: none;
+}
+
+.yucore-mist-duel-vignette {
+  background: radial-gradient(ellipse at 50% 46%, transparent 0 24%, rgb(1 8 12 / 0.12) 58%, rgb(1 5 8 / 0.58) 100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .yucore-mist-duel-fog-back { animation: yucore-mist-duel-fog-back 18s ease-in-out infinite; }
+  .yucore-mist-duel-fog-front { animation: yucore-mist-duel-fog-front 13s ease-in-out infinite; }
+  .yucore-mist-duel-figure-cyan { animation: yucore-mist-duel-cyan-step 4.8s ease-in-out infinite; }
+  .yucore-mist-duel-figure-amber { animation: yucore-mist-duel-amber-step 4.8s ease-in-out infinite; }
+  .yucore-mist-duel-crossing-blade { animation: yucore-mist-duel-crossing 4.8s ease-in-out infinite; }
+  .yucore-mist-duel-energy-arc-cyan { animation: yucore-mist-duel-arc-cyan 5.2s ease-in-out infinite; }
+  .yucore-mist-duel-energy-arc-amber { animation: yucore-mist-duel-arc-amber 5.2s ease-in-out infinite; }
+  .yucore-mist-duel-aura { animation: yucore-mist-duel-aura 5.8s ease-in-out infinite; }
+}
+
+@keyframes yucore-mist-duel-fog-back {
+  0%, 100% { opacity: 0.38; transform: translate3d(-2%, 0, 0) scale(1.08); }
+  50% { opacity: 0.68; transform: translate3d(3%, -2%, 0) scale(1.14); }
+}
+
+@keyframes yucore-mist-duel-fog-front {
+  0%, 100% { opacity: 0.58; transform: translate3d(2%, 0, 0) scale(1.1); }
+  50% { opacity: 0.82; transform: translate3d(-3%, -1%, 0) scale(1.17); }
+}
+
+@keyframes yucore-mist-duel-cyan-step {
+  0%, 100% { transform: translate3d(-1.2%, 0, 0) rotate(-1deg); }
+  42% { transform: translate3d(2.2%, -1.6%, 0) rotate(2deg); }
+  56% { transform: translate3d(1.2%, -0.6%, 0) rotate(0.6deg); }
+}
+
+@keyframes yucore-mist-duel-amber-step {
+  0%, 100% { transform: translate3d(1.2%, 0, 0) rotate(1deg); }
+  42% { transform: translate3d(-2.2%, -1.2%, 0) rotate(-2deg); }
+  56% { transform: translate3d(-1.2%, -0.5%, 0) rotate(-0.6deg); }
+}
+
+@keyframes yucore-mist-duel-crossing {
+  0%, 34%, 100% { opacity: 0.12; stroke-width: 1.2; }
+  42%, 58% { opacity: 0.96; stroke-width: 2.8; }
+}
+
+@keyframes yucore-mist-duel-arc-cyan {
+  0%, 100% { opacity: 0.12; stroke-dashoffset: 0.1; }
+  48%, 62% { opacity: 0.72; stroke-dashoffset: -0.18; }
+}
+
+@keyframes yucore-mist-duel-arc-amber {
+  0%, 100% { opacity: 0.1; stroke-dashoffset: -0.12; }
+  48%, 62% { opacity: 0.64; stroke-dashoffset: 0.18; }
+}
+
+@keyframes yucore-mist-duel-aura {
+  0%, 100% { opacity: 0.42; transform: scale(0.94); }
+  50% { opacity: 0.74; transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yucore-mist-duel-fog-back,
+  .yucore-mist-duel-fog-front,
+  .yucore-mist-duel-figure-cyan,
+  .yucore-mist-duel-figure-amber,
+  .yucore-mist-duel-crossing-blade,
+  .yucore-mist-duel-energy-arc-cyan,
+  .yucore-mist-duel-energy-arc-amber,
+  .yucore-mist-duel-aura { animation: none; }
 }
 
 .yucore-background-static *,

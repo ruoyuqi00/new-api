@@ -22,6 +22,8 @@ import { useTheme } from '@/context/theme-provider'
 import { useVisualEffects } from '@/hooks/use-visual-effects'
 import { cn } from '@/lib/utils'
 
+import { YucoreMistDuel } from './yucore-mist-duel'
+
 const LazyYucoreSignalFieldWebgl = lazy(() =>
   import('./yucore-signal-field-webgl').then((module) => ({
     default: module.YucoreSignalFieldWebgl,
@@ -115,6 +117,7 @@ export function YucoreBackground(props: YucoreBackgroundProps) {
         <span className='yucore-background-constellation-ring yucore-background-constellation-ring-a' />
         <span className='yucore-background-constellation-ring yucore-background-constellation-ring-b' />
       </div>
+      <YucoreMistDuel intensity={intensity} />
       {earthPrepared && props.showEarthCore !== false && (
         <div
           className={cn(

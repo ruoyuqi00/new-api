@@ -30,6 +30,7 @@ import {
   scheduleYucoreHomeDetails,
   type YucoreHomeSchedulerHost,
 } from './yucore-home-details-scheduler'
+import { YucoreMistDuel } from './yucore-mist-duel'
 import { YucoreScrollReveal } from './yucore-scroll-reveal'
 
 interface YucoreHomeProps {
@@ -70,10 +71,14 @@ export function YucoreHome(props: YucoreHomeProps) {
     >
       <YucoreEntranceLoader onOpen={() => setRevealHero(true)} />
       <picture className='yucore-jade-horizon' aria-hidden='true'>
-        <source media='(max-width: 768px)' srcSet='/yucore/jade-horizon-mobile.webp' />
+        <source
+          media='(max-width: 768px)'
+          srcSet='/yucore/jade-horizon-mobile.webp'
+        />
         <img src='/yucore/jade-horizon.webp' alt='' fetchPriority='high' />
       </picture>
       <section className='yucore-home-gate relative z-10 flex min-h-svh items-center justify-center px-5 pt-24 pb-16 text-center'>
+        <YucoreMistDuel intensity='hero' className='yucore-home-mist-duel' />
         <div className='yucore-home-gate-copy relative flex w-full max-w-3xl flex-col items-center'>
           <div
             className={
