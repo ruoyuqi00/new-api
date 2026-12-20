@@ -63,10 +63,7 @@ export function ApiDocs() {
 
   function handleDocsLocaleChange(values: unknown[]): void {
     const nextLocale = values[0]
-    if (
-      typeof nextLocale !== 'string' ||
-      !(nextLocale in API_DOCS_LOCALES)
-    ) {
+    if (typeof nextLocale !== 'string' || !(nextLocale in API_DOCS_LOCALES)) {
       return
     }
     const locale = nextLocale as ApiDocsLocale
@@ -76,8 +73,8 @@ export function ApiDocs() {
 
   return (
     <PublicLayout showMainContainer={false} showYuCoreBackground>
-      <div className='mx-auto grid min-h-svh w-full max-w-[90rem] grid-cols-1 pt-20 lg:grid-cols-[15rem_minmax(0,1fr)]'>
-        <aside className='border-white/10 px-5 py-5 lg:sticky lg:top-20 lg:h-[calc(100svh-5rem)] lg:border-r lg:px-6 lg:py-8'>
+      <div className='yucore-docs-shell mx-auto grid min-h-svh w-full max-w-[90rem] grid-cols-1 pt-20 lg:grid-cols-[15rem_minmax(0,1fr)]'>
+        <aside className='yucore-docs-sidebar border-white/10 px-5 py-5 lg:sticky lg:top-20 lg:h-[calc(100svh-5rem)] lg:border-r lg:px-6 lg:py-8'>
           <div className='flex items-center gap-3'>
             <span className='grid size-9 place-items-center rounded-md border border-cyan-200/18 bg-cyan-300/8 text-cyan-100'>
               <BookOpen className='size-4' aria-hidden='true' />
@@ -136,7 +133,7 @@ export function ApiDocs() {
           </div>
         </aside>
 
-        <main className='min-w-0 border-t border-white/10 bg-black/20 px-5 py-8 sm:px-8 lg:border-t-0 lg:px-12 lg:py-10'>
+        <main className='yucore-docs-content min-w-0 border-t border-white/10 bg-black/20 px-5 py-8 sm:px-8 lg:border-t-0 lg:px-12 lg:py-10'>
           {docsQuery.isLoading && (
             <div
               className='mx-auto grid max-w-4xl gap-4'

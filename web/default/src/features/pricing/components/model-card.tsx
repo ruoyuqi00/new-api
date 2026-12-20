@@ -270,7 +270,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   return (
     <div
       className={cn(
-        'group bg-card relative flex min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-border/70 p-4 transition-colors sm:p-5',
+        'yucore-model-card group bg-card relative flex min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-border/70 p-4 transition-colors sm:p-5',
         'border-t-2 border-t-emerald-600/40 hover:border-t-emerald-500'
       )}
     >

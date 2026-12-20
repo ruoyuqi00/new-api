@@ -206,7 +206,7 @@ export function Pricing() {
         showPersistentCore
       >
         <PageTransition className='mx-auto max-w-[1440px]'>
-          <header className='relative overflow-hidden rounded-[2rem] border border-emerald-200/15 bg-[#12221e] px-5 pt-8 pb-6 text-[#f0f5ed] sm:px-10 sm:pt-12'>
+          <header className='yucore-model-catalog-hero relative overflow-hidden rounded-[2rem] border border-emerald-200/15 bg-[#12221e] px-5 pt-8 pb-6 text-[#f0f5ed] sm:px-10 sm:pt-12'>
             <div
               className='pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(150,190,130,.18),transparent_60%)]'
               aria-hidden='true'
@@ -237,7 +237,7 @@ export function Pricing() {
             </div>
             <nav
               aria-label={t('Model categories')}
-              className='relative mt-7 flex flex-wrap gap-2 border-t border-white/12 pt-5'
+              className='yucore-model-catalog-shelves relative mt-7 flex flex-wrap gap-2 border-t border-white/12 pt-5'
             >
               {modelShelves.map(({ value, label, icon: Icon }) => (
                 <button
