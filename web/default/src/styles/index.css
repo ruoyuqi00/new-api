@@ -3624,6 +3624,13 @@ For commercial licensing, please contact support@quantumnous.com
   position: relative;
   overflow: hidden;
   min-width: 190px;
+  transform: translate3d(0, 0, 0);
+  transform-origin: center bottom;
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+  backface-visibility: hidden;
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 18px;
   padding: 12px;
@@ -3636,12 +3643,28 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node {
+  transform: translate3d(0, -7px, 0) rotateX(0.45deg);
   border-color: rgb(255 255 255 / 0.34);
   box-shadow:
     0 0 0 1px rgb(103 232 249 / 0.42),
     0 0 42px rgb(103 232 249 / 0.28),
     0 26px 80px rgb(0 0 0 / 0.5),
     inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+
+.yucore-studio-full-canvas .react-flow__node:not(.selected):hover .yucore-media-canvas-node {
+  transform: translate3d(0, -3px, 0) rotateX(0.25deg);
+  border-color: rgb(255 255 255 / 0.24);
+  box-shadow:
+    0 0 0 1px rgb(103 232 249 / 0.18),
+    0 18px 62px rgb(0 0 0 / 0.42),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.yucore-studio-full-canvas .react-flow__node.dragging .yucore-media-canvas-node {
+  transition: none;
+  transform: translate3d(0, -2px, 0) scale(1.015);
+  cursor: grabbing;
 }
 
 .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node::after {
@@ -3674,6 +3697,18 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-media-canvas-node > * {
   position: relative;
   z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yucore-media-canvas-node,
+  .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node,
+  .yucore-studio-full-canvas
+    .react-flow__node:not(.selected):hover
+    .yucore-media-canvas-node,
+  .yucore-studio-full-canvas .react-flow__node.dragging .yucore-media-canvas-node {
+    transition: none;
+    transform: none;
+  }
 }
 
 .yucore-studio-floating-toolbar {
