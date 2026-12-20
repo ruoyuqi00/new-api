@@ -82,6 +82,45 @@ For commercial licensing, please contact support@quantumnous.com
   background: transparent;
   perspective: 1000px;
   outline: none;
+  isolation: isolate;
+}
+
+.yucore-door-trigger::before {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  content: '';
+  background:
+    linear-gradient(180deg, rgb(3 12 14 / 0.18), rgb(3 12 14 / 0.78));
+}
+
+.yucore-door-trigger::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: '';
+  background:
+    radial-gradient(circle at 50% 46%, rgb(103 232 249 / 0.16), transparent 20%),
+    radial-gradient(circle at 50% 46%, transparent 0 26%, rgb(4 11 15 / 0.54) 62%, rgb(2 5 8 / 0.84) 100%);
+}
+
+.yucore-door-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.yucore-door-backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% center;
+  filter: saturate(0.86) contrast(1.08) brightness(0.56);
+  transform: scale(1.04);
 }
 
 .yucore-door-leaf {
@@ -99,6 +138,47 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-door-leaf-left { left: 0; transform-origin: left center; }
 .yucore-door-leaf-right { right: 0; transform-origin: right center; }
+
+.yucore-door-light {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: min(38vw, 30rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(103 232 249 / 0.24);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(219 250 255 / 0.34), rgb(103 232 249 / 0.08) 35%, transparent 70%);
+  box-shadow: 0 0 100px rgb(103 232 249 / 0.2), 0 0 180px rgb(250 204 21 / 0.1);
+  transform: translate(-50%, -50%);
+  animation: yucore-door-light-pulse 3.6s ease-in-out infinite;
+}
+
+.yucore-door-light::before,
+.yucore-door-light::after {
+  position: absolute;
+  inset: 15%;
+  content: '';
+  border: 1px solid rgb(250 204 21 / 0.28);
+  border-radius: 50%;
+}
+
+.yucore-door-light::after {
+  inset: 30%;
+  border-color: rgb(103 232 249 / 0.38);
+}
+
+.yucore-door-light-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: #d8fbff;
+  box-shadow: 0 0 20px #67e8f9, 0 0 52px #facc15;
+  transform: translate(-50%, -50%);
+}
 
 .yucore-door-frame {
   position: absolute;
@@ -167,6 +247,25 @@ For commercial licensing, please contact support@quantumnous.com
   text-shadow: 0 2px 20px #000;
 }
 
+.yucore-door-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: rgb(216 251 255 / 0.72);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.yucore-door-status-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #6ee7b7;
+  box-shadow: 0 0 14px rgb(110 231 183 / 0.9);
+}
+
 .yucore-door-action {
   display: inline-flex;
   align-items: center;
@@ -199,8 +298,14 @@ For commercial licensing, please contact support@quantumnous.com
   68% { transform: rotateY(-73deg); }
   100% { transform: translateX(101%) rotateY(-88deg); }
 }
+@keyframes yucore-door-light-pulse {
+  0%, 100% { opacity: 0.72; transform: translate(-50%, -50%) scale(0.96); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+}
 @media (prefers-reduced-motion: reduce) {
   .yucore-door[data-opening='true'] .yucore-door-leaf { animation: none; opacity: 0; }
-  .yucore-door-action { transition: none; }
+  .yucore-door-action,
+  .yucore-door-light { transition: none; animation: none; }
 }
 html[data-yucore-effects='reduced'] .yucore-door[data-opening='true'] .yucore-door-leaf { animation: none; opacity: 0; }
+html[data-yucore-effects='reduced'] .yucore-door-light { animation: none; }

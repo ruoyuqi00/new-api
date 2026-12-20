@@ -313,7 +313,7 @@ export function UserAuthForm({
             variant='outline'
             disabled={passkeyButtonDisabled}
             onClick={handlePasskeyLogin}
-            className='h-11 w-full justify-center gap-2 rounded-lg'
+            className='yucore-auth-secondary-action h-11 w-full justify-center gap-2 rounded-xl'
           >
             {isPasskeyLoading ? (
               <Loader2 className='h-4 w-4 animate-spin' />
@@ -345,7 +345,7 @@ export function UserAuthForm({
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
-        className={cn('grid gap-4', className)}
+        className={cn('yucore-auth-form grid gap-4', className)}
         {...props}
       >
         {hasAlternativeLogin && alternativeLoginMethods}
@@ -357,10 +357,11 @@ export function UserAuthForm({
               control={form.control}
               name='username'
               render={({ field }) => (
-                <FormItem>
+                <FormItem className='yucore-auth-field'>
                   <FormLabel>{t('Username or Email')}</FormLabel>
                   <FormControl>
                     <Input
+                      className='yucore-auth-control'
                       placeholder={t('Enter your username or email')}
                       autoComplete='username'
                       {...field}
@@ -376,10 +377,11 @@ export function UserAuthForm({
               control={form.control}
               name='password'
               render={({ field }) => (
-                <FormItem className='relative'>
+                <FormItem className='yucore-auth-field relative'>
                   <FormLabel>{t('Password')}</FormLabel>
                   <FormControl>
                     <PasswordInput
+                      className='yucore-auth-control'
                       placeholder={t('Enter password')}
                       autoComplete='current-password'
                       {...field}

@@ -114,7 +114,7 @@ export function YucoreStudioEntry(props: YucoreStudioEntryProps) {
   return (
     <section
       className={cn(
-        "yucore-panel relative overflow-hidden rounded-3xl p-5 sm:p-6 lg:p-7",
+        "yucore-studio-entry yucore-panel group relative overflow-hidden rounded-3xl p-5 sm:p-6 lg:p-7",
         props.className,
       )}
     >
@@ -173,6 +173,7 @@ export function YucoreStudioEntry(props: YucoreStudioEntryProps) {
 
         <div className="yucore-studio-workbench relative min-h-[30rem] overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/35 p-3 backdrop-blur">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_68%_18%,rgba(250,204,21,0.13),transparent_26%),radial-gradient(circle_at_28%_70%,rgba(34,211,238,0.12),transparent_32%)]" />
+          <div className="yucore-studio-workbench-rail absolute inset-x-6 top-4 h-px" aria-hidden="true" />
           <div className="relative grid h-full gap-3 min-[780px]:grid-cols-[1fr_18rem]">
             <div className="yucore-canvas-preview relative min-h-[26rem] overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#030406]">
               <div className="yucore-canvas-dots absolute inset-0" />
@@ -226,7 +227,7 @@ export function YucoreStudioEntry(props: YucoreStudioEntryProps) {
               ].map(([label, value, tone]) => (
                 <div
                   key={label}
-                  className="rounded-2xl border border-white/10 bg-white/[0.035] p-3"
+                  className="yucore-studio-status group/status rounded-2xl border border-white/10 bg-white/[0.035] p-3"
                 >
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <span className="text-xs font-semibold text-white">

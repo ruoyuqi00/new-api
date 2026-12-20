@@ -131,7 +131,10 @@ export function YucoreCommandCenter(props: YucoreCommandCenterProps) {
   }, [effects.quality])
 
   return (
-    <div className={cn('yucore-command-deck relative', props.className)}>
+    <div
+      className={cn('yucore-command-deck group relative', props.className)}
+      data-active-mode={activeMode.title.toLowerCase().replaceAll(/\s+/g, '-')}
+    >
       <div className='yucore-command-glow absolute inset-4 rounded-[2rem]' />
       <div className='yucore-command-orbit absolute top-1/2 left-1/2 hidden size-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full min-[920px]:block' />
       <div className='yucore-command-node yucore-command-node-a absolute hidden size-2 rounded-full bg-cyan-200 min-[920px]:block' />
@@ -140,7 +143,7 @@ export function YucoreCommandCenter(props: YucoreCommandCenterProps) {
       <div className='yucore-command-frame relative overflow-hidden rounded-[1.7rem] border border-white/10 bg-[#05070c]/80 p-3 shadow-[0_36px_120px_rgba(0,0,0,0.46)] backdrop-blur-2xl'>
         <div className='absolute inset-0 bg-[radial-gradient(circle_at_68%_20%,rgba(250,204,21,0.12),transparent_28%),radial-gradient(circle_at_18%_14%,rgba(34,211,238,0.16),transparent_28%)]' />
         <div className='yucore-command-scan absolute inset-0' />
-        <div className='relative overflow-hidden rounded-[1.25rem] border border-white/10 bg-black/35'>
+        <div className='yucore-command-surface relative overflow-hidden rounded-[1.25rem] border border-white/10 bg-black/35'>
           <div className='flex items-center justify-between gap-3 border-b border-white/10 px-3 py-3 sm:px-4'>
             <div className='flex min-w-0 items-center gap-2'>
               <span
@@ -209,6 +212,14 @@ export function YucoreCommandCenter(props: YucoreCommandCenterProps) {
               <div className='absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[11px] text-white/68'>
                 {t('command core synchronized')}
               </div>
+              <div
+                className='yucore-command-stage-corner yucore-command-stage-corner-tl'
+                aria-hidden='true'
+              />
+              <div
+                className='yucore-command-stage-corner yucore-command-stage-corner-br'
+                aria-hidden='true'
+              />
             </div>
 
             <div className='grid gap-3 min-[520px]:grid-cols-[1fr_0.86fr]'>
@@ -288,6 +299,13 @@ export function YucoreCommandCenter(props: YucoreCommandCenterProps) {
               </button>
             )
           })}
+        </div>
+        <div className='mt-3 flex items-center justify-between px-1 text-[10px] tracking-[0.16em] text-white/35 uppercase'>
+          <span>{t('YuCore signal rail')}</span>
+          <span className='inline-flex items-center gap-1.5'>
+            <span className='size-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,0.8)]' />
+            {t('All systems nominal')}
+          </span>
         </div>
       </div>
     </div>

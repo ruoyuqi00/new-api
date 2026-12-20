@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
  */
 import { Link } from '@tanstack/react-router'
-import { CheckCircle2 } from 'lucide-react'
+import { Activity, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { useEffect } from 'react'
 
 import { VisualEffectsSwitch } from '@/components/visual-effects-switch'
@@ -175,6 +175,19 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <div className='yucore-panel yucore-auth-form-panel yucore-auth-form-card text-foreground relative overflow-hidden rounded-3xl p-5 sm:p-8'>
             <div className='pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.42),transparent)]' />
             <div className='pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(103,232,249,0.1),transparent_36%)]' />
+            <div className='yucore-auth-card-rail relative z-10 mb-6 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 px-3 py-2.5 text-[10px] tracking-[0.16em] text-white/44 uppercase'>
+              <span className='inline-flex items-center gap-2'>
+                <ShieldCheck
+                  className='size-3.5 text-cyan-200'
+                  aria-hidden='true'
+                />
+                {t('Secure access workspace')}
+              </span>
+              <span className='inline-flex items-center gap-1.5 text-emerald-200/80'>
+                <Activity className='size-3.5' aria-hidden='true' />
+                {t('Identity layer ready')}
+              </span>
+            </div>
             <div className='relative'>{children}</div>
           </div>
         </div>

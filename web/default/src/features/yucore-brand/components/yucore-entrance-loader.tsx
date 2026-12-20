@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,11 +17,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
+
 import './yucore-door.css'
 
 interface YucoreEntranceLoaderProps {
@@ -46,9 +53,14 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
   const openDoor = useCallback(() => {
     if (openRef.current) return
     openRef.current = true
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    const reduceMotion =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
       document.documentElement.dataset.yucoreEffects === 'reduced'
-    setDuration(reduceMotion ? 100 : callbacks.current.durationMs ?? YUCORE_BOOT_LOADER_DURATION_MS)
+    setDuration(
+      reduceMotion
+        ? 100
+        : (callbacks.current.durationMs ?? YUCORE_BOOT_LOADER_DURATION_MS)
+    )
     setOpening(true)
     callbacks.current.onOpen?.()
   }, [])
@@ -95,17 +107,33 @@ export function YucoreEntranceLoader(props: YucoreEntranceLoaderProps) {
         disabled={opening}
         onClick={openDoor}
       >
-        <span className='yucore-door-leaf yucore-door-leaf-left' aria-hidden='true'>
+        <span className='yucore-door-light' aria-hidden='true'>
+          <span className='yucore-door-light-core' />
+        </span>
+        <span className='yucore-door-backdrop' aria-hidden='true'>
+          <img src='/yucore/jade-horizon.webp' alt='' />
+        </span>
+        <span
+          className='yucore-door-leaf yucore-door-leaf-left'
+          aria-hidden='true'
+        >
           <span className='yucore-door-frame' />
           <span className='yucore-door-handle' />
         </span>
-        <span className='yucore-door-leaf yucore-door-leaf-right' aria-hidden='true'>
+        <span
+          className='yucore-door-leaf yucore-door-leaf-right'
+          aria-hidden='true'
+        >
           <span className='yucore-door-frame' />
           <span className='yucore-door-handle' />
         </span>
         <span className='yucore-door-seam' aria-hidden='true' />
         <span className='yucore-door-prompt'>
           <span className='yucore-door-wordmark'>YuCore</span>
+          <span className='yucore-door-status'>
+            <span className='yucore-door-status-dot' />
+            {t('Core station ready')}
+          </span>
           <span className='yucore-door-action'>
             {t('Open the YuCore door')}
             <ArrowRight size={16} aria-hidden='true' />
