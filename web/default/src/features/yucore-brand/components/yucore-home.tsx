@@ -23,21 +23,13 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 
 import { useYucoreTranslation } from '../i18n/use-yucore-translation'
-import {
-  YucoreBackground,
-  type YucoreBackgroundPreparation,
-} from './yucore-background'
 import { YucoreBrandMark } from './yucore-brand-mark'
 import { YucoreCommandCenter } from './yucore-command-center'
-import {
-  YUCORE_BOOT_LOADER_DURATION_MS,
-  YucoreEntranceLoader,
-} from './yucore-entrance-loader'
+import { YucoreEntranceLoader } from './yucore-entrance-loader'
 import {
   scheduleYucoreHomeDetails,
   type YucoreHomeSchedulerHost,
 } from './yucore-home-details-scheduler'
-import { scheduleYucoreHomeRendererPrewarm } from './yucore-home-renderer-prewarm'
 import { YucoreScrollReveal } from './yucore-scroll-reveal'
 
 interface YucoreHomeProps {
@@ -60,20 +52,7 @@ export function YucoreHome(props: YucoreHomeProps) {
   const { t } = useYucoreTranslation()
   const [revealHero, setRevealHero] = useState(false)
   const [detailStage, setDetailStage] = useState<0 | 1 | 2>(0)
-  const [backgroundPreparation, setBackgroundPreparation] =
-    useState<YucoreBackgroundPreparation>('none')
   const showSecondaryDetails = useCallback(() => setDetailStage(2), [])
-
-  useEffect(
-    () =>
-      scheduleYucoreHomeRendererPrewarm(
-        window,
-        YUCORE_BOOT_LOADER_DURATION_MS,
-        () => setBackgroundPreparation('signal'),
-        () => setBackgroundPreparation('all')
-      ),
-    []
-  )
 
   useEffect(() => {
     if (!revealHero) return
@@ -89,15 +68,11 @@ export function YucoreHome(props: YucoreHomeProps) {
       className='yucore-app-shell yucore-home bg-background text-foreground relative min-h-svh overflow-hidden'
       data-yucore-home-phase={revealHero ? 'stable' : 'boot'}
     >
-      <YucoreEntranceLoader onComplete={() => setRevealHero(true)} />
-      <YucoreBackground
-        active={revealHero}
-        preparation={revealHero ? 'all' : backgroundPreparation}
-        coreMode='ambient'
-        corePlacement='hero'
-        intensity='hero'
-        className='yucore-home-fixed-background fixed'
-      />
+      <YucoreEntranceLoader onOpen={() => setRevealHero(true)} />
+      <picture className='yucore-jade-horizon' aria-hidden='true'>
+        <source media='(max-width: 768px)' srcSet='/yucore/jade-horizon-mobile.webp' />
+        <img src='/yucore/jade-horizon.webp' alt='' fetchPriority='high' />
+      </picture>
       <section className='yucore-home-gate relative z-10 flex min-h-svh items-center justify-center px-5 pt-24 pb-16 text-center'>
         <div className='yucore-home-gate-copy relative flex w-full max-w-3xl flex-col items-center'>
           <div

@@ -183,7 +183,7 @@ test.describe('changing a live graphics budget', () => {
       await expect(
         page.getByRole('menu', { name: 'Visual effects', exact: true })
       ).toBeHidden()
-      await expect(page.locator('.yucore-entrance-loader')).toHaveCount(0)
+      await expect(page.locator('.yucore-door')).toHaveCount(0)
     }
     expect(errors).toEqual([])
   })

@@ -1,0 +1,206 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+.yucore-jade-horizon {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #071b1c;
+}
+
+.yucore-jade-horizon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% center;
+}
+
+.yucore-jade-horizon::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(180deg, rgb(4 15 16 / 0.12), rgb(4 16 18 / 0.35) 55%, rgb(4 15 16 / 0.8));
+}
+
+.light .yucore-jade-horizon::after {
+  background: linear-gradient(180deg, rgb(249 247 235 / 0.56), rgb(247 245 234 / 0.88) 44%, rgb(247 245 234 / 0.94));
+}
+
+.yucore-home .yucore-home-title {
+  text-shadow: 0 2px 28px rgb(0 0 0 / 0.28);
+}
+
+.yucore-home .yucore-home-title::before,
+.yucore-home .yucore-home-title::after {
+  display: none;
+}
+
+.light .yucore-app-shell.yucore-home .yucore-home-title {
+  text-shadow: none;
+}
+
+.yucore-door {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: #f4e6c8;
+  background: transparent;
+}
+
+.yucore-door::backdrop { background: transparent; }
+
+.yucore-door-trigger {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  background: transparent;
+  perspective: 1000px;
+  outline: none;
+}
+
+.yucore-door-leaf {
+  position: absolute;
+  inset-block: 0;
+  width: calc(50% + 1px);
+  overflow: hidden;
+  background:
+    linear-gradient(128deg, rgb(164 196 167 / 0.08), transparent 45%),
+    repeating-linear-gradient(90deg, #0d2525 0 7px, #0c2222 7px 9px, #112b2a 9px 13px);
+  box-shadow: inset 0 0 85px rgb(0 0 0 / 0.62);
+  border: 1px solid #8f7850;
+  backface-visibility: hidden;
+}
+
+.yucore-door-leaf-left { left: 0; transform-origin: left center; }
+.yucore-door-leaf-right { right: 0; transform-origin: right center; }
+
+.yucore-door-frame {
+  position: absolute;
+  inset: clamp(14px, 4vw, 56px);
+  border: 1px solid rgb(212 171 101 / 0.5);
+  box-shadow: inset 0 0 0 6px rgb(7 22 23 / 0.9), 0 0 0 5px rgb(5 17 17 / 0.5);
+  background: linear-gradient(145deg, rgb(119 174 148 / 0.09), transparent 50%);
+}
+
+.yucore-door-frame::before,
+.yucore-door-frame::after {
+  position: absolute;
+  inset: 8%;
+  content: '';
+  border: 1px solid rgb(212 171 101 / 0.24);
+  border-radius: 45% 45% 0 0;
+}
+
+.yucore-door-frame::after {
+  inset: 13%;
+  border-color: rgb(83 163 154 / 0.18);
+}
+
+.yucore-door-handle {
+  position: absolute;
+  top: 53%;
+  width: clamp(13px, 2vw, 27px);
+  height: clamp(60px, 12vh, 110px);
+  border-radius: 5px;
+  border: 1px solid #e3c38a;
+  background: linear-gradient(90deg, #5a4529, #ddb77b 43%, #8f6b3d 80%, #4d3820);
+  box-shadow: 5px 8px 16px rgb(0 0 0 / 0.65);
+}
+.yucore-door-leaf-left .yucore-door-handle { right: clamp(9px, 3vw, 48px); }
+.yucore-door-leaf-right .yucore-door-handle { left: clamp(9px, 3vw, 48px); }
+
+.yucore-door-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: #ecc48a;
+  box-shadow: 0 0 20px #e4b777;
+  opacity: 0.6;
+  transition: opacity 180ms;
+}
+
+.yucore-door-prompt {
+  position: absolute;
+  top: 37%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(90%, 22rem);
+  transform: translate(-50%, -50%);
+  transition: opacity 180ms;
+}
+
+.yucore-door-wordmark {
+  color: #f8f1e0;
+  font-size: clamp(2.6rem, 7vw, 5.8rem);
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  text-shadow: 0 2px 20px #000;
+}
+
+.yucore-door-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.65rem 1.3rem;
+  border: 1px solid #d9b477;
+  border-radius: 8px;
+  background: #172b29;
+  color: #f8e4bb;
+  font-size: 0.95rem;
+  font-weight: 600;
+  box-shadow: 0 5px 20px rgb(0 0 0 / 0.44);
+  transition: background 180ms, transform 180ms;
+}
+.yucore-door-trigger:hover .yucore-door-action { background: #29433c; transform: translateY(-2px); }
+.yucore-door-trigger:focus-visible .yucore-door-action { outline: 3px solid #e6bd83; outline-offset: 5px; }
+.yucore-door[data-opening='true'] .yucore-door-prompt,
+.yucore-door[data-opening='true'] .yucore-door-seam { opacity: 0; }
+.yucore-door[data-opening='true'] .yucore-door-leaf-left { animation: yucore-door-open-left var(--door-duration) cubic-bezier(.32,.74,.24,1) both; }
+.yucore-door[data-opening='true'] .yucore-door-leaf-right { animation: yucore-door-open-right var(--door-duration) cubic-bezier(.32,.74,.24,1) both; }
+@keyframes yucore-door-open-left {
+  0% { transform: rotateY(0); }
+  68% { transform: rotateY(73deg); }
+  100% { transform: translateX(-101%) rotateY(88deg); }
+}
+@keyframes yucore-door-open-right {
+  0% { transform: rotateY(0); }
+  68% { transform: rotateY(-73deg); }
+  100% { transform: translateX(101%) rotateY(-88deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yucore-door[data-opening='true'] .yucore-door-leaf { animation: none; opacity: 0; }
+  .yucore-door-action { transition: none; }
+}
+html[data-yucore-effects='reduced'] .yucore-door[data-opening='true'] .yucore-door-leaf { animation: none; opacity: 0; }
