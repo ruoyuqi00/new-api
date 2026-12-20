@@ -206,6 +206,109 @@ For commercial licensing, please contact support@quantumnous.com
 .light .yucore-ui-tabs-list { background: rgb(236 248 247 / 0.8); border-color: rgb(20 93 99 / 0.14); }
 .light .yucore-ui-select-content, .light .yucore-ui-dialog { background: linear-gradient(180deg, rgb(252 255 254 / 0.98), rgb(239 248 247 / 0.98)); border-color: rgb(20 93 99 / 0.16); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 24px 72px rgb(20 64 70 / 0.16); }
 
+/* Menus, controls, and feedback primitives share the same interaction language. */
+.yucore-app-shell [data-slot='popover-content'],
+.yucore-app-shell [data-slot='dropdown-menu-content'],
+.yucore-app-shell [data-slot='context-menu-content'],
+.yucore-public-shell [data-slot='popover-content'],
+.yucore-public-shell [data-slot='dropdown-menu-content'] {
+  border: 1px solid rgb(190 242 255 / 0.18);
+  background: linear-gradient(180deg, rgb(10 24 30 / 0.98), rgb(4 9 14 / 0.98));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 24px 70px rgb(0 0 0 / 0.4);
+}
+
+.yucore-app-shell [data-slot='dropdown-menu-item'],
+.yucore-app-shell [data-slot='context-menu-item'],
+.yucore-app-shell [data-slot='command-item'],
+.yucore-public-shell [data-slot='dropdown-menu-item'] {
+  position: relative;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.yucore-app-shell [data-slot='dropdown-menu-item']:hover,
+.yucore-app-shell [data-slot='context-menu-item']:hover,
+.yucore-app-shell [data-slot='command-item'][data-highlighted],
+.yucore-public-shell [data-slot='dropdown-menu-item']:hover {
+  background: linear-gradient(90deg, rgb(103 232 249 / 0.14), rgb(250 204 21 / 0.05));
+  transform: translateX(2px);
+}
+
+.yucore-app-shell [data-slot='tooltip-content'],
+.yucore-public-shell [data-slot='tooltip-content'] {
+  border: 1px solid rgb(190 242 255 / 0.2);
+  background: rgb(3 10 15 / 0.94);
+  color: rgb(216 251 255 / 0.9);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3), 0 0 18px rgb(34 211 238 / 0.08);
+}
+
+.yucore-app-shell [data-slot='switch'],
+.yucore-app-shell [data-slot='checkbox'],
+.yucore-app-shell [data-slot='radio-group-item'] {
+  border-color: rgb(190 242 255 / 0.2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.yucore-app-shell [data-slot='switch'][data-state='checked'],
+.yucore-app-shell [data-slot='checkbox'][data-state='checked'],
+.yucore-app-shell [data-slot='radio-group-item'][data-state='checked'] {
+  border-color: rgb(103 232 249 / 0.54);
+  background: linear-gradient(120deg, rgb(103 232 249 / 0.82), rgb(250 204 21 / 0.72));
+  box-shadow: 0 0 18px rgb(34 211 238 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.yucore-app-shell [data-slot='switch']:hover,
+.yucore-app-shell [data-slot='checkbox']:hover,
+.yucore-app-shell [data-slot='radio-group-item']:hover {
+  transform: translateY(-1px);
+  border-color: rgb(103 232 249 / 0.42);
+}
+
+.yucore-app-shell [data-slot='slider-track'] {
+  height: 0.35rem;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.22);
+}
+
+.yucore-app-shell [data-slot='slider-range'] {
+  background: linear-gradient(90deg, rgb(103 232 249), rgb(250 204 21));
+  box-shadow: 0 0 14px rgb(103 232 249 / 0.3);
+}
+
+.yucore-app-shell [data-slot='slider-thumb'] {
+  border-color: rgb(190 242 255 / 0.58);
+  background: rgb(8 18 24);
+  box-shadow: 0 0 0 4px rgb(103 232 249 / 0.12), 0 5px 16px rgb(0 0 0 / 0.28);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.yucore-app-shell [data-slot='slider-thumb']:hover {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 5px rgb(103 232 249 / 0.16), 0 6px 18px rgb(0 0 0 / 0.32);
+}
+
+.yucore-app-shell [data-slot='separator'],
+.yucore-public-shell [data-slot='separator'] {
+  background: linear-gradient(90deg, transparent, rgb(190 242 255 / 0.2), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yucore-app-shell [data-slot='dropdown-menu-item'],
+  .yucore-app-shell [data-slot='context-menu-item'],
+  .yucore-app-shell [data-slot='command-item'],
+  .yucore-app-shell [data-slot='switch'],
+  .yucore-app-shell [data-slot='checkbox'],
+  .yucore-app-shell [data-slot='radio-group-item'],
+  .yucore-app-shell [data-slot='slider-thumb'] { transition: none; }
+  .yucore-app-shell [data-slot='dropdown-menu-item']:hover,
+  .yucore-app-shell [data-slot='context-menu-item']:hover,
+  .yucore-app-shell [data-slot='command-item'][data-highlighted],
+  .yucore-app-shell [data-slot='switch']:hover,
+  .yucore-app-shell [data-slot='checkbox']:hover,
+  .yucore-app-shell [data-slot='radio-group-item']:hover,
+  .yucore-app-shell [data-slot='slider-thumb']:hover { transform: none; }
+}
+
 @keyframes yucore-ui-progress-sheen { 0%, 45% { transform: translateX(-100%); } 75%, 100% { transform: translateX(100%); } }
 @keyframes yucore-ui-skeleton-sheen { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
 
