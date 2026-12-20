@@ -197,9 +197,14 @@ void main() {
   float alpha = v_alpha;
   if (v_kind < 0.5 || (v_kind > 1.5 && v_kind < 3.5)) {
     float distanceToCenter = length(gl_PointCoord - 0.5);
-    float core = 1.0 - smoothstep(0.08, 0.5, distanceToCenter);
-    float glow = 1.0 - smoothstep(0.2, 0.5, distanceToCenter);
-    alpha *= core * 0.82 + glow * 0.28;
+    float core = 1.0 - smoothstep(0.06, 0.42, distanceToCenter);
+    float glow = 1.0 - smoothstep(0.16, 0.5, distanceToCenter);
+    float rim = smoothstep(0.18, 0.42, distanceToCenter) *
+      (1.0 - smoothstep(0.42, 0.5, distanceToCenter));
+    float glint = max(0.0, 1.0 - abs(gl_PointCoord.x - 0.5) * 16.0) *
+      max(0.0, 1.0 - abs(gl_PointCoord.y - 0.5) * 16.0);
+    alpha *= core * 0.76 + glow * 0.24 + rim * 0.14 + glint * 0.2;
+    color = mix(color, vec3(0.9, 1.0, 1.0), glint * 0.34);
   }
 
   alpha *= mix(1.0, 0.88, u_light_mode);
