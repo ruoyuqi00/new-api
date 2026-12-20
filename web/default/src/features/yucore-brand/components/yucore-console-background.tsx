@@ -159,6 +159,22 @@ export function YucoreConsoleBackground(props: YucoreConsoleBackgroundProps) {
           </g>
         </g>
 
+        <g className='yucore-console-starfield'>
+          <circle cx='184' cy='206' r='2.2' />
+          <circle cx='318' cy='142' r='1.6' />
+          <circle cx='612' cy='228' r='2' />
+          <circle cx='742' cy='116' r='1.5' />
+          <circle cx='866' cy='304' r='2.4' />
+          <circle cx='1012' cy='156' r='1.6' />
+          <circle cx='1170' cy='92' r='2' />
+          <circle cx='1398' cy='186' r='1.7' />
+          <circle cx='1460' cy='540' r='2.2' />
+          <circle cx='1098' cy='706' r='1.6' />
+          <circle cx='784' cy='766' r='2' />
+          <circle cx='536' cy='730' r='1.5' />
+          <circle cx='256' cy='624' r='2.2' />
+          <circle cx='96' cy='472' r='1.6' />
+        </g>
         <g className='yucore-console-nodes'>
           <circle
             className='yucore-console-node yucore-console-node-cyan'

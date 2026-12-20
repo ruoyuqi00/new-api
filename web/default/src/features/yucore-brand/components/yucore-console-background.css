@@ -169,6 +169,24 @@ For commercial licensing, please contact support@quantumnous.com
   fill: rgb(251 113 133);
 }
 
+.yucore-console-starfield {
+  fill: rgb(190 242 255 / 0.72);
+  opacity: 0.52;
+}
+
+.yucore-console-starfield circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.yucore-console-starfield circle:nth-child(3n) {
+  fill: rgb(250 204 21 / 0.78);
+}
+
+.yucore-console-starfield circle:nth-child(4n) {
+  fill: rgb(251 113 133 / 0.68);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .yucore-authenticated-background-console[data-motion='ambient']::before {
     animation: yucore-console-svg-flow 48s ease-in-out infinite;
@@ -211,6 +229,18 @@ For commercial licensing, please contact support@quantumnous.com
     animation: yucore-console-svg-node-signal 11s ease-in-out infinite;
   }
 
+  .yucore-console-background[data-motion='ambient'] .yucore-console-starfield circle {
+    animation: yucore-console-svg-star-twinkle 4.8s ease-in-out infinite;
+  }
+
+  .yucore-console-background[data-motion='ambient'] .yucore-console-starfield circle:nth-child(2n) {
+    animation-delay: -1.4s;
+  }
+
+  .yucore-console-background[data-motion='ambient'] .yucore-console-starfield circle:nth-child(3n) {
+    animation-delay: -2.7s;
+  }
+
   .yucore-console-background[data-motion='ambient']
     .yucore-console-node:nth-child(2n) {
     animation-delay: -5.5s;
@@ -223,6 +253,10 @@ For commercial licensing, please contact support@quantumnous.com
     max-width: none;
     transform: translateX(-41%);
     opacity: 0.58;
+  }
+
+  .yucore-authenticated-background-console .yucore-console-starfield {
+    animation: none !important;
   }
 
   .yucore-console-brand-mark {
@@ -298,6 +332,11 @@ For commercial licensing, please contact support@quantumnous.com
   50% {
     opacity: 1;
   }
+}
+
+@keyframes yucore-console-svg-star-twinkle {
+  0%, 100% { opacity: 0.22; transform: scale(0.72); }
+  48% { opacity: 0.95; transform: scale(1.28); }
 }
 
 .light .yucore-app-shell .yucore-authenticated-background-console::before {
@@ -379,6 +418,12 @@ For commercial licensing, please contact support@quantumnous.com
 
 .light .yucore-app-shell .yucore-console-node {
   stroke: rgb(248 252 251 / 0.94);
+}
+
+.light .yucore-app-shell .yucore-console-starfield {
+  fill: rgb(8 145 178 / 0.58);
+  opacity: 0.42;
+  mix-blend-mode: multiply;
 }
 
 .light .yucore-app-shell .yucore-console-background-grid {

@@ -563,6 +563,30 @@ For commercial licensing, please contact support@quantumnous.com
   opacity: 0.16;
 }
 
+.light .yucore-app-shell .yucore-background-constellation {
+  opacity: 0.46;
+  mix-blend-mode: multiply;
+}
+
+.light .yucore-app-shell .yucore-background-constellation-node {
+  border-color: rgb(12 74 88 / 0.7);
+  background: rgb(8 145 178 / 0.72);
+  box-shadow: 0 0 0 0.25rem rgb(8 145 178 / 0.08), 0 0 14px rgb(8 145 178 / 0.36);
+}
+
+.light .yucore-app-shell .yucore-background-constellation-node-b {
+  background: rgb(202 138 4 / 0.7);
+  box-shadow: 0 0 0 0.25rem rgb(202 138 4 / 0.08), 0 0 14px rgb(202 138 4 / 0.32);
+}
+
+.light .yucore-app-shell .yucore-background-constellation-route {
+  background: linear-gradient(90deg, transparent, rgb(8 145 178 / 0.34), rgb(202 138 4 / 0.16), transparent);
+}
+
+.light .yucore-app-shell .yucore-background-constellation-ring {
+  border-color: rgb(8 145 178 / 0.12);
+}
+
 .light .yucore-app-shell .yucore-scanlines {
   opacity: 0.035;
   mix-blend-mode: multiply;

@@ -103,6 +103,18 @@ export function YucoreBackground(props: YucoreBackgroundProps) {
           )}
         />
       )}
+      <div className='yucore-background-constellation' aria-hidden='true'>
+        <span className='yucore-background-constellation-node yucore-background-constellation-node-a' />
+        <span className='yucore-background-constellation-node yucore-background-constellation-node-b' />
+        <span className='yucore-background-constellation-node yucore-background-constellation-node-c' />
+        <span className='yucore-background-constellation-node yucore-background-constellation-node-d' />
+        <span className='yucore-background-constellation-node yucore-background-constellation-node-e' />
+        <span className='yucore-background-constellation-route yucore-background-constellation-route-a' />
+        <span className='yucore-background-constellation-route yucore-background-constellation-route-b' />
+        <span className='yucore-background-constellation-route yucore-background-constellation-route-c' />
+        <span className='yucore-background-constellation-ring yucore-background-constellation-ring-a' />
+        <span className='yucore-background-constellation-ring yucore-background-constellation-ring-b' />
+      </div>
       {earthPrepared && props.showEarthCore !== false && (
         <div
           className={cn(
