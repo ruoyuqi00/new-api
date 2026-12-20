@@ -994,6 +994,19 @@ function drawParticleNode(
   ctx.beginPath()
   ctx.arc(particle.x, particle.y, radius * 1.58, 0, Math.PI * 2)
   ctx.stroke()
+
+  if (particle.energy > 0.92) {
+    const flare = radius * (2.2 + pulse * 1.1)
+    ctx.globalAlpha = alpha * 0.34
+    ctx.strokeStyle = 'rgba(216, 251, 255, 0.9)'
+    ctx.lineWidth = 0.6
+    ctx.beginPath()
+    ctx.moveTo(particle.x - flare, particle.y)
+    ctx.lineTo(particle.x + flare, particle.y)
+    ctx.moveTo(particle.x, particle.y - flare)
+    ctx.lineTo(particle.x, particle.y + flare)
+    ctx.stroke()
+  }
   ctx.restore()
 }
 
