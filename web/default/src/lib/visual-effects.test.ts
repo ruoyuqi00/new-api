@@ -99,14 +99,17 @@ function fixture(backend: VisualEffectsHost['graphicsBackend'] = 'hardware') {
   }
 }
 
-test('software rendering and missing WebGL start with static effects; real hardware retains full effects', () => {
+test('CSS motion can run without WebGL and slows down when software rendering struggles', () => {
   for (const backend of ['software', 'unavailable'] as const) {
     const setup = fixture(backend)
     const runtime = createVisualEffectsRuntime(setup.host)
-    assert.equal(runtime.getSnapshot().quality, 'reduced')
+    assert.equal(runtime.getSnapshot().quality, 'balanced')
     assert.equal(runtime.getSnapshot().dynamicGraphics, false)
+    setup.step(100, 44)
+    assert.equal(runtime.getSnapshot().quality, 'reduced')
     assert.equal(setup.frames.size, 0)
     runtime.setPreference('full')
+    assert.equal(runtime.getSnapshot().quality, 'balanced')
     assert.equal(runtime.getSnapshot().dynamicGraphics, false)
     runtime.dispose()
   }

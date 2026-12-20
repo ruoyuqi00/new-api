@@ -63,10 +63,13 @@ export function YucoreCommandCenter(props: { className?: string }) {
       )}
     >
       <div
-        className='grid grid-cols-3 border-b border-current/15'
+        className='yucore-ink-tabs grid grid-cols-3 border-b border-current/15'
+        data-layout='row'
+        data-active-index={activeIndex}
         role='group'
         aria-label={t('command system')}
       >
+        <span className='yucore-ink-tab-wash' aria-hidden='true' />
         {commandModes.map((item, index) => (
           <button
             key={item.title}

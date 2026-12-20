@@ -152,10 +152,13 @@ export function YucoreStudioEntry(props: YucoreStudioEntryProps) {
 
         <div className='yucore-showcase-inset grid content-start rounded-xl'>
           <div
-            className='grid grid-cols-2 border-b border-current/15'
+            className='yucore-ink-tabs grid grid-cols-2 grid-rows-2 border-b border-current/15'
+            data-layout='grid'
+            data-active-index={activeIndex}
             role='group'
             aria-label={YUCORE_STUDIO_NAME}
           >
+            <span className='yucore-ink-tab-wash' aria-hidden='true' />
             {yucoreStudioModules.map((module, index) => (
               <button
                 key={module.title}

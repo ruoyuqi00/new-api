@@ -48,7 +48,7 @@ export function createVisualEffectsRuntime(host: VisualEffectsHost) {
   const graphicsAvailable =
     host.graphicsBackend === 'hardware' || host.graphicsBackend === 'unknown'
   const initialQuality =
-    host.graphicsBackend === 'unknown' ? 'balanced' : 'full'
+    host.graphicsBackend === 'hardware' ? 'full' : 'balanced'
   let autoQuality: YucoreMotionProfile = initialQuality
   let preference: VisualEffectsPreference = 'auto'
   let snapshot: VisualEffectsSnapshot
@@ -71,12 +71,8 @@ export function createVisualEffectsRuntime(host: VisualEffectsHost) {
   }
   const publish = () => {
     let quality: YucoreMotionProfile =
-      preference === 'full' ? 'full' : autoQuality
-    if (
-      !graphicsAvailable ||
-      host.isReducedMotion() ||
-      preference === 'smooth'
-    ) {
+      preference === 'full' && graphicsAvailable ? 'full' : autoQuality
+    if (host.isReducedMotion() || preference === 'smooth') {
       quality = 'reduced'
     }
     if (snapshot?.quality === quality && snapshot.preference === preference) {
@@ -203,8 +199,20 @@ export function initializeVisualEffects() {
     requestAnimationFrame: (callback) => window.requestAnimationFrame(callback),
     cancelAnimationFrame: (id) => window.cancelAnimationFrame(id),
     subscribeVisibility: (listener) => {
-      document.addEventListener('visibilitychange', listener)
-      return () => document.removeEventListener('visibilitychange', listener)
+      const updateVisibility = () => {
+        document.documentElement.toggleAttribute(
+          'data-yucore-hidden',
+          document.hidden
+        )
+        listener()
+      }
+      document.documentElement.toggleAttribute(
+        'data-yucore-hidden',
+        document.hidden
+      )
+      document.addEventListener('visibilitychange', updateVisibility)
+      return () =>
+        document.removeEventListener('visibilitychange', updateVisibility)
     },
     subscribeReducedMotion: (listener) => {
       reducedMotion.addEventListener('change', listener)

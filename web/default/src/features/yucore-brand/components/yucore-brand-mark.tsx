@@ -30,11 +30,8 @@ interface YucoreBrandMarkProps {
 export function YucoreBrandMark(props: YucoreBrandMarkProps) {
   return (
     <span className={cn('inline-flex items-center gap-2', props.className)}>
-      <span className='relative flex size-8 shrink-0 items-center justify-center rounded-full border border-cyan-300/35 bg-black shadow-[0_0_34px_rgba(34,211,238,0.28)]'>
-        <span className='absolute inset-1 rounded-full bg-[conic-gradient(from_160deg,#22d3ee,#a78bfa,#34d399,#22d3ee)] opacity-80 blur-[1px]' />
-        <span className='relative flex size-5 items-center justify-center rounded-full bg-[#05070c]'>
-          <Sparkles className='size-3.5 text-cyan-200' aria-hidden='true' />
-        </span>
+      <span className='yucore-ink-mark relative flex size-8 shrink-0 items-center justify-center rounded-full'>
+        <Sparkles className='size-3.5' aria-hidden='true' />
       </span>
       {!props.compact && (
         <span className='flex min-w-0 flex-col leading-none'>

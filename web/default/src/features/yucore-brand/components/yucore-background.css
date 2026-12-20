@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-landscape {
   --landscape-veil: linear-gradient(180deg, rgb(5 21 21 / 0.22), rgb(5 21 21 / 0.43) 46%, transparent 75%, rgb(5 21 21 / 0.32));
+  --mist-opacity: 0.86;
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -45,14 +46,17 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-landscape[data-tone='auth'] {
   --landscape-veil: linear-gradient(180deg, rgb(6 21 20 / 0.26), rgb(6 21 20 / 0.62) 59%, rgb(6 21 20 / 0.72));
+  --mist-opacity: 0.61;
 }
 
 .yucore-landscape[data-tone='reading'] {
   --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.68), rgb(9 23 23 / 0.97));
+  --mist-opacity: 0.35;
 }
 
 .yucore-landscape[data-tone='console'] {
   --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.86), rgb(9 23 23 / 0.98));
+  --mist-opacity: 0.24;
 }
 
 @media (max-width: 640px) and (orientation: portrait) {
@@ -63,11 +67,13 @@ For commercial licensing, please contact support@quantumnous.com
 
 .light .yucore-landscape[data-tone='hero'] {
   --landscape-veil: linear-gradient(180deg, rgb(246 244 229 / 0.34), rgb(246 244 229 / 0.79) 45%, rgb(246 244 229 / 0.15) 78%, rgb(246 244 229 / 0.62));
+  --mist-opacity: 0.65;
 }
 
 .light .yucore-landscape[data-tone='reading'],
 .light .yucore-landscape[data-tone='console'] {
   --landscape-veil: linear-gradient(180deg, rgb(245 245 235 / 0.87), rgb(245 245 235 / 0.98));
+  --mist-opacity: 0.18;
   background: #eeefe4;
 }
 
@@ -87,13 +93,36 @@ For commercial licensing, please contact support@quantumnous.com
   color: #684a22;
 }
 
-html:not([data-yucore-effects='reduced']) .yucore-home[data-yucore-home-phase='stable'] .yucore-landscape[data-tone='hero'] img {
-  animation: yucore-landscape-camera 30s ease-out both;
+.yucore-ink-mark {
+  border: 1px solid #899c82;
+  background: #213b32;
+  color: #eddfb8;
+  box-shadow: inset 0 0 0 2px rgb(217 201 167 / 0.1);
 }
 
-@keyframes yucore-landscape-camera {
-  from { transform: scale(1.02); }
-  to { transform: scale(1); }
+.light .yucore-ink-mark {
+  border-color: #7b926d;
+  background: #dde6d8;
+  color: #3b5245;
+}
+
+.yucore-home .yucore-ink-mark::after {
+  position: absolute;
+  inset: 2px;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.yucore-landscape::before {
+  position: absolute;
+  inset: 54% auto auto -26%;
+  z-index: 1;
+  width: 150%;
+  height: clamp(6rem, 25svh, 17rem);
+  opacity: 0;
 }
 
 .yucore-showcase {
@@ -118,19 +147,71 @@ html:not([data-yucore-effects='reduced']) .yucore-home[data-yucore-home-phase='s
   background: var(--showcase-inset);
 }
 
+.yucore-ink-tabs {
+  --ink-tab-width: calc(100% / 3);
+  --ink-tab-height: 100%;
+  --ink-tab-x: 0%;
+  --ink-tab-y: 0%;
+  position: relative;
+  isolation: isolate;
+}
+
+.yucore-ink-tabs[data-layout='row'][data-active-index='1'],
+.yucore-ink-tabs[data-layout='grid']:is([data-active-index='1'], [data-active-index='3']) {
+  --ink-tab-x: 100%;
+}
+
+.yucore-ink-tabs[data-layout='row'][data-active-index='2'] {
+  --ink-tab-x: 200%;
+}
+
+.yucore-ink-tabs[data-layout='grid'] {
+  --ink-tab-width: 50%;
+  --ink-tab-height: 50%;
+}
+
+.yucore-ink-tabs[data-layout='grid']:is([data-active-index='2'], [data-active-index='3']) {
+  --ink-tab-y: 100%;
+}
+
+.yucore-ink-tab-wash {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  width: var(--ink-tab-width);
+  height: var(--ink-tab-height);
+  transform: translate(var(--ink-tab-x), var(--ink-tab-y));
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--showcase-accent) 17%, transparent));
+}
+
+.yucore-ink-tab-wash::after,
+.yucore-auth-form-card::before,
+.yucore-model-catalog-hero::after {
+  position: absolute;
+  pointer-events: none;
+  content: '';
+  inset: auto 8% 0;
+  height: 5px;
+  background: var(--showcase-accent, #ab8b59);
+  mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
+}
+
+.yucore-auth-form-card::before,
+.yucore-model-catalog-hero::after {
+  inset: 0 15% auto;
+}
+
 .yucore-showcase-tab {
   cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: background-color 160ms ease, border-color 160ms ease;
 }
 
-.yucore-showcase-tab:hover,
-.yucore-showcase-tab[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--showcase-accent) 13%, transparent);
+.yucore-showcase-tab:hover {
+  background: color-mix(in srgb, var(--showcase-accent) 8%, transparent);
 }
 
 .yucore-showcase-tab[aria-pressed='true'] {
-  border-bottom-color: var(--showcase-accent);
+  font-weight: 650;
 }
 
 .yucore-showcase-tab:focus-visible {
@@ -147,22 +228,71 @@ html:not([data-yucore-effects='reduced']) .yucore-home[data-yucore-home-phase='s
   background-color: #dbede1;
 }
 
-html:not([data-yucore-effects='reduced']) .yucore-showcase-reveal {
-  animation: yucore-showcase-enter 220ms ease-out both;
-}
-
 @keyframes yucore-showcase-enter {
-  from { opacity: 0.5; transform: translateY(4px); }
+  from { opacity: 0.45; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-yucore-effects='reduced']) .yucore-home[data-yucore-home-phase='stable'] .yucore-landscape img,
-  html:not([data-yucore-effects='reduced']) .yucore-showcase-reveal {
-    animation: none;
+@keyframes yucore-mist-drift {
+  0% { opacity: calc(var(--mist-opacity) * 0.5); transform: translate3d(-6%, 1%, 0); }
+  48% { opacity: var(--mist-opacity); }
+  100% { opacity: calc(var(--mist-opacity) * 0.7); transform: translate3d(23%, -9%, 0); }
+}
+
+@keyframes yucore-ink-breathe {
+  from { opacity: 0.55; transform: scaleX(0.85); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes yucore-ink-ripple {
+  from { opacity: 0.15; transform: translateY(-30%) scaleY(0.5); }
+  to { opacity: 0.94; transform: translateY(23%) scaleY(1); }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .yucore-landscape::before {
+    top: 59%;
+    height: 18svh;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-yucore-effects='reduced']) :is(.yucore-landscape:not([data-tone='hero']), [data-yucore-home-phase='stable'] .yucore-landscape)::before {
+    content: '';
+    background: url('../assets/ink-mist.webp') center / 100% 100% no-repeat;
+    animation: yucore-mist-drift 21s ease-in-out infinite alternate both;
   }
 
-  .yucore-showcase-tab {
-    transition: none;
+  html:not([data-yucore-effects='reduced']) .yucore-ink-tab-wash {
+    transition: transform 380ms cubic-bezier(0.18, 0.67, 0.25, 1);
   }
+
+  html:not([data-yucore-effects='reduced']) .yucore-showcase-reveal {
+    animation: yucore-showcase-enter 320ms cubic-bezier(0.18, 0.67, 0.25, 1) both;
+  }
+
+  html:not([data-yucore-effects='reduced']) .yucore-ink-tab-wash::after,
+  html:not([data-yucore-effects='reduced']) .yucore-auth-form-card::before,
+  html:not([data-yucore-effects='reduced']) .yucore-model-catalog-hero::after,
+  html:not([data-yucore-effects='reduced']) .yucore-studio-full-canvas .react-flow__node.selected:not(.dragging) .yucore-media-canvas-node::before {
+    animation: yucore-ink-breathe 3.8s ease-in-out infinite alternate;
+  }
+
+  html:not([data-yucore-effects='reduced']) .yucore-home .yucore-scroll-cue {
+    animation: yucore-ink-ripple 2.6s ease-in-out infinite alternate;
+  }
+
+  html:not([data-yucore-effects='reduced']) [data-yucore-home-phase='stable'] > section:first-of-type .yucore-ink-mark::after {
+    animation: yucore-ink-breathe 4.6s ease-in-out infinite alternate;
+  }
+}
+
+html[data-yucore-hidden] .yucore-landscape::before,
+html[data-yucore-hidden] .yucore-ink-tab-wash::after,
+html[data-yucore-hidden] .yucore-auth-form-card::before,
+html[data-yucore-hidden] .yucore-model-catalog-hero::after,
+html[data-yucore-hidden] .yucore-ink-mark::after,
+html[data-yucore-hidden] .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node::before,
+html[data-yucore-hidden] .yucore-home .yucore-scroll-cue {
+  animation-play-state: paused !important;
 }

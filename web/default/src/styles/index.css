@@ -32,6 +32,10 @@ For commercial licensing, please contact support@quantumnous.com
 @import "../features/yucore-brand/yucore-theme-modes.css";
 @import "./visual-effects.css";
 
+:root {
+  --yucore-dry-brush: url("../features/yucore-brand/assets/dry-brush.webp");
+}
+
 /* Shiki dual themes: token colors follow dark theme (pre background stays `bg-background` on the block) */
 @layer components {
   .yucore-ui-button {
@@ -53,7 +57,7 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
-/* Shared signal rail component language. */
+/* Shared interactive surfaces. */
 .yucore-ui-button,
 .yucore-ui-card,
 .yucore-ui-input,
@@ -79,13 +83,14 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-ui-button::before {
   position: absolute;
   right: 0.6rem;
-  bottom: 0.2rem;
+  bottom: 0.15rem;
   left: 0.6rem;
   z-index: -1;
-  height: 1px;
+  height: 4px;
   pointer-events: none;
   content: '';
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.7), rgb(250 204 21 / 0.5), transparent);
+  background: #bfa474;
+  mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
   opacity: 0;
   transform: scaleX(0.4);
   transition: opacity 180ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -93,9 +98,9 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-ui-button:hover:not(:disabled),
 .yucore-ui-button[data-popup-open='true'] {
-  border-color: rgb(103 232 249 / 0.34);
-  background-image: linear-gradient(135deg, rgb(103 232 249 / 0.14), rgb(250 204 21 / 0.06));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 12px 32px rgb(0 0 0 / 0.18), 0 0 22px rgb(34 211 238 / 0.08);
+  border-color: rgb(153 186 165 / 0.36);
+  background-image: linear-gradient(135deg, rgb(153 186 165 / 0.15), rgb(194 173 130 / 0.08));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 12px 32px rgb(5 20 14 / 0.18);
   transform: translateY(-1px);
 }
 
@@ -587,16 +592,16 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-model-catalog-shelves button:hover {
   transform: translateY(-2px);
-  border-color: rgb(103 232 249 / 0.36) !important;
+  border-color: rgb(193 216 191 / 0.48) !important;
   color: white;
-  background: rgb(103 232 249 / 0.1);
+  background: rgb(193 216 191 / 0.12);
 }
 
 .yucore-model-catalog-shelves button[aria-pressed='true'] {
-  border-color: rgb(190 242 255 / 0.5) !important;
-  color: rgb(4 16 20);
-  background: linear-gradient(120deg, rgb(190 242 255), rgb(103 232 249) 55%, rgb(250 204 21));
-  box-shadow: 0 12px 32px rgb(34 211 238 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.6);
+  border-color: rgb(218 230 209 / 0.56) !important;
+  color: #12251d;
+  background: #c8dac6;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
 }
 
 .yucore-model-card {
@@ -612,18 +617,34 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-model-card::before {
   position: absolute;
   top: 0;
-  right: 1rem;
-  left: 1rem;
-  height: 1px;
+  inset-inline: 1rem;
+  height: 5px;
+  pointer-events: none;
   content: '';
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.6), rgb(250 204 21 / 0.42), transparent);
-  opacity: 0.8;
+  background: #bda274;
+  mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
+  opacity: 0.35;
+  transform: scaleX(0.62);
 }
 
-.yucore-model-card:hover {
-  transform: translateY(-5px) rotateX(1deg);
-  border-color: rgb(103 232 249 / 0.34) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 26px 70px rgb(0 0 0 / 0.28), 0 0 28px rgb(34 211 238 / 0.1);
+.yucore-model-card:is(:hover, :focus-within) {
+  border-color: rgb(194 212 185 / 0.5) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 20px 54px rgb(5 21 17 / 0.32);
+}
+
+.yucore-model-card:is(:hover, :focus-within)::before {
+  opacity: 0.95;
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-yucore-effects='reduced']) .yucore-model-card:is(:hover, :focus-within) {
+    transform: translateY(-3px);
+  }
+
+  html:not([data-yucore-effects='reduced']) .yucore-model-card::before {
+    transition: transform 320ms cubic-bezier(0.18, 0.67, 0.25, 1), opacity 220ms ease;
+  }
 }
 
 .yucore-docs-shell {
@@ -1359,21 +1380,29 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-public-shell header nav a::after {
   position: absolute;
+  pointer-events: none;
   right: 0.75rem;
   bottom: 0.3rem;
   left: 0.75rem;
-  height: 1px;
+  height: 4px;
   content: '';
-  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.85), transparent);
+  background: #c3a674;
+  mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
   opacity: 0;
   transform: scaleX(0.4);
-  transition: opacity 180ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .yucore-public-shell header nav a:hover::after,
-.yucore-public-shell header nav a:focus-visible::after {
+.yucore-public-shell header nav a:focus-visible::after,
+.yucore-public-shell header nav > div a[aria-current='page']::after {
   opacity: 1;
   transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-yucore-effects='reduced']) .yucore-public-shell header nav a::after {
+    transition: opacity 180ms ease, transform 260ms cubic-bezier(0.18, 0.67, 0.25, 1);
+  }
 }
 
 .yucore-app-shell [data-slot='card'],
@@ -1488,10 +1517,9 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-auth-form-card form :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), textarea):focus-visible {
-  border-color: rgb(103 232 249 / 0.62);
+  border-color: #88b7a2;
   box-shadow:
-    0 0 0 3px rgb(103 232 249 / 0.14),
-    0 10px 30px rgb(0 0 0 / 0.18),
+    0 0 0 3px rgb(136 183 162 / 0.2),
     inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
@@ -3582,8 +3610,7 @@ For commercial licensing, please contact support@quantumnous.com
   border-radius: 18px;
   padding: 12px;
   background:
-    radial-gradient(circle at 18% 10%, rgb(103 232 249 / 0.16), transparent 34%),
-    linear-gradient(145deg, rgb(9 14 22 / 0.96), rgb(2 4 8 / 0.94));
+    linear-gradient(145deg, #203731, #132520);
   box-shadow:
     0 22px 70px rgb(0 0 0 / 0.36),
     inset 0 1px 0 rgb(255 255 255 / 0.1);
@@ -3591,19 +3618,17 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node {
   transform: translate3d(0, -7px, 0) rotateX(0.45deg);
-  border-color: rgb(255 255 255 / 0.34);
+  border-color: rgb(210 186 144 / 0.82);
   box-shadow:
-    0 0 0 1px rgb(103 232 249 / 0.42),
-    0 0 42px rgb(103 232 249 / 0.28),
-    0 26px 80px rgb(0 0 0 / 0.5),
+    0 0 0 1px rgb(210 186 144 / 0.24),
+    0 20px 48px rgb(0 14 10 / 0.46),
     inset 0 1px 0 rgb(255 255 255 / 0.16);
 }
 
 .yucore-studio-full-canvas .react-flow__node:not(.selected):hover .yucore-media-canvas-node {
   transform: translate3d(0, -3px, 0) rotateX(0.25deg);
-  border-color: rgb(255 255 255 / 0.24);
+  border-color: rgb(193 216 191 / 0.48);
   box-shadow:
-    0 0 0 1px rgb(103 232 249 / 0.18),
     0 18px 62px rgb(0 0 0 / 0.42),
     inset 0 1px 0 rgb(255 255 255 / 0.12);
 }
@@ -3614,31 +3639,14 @@ For commercial licensing, please contact support@quantumnous.com
   cursor: grabbing;
 }
 
-.yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node::after {
+.yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node::before {
   position: absolute;
-  inset: -1px;
+  inset: 0 10% auto;
+  height: 5px;
   pointer-events: none;
-  content: "";
-  border-radius: inherit;
-  background: linear-gradient(120deg, rgb(103 232 249 / 0.22), transparent 34%, rgb(253 230 138 / 0.18));
-  opacity: 0.8;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  padding: 1px;
-}
-
-.yucore-media-canvas-node::before {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: "";
-  background:
-    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.08), transparent),
-    linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px);
-  background-size:
-    160% 100%,
-    100% 18px;
-  opacity: 0.42;
+  content: '';
+  background: #d2ba90;
+  mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
 }
 
 .yucore-media-canvas-node > * {
