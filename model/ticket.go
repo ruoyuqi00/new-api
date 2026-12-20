@@ -8,6 +8,10 @@ import (
 const (
 	TicketCategoryGeneral = "general"
 	TicketCategoryRefund  = "refund"
+	TicketCategoryBilling = "billing"
+	TicketCategoryModel   = "model"
+	TicketCategoryTopup   = "topup"
+	TicketCategoryAccount = "account"
 
 	TicketStatusOpen         = "open"
 	TicketStatusPendingUser  = "pending_user"
@@ -38,6 +42,16 @@ type Ticket struct {
 	CreatedAt      int64  `json:"created_at" gorm:"bigint;index"`
 	UpdatedAt      int64  `json:"updated_at" gorm:"bigint;index"`
 	LastMessageAt  int64  `json:"last_message_at" gorm:"bigint;index"`
+	RelatedUsage   string `json:"-" gorm:"type:text"`
+}
+
+type TicketUsageReference struct {
+	RequestID        string `json:"request_id" gorm:"column:request_id"`
+	CreatedAt        int64  `json:"created_at"`
+	ModelName        string `json:"model_name"`
+	Quota            int64  `json:"quota"`
+	PromptTokens     int64  `json:"prompt_tokens"`
+	CompletionTokens int64  `json:"completion_tokens"`
 }
 
 type TicketMessage struct {
@@ -109,7 +123,12 @@ func (message TicketMessage) Validate() error {
 }
 
 func validTicketCategory(value string) bool {
-	return value == TicketCategoryGeneral || value == TicketCategoryRefund
+	switch value {
+	case TicketCategoryGeneral, TicketCategoryRefund, TicketCategoryBilling, TicketCategoryModel, TicketCategoryTopup, TicketCategoryAccount:
+		return true
+	default:
+		return false
+	}
 }
 
 func validTicketStatus(value string) bool {

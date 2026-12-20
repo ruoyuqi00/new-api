@@ -1,0 +1,794 @@
+{
+  "MAGI-2": {
+    "resolutions": ["1080p"],
+    "duration": {
+      "min": 5,
+      "max": 30
+    },
+    "images": 10,
+    "videos": 3,
+    "audios": 3
+  },
+  "MAGI-2-TE": {
+    "resolutions": ["1080p"],
+    "duration": {
+      "min": 5,
+      "max": 28
+    },
+    "images": 10,
+    "videos": 5,
+    "audios": 5
+  },
+  "SD2.5-30-10-10-PT-5.5": {
+    "resolutions": ["720p"],
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "gemini-omni-1.2-flash": {
+    "resolutions": ["360P", "720P", "1080P", "4K"],
+    "videos": 3,
+    "images": 10,
+    "frames": "first",
+    "duration": {
+      "min": 3,
+      "max": 15
+    }
+  },
+  "gf1-gemini-omni-1.2-flash": {
+    "resolutions": ["360P", "720P", "1080P", "4K"],
+    "videos": 3,
+    "images": 10,
+    "frames": "both",
+    "duration": {
+      "min": 3,
+      "max": 15
+    }
+  },
+  "gf1-gemini-omni-flash": {
+    "resolutions": ["720P", "1080P", "4K"],
+    "videos": 2,
+    "images": 5,
+    "duration": {
+      "min": 3,
+      "max": 10
+    }
+  },
+  "grok-imagine-video": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "videos": 1,
+    "images": 1,
+    "duration": {
+      "min": 1,
+      "max": 15
+    }
+  },
+  "grok-imagine-video-1.5": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "images": 7,
+    "duration": {
+      "min": 1,
+      "max": 15
+    }
+  },
+  "grok-v1.5-video": {
+    "resolutions": ["720p", "1080p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "gv6-grok-imagine-video": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "videos": 1,
+    "images": 1,
+    "duration": {
+      "min": 1,
+      "max": 15
+    }
+  },
+  "gv6-grok-imagine-video-1.5": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "images": 7,
+    "duration": {
+      "min": 1,
+      "max": 15
+    }
+  },
+  "happywan-TE": {
+    "resolutions": ["480P", "720P", "1080P"],
+    "duration": {
+      "min": 3,
+      "max": 45
+    },
+    "images": 50,
+    "videos": 10,
+    "audios": 10
+  },
+  "happywan-TE-s": {
+    "resolutions": ["480P", "720P", "1080P"],
+    "audios": 10,
+    "videos": 10,
+    "images": 50,
+    "frames": "both",
+    "duration": {
+      "min": 2,
+      "max": 45
+    }
+  },
+  "kl4-kling-4.0": {
+    "resolutions": ["720p"],
+    "images": 10,
+    "frames": "both",
+    "duration": {
+      "min": 5,
+      "max": 6
+    }
+  },
+  "kl4-kling-4.0-flash": {
+    "resolutions": ["720p"],
+    "images": 10,
+    "frames": "first",
+    "duration": {
+      "min": 5,
+      "max": 11
+    }
+  },
+  "kling-4.0-flash": {
+    "resolutions": ["720p"],
+    "audios": 3,
+    "images": 10,
+    "duration": {
+      "min": 4,
+      "max": 10
+    }
+  },
+  "kling-4.5": {
+    "resolutions": ["480p"],
+    "images": 6,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 45
+    }
+  },
+  "kling-4.5-s": {
+    "resolutions": ["480p", "1080p"],
+    "images": 2,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 45
+    }
+  },
+  "minimax-h3": {
+    "resolutions": ["480p", "768p", "1080p", "2k", "4k"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "mm4-minimax-h3": {
+    "resolutions": ["2K", "768P"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 5,
+      "max": 15
+    }
+  },
+  "mm5-minimax-h3": {
+    "resolutions": ["768P", "2K"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    },
+    "images": 9,
+    "videos": 3,
+    "audios": 3,
+    "frames": "both"
+  },
+  "muse-video-2.0": {
+    "resolutions": ["720p"],
+    "images": 20,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 30
+    },
+    "videos": 5,
+    "audios": 5
+  },
+  "muse-video-60s": {
+    "resolutions": ["720p"],
+    "videos": 1,
+    "images": 4,
+    "frames": "both",
+    "duration": {
+      "min": 1,
+      "max": 60
+    }
+  },
+  "omni-fast": {
+    "resolutions": ["720p"],
+    "images": 5,
+    "frames": "both",
+    "duration": {
+      "min": 10,
+      "max": 10,
+      "approximate": true
+    }
+  },
+  "omni-fast-no-water": {
+    "resolutions": ["720p"],
+    "images": 5,
+    "frames": "both",
+    "duration": {
+      "min": 10,
+      "max": 10,
+      "approximate": true
+    }
+  },
+  "omni-v2v": {
+    "resolutions": ["720p"],
+    "videos": 2,
+    "images": 5,
+    "duration": {
+      "min": 10,
+      "max": 10,
+      "approximate": true
+    }
+  },
+  "omni-v2v-no-water": {
+    "resolutions": ["720p"],
+    "videos": 2,
+    "images": 5,
+    "duration": {
+      "min": 10,
+      "max": 10,
+      "approximate": true
+    }
+  },
+  "pixverse-v7-TE-s": {
+    "resolutions": ["480p", "720p", "1080p", "2K"],
+    "duration": {
+      "min": 4,
+      "max": 60
+    },
+    "images": 30,
+    "audios": 5,
+    "frames": "first"
+  },
+  "sd11-seedance-2.0": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    },
+    "images": 9,
+    "videos": 3,
+    "audios": 3,
+    "frames": "both"
+  },
+  "sd11-seedance-2.0-fast": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    },
+    "images": 9,
+    "videos": 3,
+    "audios": 3,
+    "frames": "both"
+  },
+  "sd11-seedance-2.0-mini": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    },
+    "images": 9,
+    "videos": 3,
+    "audios": 3,
+    "frames": "both"
+  },
+  "sd11-seedance-2.5": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "duration": {
+      "min": 4,
+      "max": 30
+    },
+    "images": 30,
+    "videos": 10,
+    "audios": 10,
+    "frames": "both"
+  },
+  "sd14-seedance-2.0": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd14-seedance-2.0-fast": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd14-seedance-2.0-mini": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    },
+    "images": 9,
+    "videos": 3,
+    "audios": 3,
+    "frames": "both"
+  },
+  "sd14-seedance-2.5": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd14-seedance-2.5-flash": {
+    "resolutions": ["480p", "720p"],
+    "audios": 5,
+    "images": 10,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd14-seedance-2.5-flash-s": {
+    "resolutions": ["720p"],
+    "audios": 5,
+    "videos": 5,
+    "images": 10,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd14-seedance-2.5-s": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd16-seedance-2.0": {
+    "resolutions": ["720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd16-seedance-2.0-s": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 5,
+      "max": 15
+    }
+  },
+  "sd16-seedance-2.5": {
+    "resolutions": ["720p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "sd17-seedance-2.0": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd17-seedance-2.5": {
+    "resolutions": ["720P"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd17-seedance-2.5-s": {
+    "resolutions": ["480p", "720p", "1080p", "4K"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd23-seedance-2.0": {
+    "resolutions": ["480p", "720p"],
+    "videos": 3,
+    "images": 9,
+    "audios": 3,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd23-seedance-2.0-fast": {
+    "resolutions": ["720p"],
+    "videos": 3,
+    "images": 9,
+    "audios": 3,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd23-seedance-2.0-mini-s": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "images": 9,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd23-seedance-2.5": {
+    "resolutions": ["720p"],
+    "audios": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd23-seedance-2.5-flash": {
+    "resolutions": ["720p"],
+    "audios": 5,
+    "images": 10,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "sd23-seedance-2.5-s": {
+    "resolutions": ["720p", "1080p", "4K"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "sd26-seedance-2.5-flash": {
+    "resolutions": ["720p"],
+    "audios": 5,
+    "videos": 5,
+    "images": 10,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd26-seedance-2.5-s": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "sd27-seedance-2.0": {
+    "resolutions": ["720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd27-seedance-2.0-fast": {
+    "resolutions": ["720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd27-seedance-2.5": {
+    "resolutions": ["720p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "sd7-seedance-2.0-1080p": {
+    "resolutions": ["1080p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 5,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd7-seedance-2.0-720p": {
+    "resolutions": ["720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 5,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "sd8-seedance-2.5": {
+    "resolutions": ["720p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "sd8-seedance-2.5-s": {
+    "resolutions": ["480p", "720p", "1080p", "4K"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "seedance-2-0-fast-official": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "seedance-2-0-mini-official": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "seedance-2-0-official": {
+    "resolutions": ["480p", "720p", "1080p", "4k"],
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "seedance-2-5-official": {
+    "resolutions": ["720p", "1080p"],
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "seedance-2.0": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "seedance-2.0-fast": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "seedance-2.0-mini": {
+    "resolutions": ["480p", "720p"],
+    "audios": 3,
+    "videos": 3,
+    "images": 9,
+    "frames": "both",
+    "duration": {
+      "min": 4,
+      "max": 15
+    }
+  },
+  "seedance-2.0-t": {
+    "resolutions": ["720P"],
+    "images": 9,
+    "duration": {
+      "min": 5,
+      "max": 15
+    }
+  },
+  "seedance-2.5": {
+    "resolutions": ["480p", "720p"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "seedance-2.5-TE": {
+    "resolutions": ["480P", "720P", "1080P", "4K"],
+    "videos": 10,
+    "images": 30,
+    "audios": 10,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "seedance-2.5-TE-s": {
+    "resolutions": ["1080P", "4K"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "seedance-2.5-flash-s": {
+    "resolutions": ["720p"],
+    "audios": 5,
+    "videos": 5,
+    "images": 10,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "seedance-2.5-s": {
+    "resolutions": ["480p", "720p", "1080p", "4k"],
+    "audios": 10,
+    "videos": 10,
+    "images": 30,
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "seedance-2.5-t": {
+    "resolutions": ["720P"],
+    "images": 9,
+    "duration": {
+      "min": 5,
+      "max": 15
+    }
+  },
+  "seedance2.0-9-3-3-PT": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 5,
+      "max": 15
+    }
+  },
+  "seedance2.5-30-10-10-6": {
+    "resolutions": ["720p"],
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  },
+  "seedance2.5-30-10-10-PT": {
+    "resolutions": ["480p", "720p"],
+    "duration": {
+      "min": 4,
+      "max": 30
+    }
+  },
+  "topaz-video-upscale": {
+    "resolutions": [],
+    "durationMode": "source"
+  },
+  "vd1-vidu-q4": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "audios": 3,
+    "images": 10,
+    "duration": {
+      "min": 2,
+      "max": 16
+    }
+  },
+  "wan3.0-TE": {
+    "resolutions": ["720P", "1080P"],
+    "audios": 5,
+    "videos": 5,
+    "images": 10,
+    "duration": {
+      "min": 2,
+      "max": 30
+    }
+  },
+  "wan3.0-video": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "duration": {
+      "min": 2,
+      "max": 30
+    }
+  },
+  "wan3.0-video-dynamic": {
+    "resolutions": ["480P", "720P", "1080P"],
+    "audios": 5,
+    "videos": 5,
+    "images": 10,
+    "frames": "both",
+    "duration": {
+      "min": 2,
+      "max": 30
+    }
+  },
+  "wan3.0-video-prime": {
+    "resolutions": ["480p", "720p", "1080p"],
+    "duration": {
+      "min": 2,
+      "max": 30
+    }
+  },
+  "wan8-wan3.0-2": {
+    "resolutions": ["720p", "1080p"],
+    "audios": 5,
+    "videos": 5,
+    "images": 10,
+    "frames": "both",
+    "duration": {
+      "min": 5,
+      "max": 30
+    }
+  }
+}

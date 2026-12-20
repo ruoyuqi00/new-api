@@ -190,6 +190,8 @@ func InitOptionMap() {
 	common.OptionMap["yucore_media.base_url"] = common.GetEnvOrDefaultString("YUCORE_MEDIA_BASE_URL", "")
 	common.OptionMap["yucore_media.api_key"] = common.GetEnvOrDefaultString("YUCORE_MEDIA_API_KEY", "")
 	common.OptionMap["yucore_media.timeout_seconds"] = strconv.Itoa(common.GetEnvOrDefault("YUCORE_MEDIA_TIMEOUT_SECONDS", 90))
+	common.OptionMap["yucore_media.max_image_count"] = strconv.Itoa(common.GetEnvOrDefault("YUCORE_MEDIA_MAX_IMAGE_COUNT", 0))
+	common.OptionMap["yucore_media.max_video_count"] = strconv.Itoa(common.GetEnvOrDefault("YUCORE_MEDIA_MAX_VIDEO_COUNT", 0))
 	common.OptionMap["yucore_media.require_real_assets"] = strconv.FormatBool(common.GetEnvOrDefaultBool("YUCORE_MEDIA_REQUIRE_REAL_ASSETS", false))
 	common.OptionMap["yucore_media.model_capabilities"] = common.GetEnvOrDefaultString("YUCORE_MEDIA_MODEL_CAPABILITIES", "")
 	common.OptionMap["yucore_media.managed_token_group"] = common.GetEnvOrDefaultString("YUCORE_MEDIA_MANAGED_TOKEN_GROUP", "")

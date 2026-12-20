@@ -1,10 +1,17 @@
-export type TicketCategory = 'general' | 'refund'
+export type TicketCategory =
+  | 'general'
+  | 'refund'
+  | 'billing'
+  | 'model'
+  | 'topup'
+  | 'account'
 export type TicketStatus = 'open' | 'pending_user' | 'pending_admin' | 'closed'
 export type TicketPriority = 'normal' | 'high' | 'urgent'
 
 export interface TicketSummary {
   id: number
   user_id?: number
+  username?: string
   subject: string
   category: TicketCategory
   status: TicketStatus
@@ -37,6 +44,16 @@ export interface TicketDetail {
   ticket: TicketSummary
   messages: TicketMessage[]
   attachments?: TicketAttachment[]
+  related_usage?: TicketUsageReference[]
+}
+
+export interface TicketUsageReference {
+  request_id: string
+  created_at: number
+  model_name: string
+  quota: number
+  prompt_tokens: number
+  completion_tokens: number
 }
 
 export interface TicketPage {
@@ -51,4 +68,5 @@ export interface TicketCreatePayload {
   category: TicketCategory
   priority: TicketPriority
   body: string
+  usage_request_ids?: string[]
 }

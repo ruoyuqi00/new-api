@@ -310,6 +310,7 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			ticketRoute.GET("", middleware.DisableCache(), controller.ListTickets)
 			ticketRoute.POST("", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.CreateTicket)
+			ticketRoute.GET("/usage-records", middleware.DisableCache(), controller.ListTicketUsageReferences)
 			ticketRoute.GET("/:id", middleware.DisableCache(), controller.GetTicket)
 			ticketRoute.POST("/:id/messages", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.ReplyTicket)
 			ticketRoute.POST("/:id/attachments", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.UploadTicketAttachment)
@@ -322,7 +323,7 @@ func SetApiRouter(router *gin.Engine) {
 			adminTicketRoute.GET("/:id", middleware.DisableCache(), controller.AdminGetTicket)
 			adminTicketRoute.POST("/:id/messages", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.AdminReplyTicket)
 			adminTicketRoute.PATCH("/:id", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.AdminUpdateTicket)
-			adminTicketRoute.POST("/:id/attachments", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.UploadTicketAttachment)
+			adminTicketRoute.POST("/:id/attachments", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.AdminUploadTicketAttachment)
 			adminTicketRoute.GET("/:id/attachments/:attachment_id", middleware.DisableCache(), controller.DownloadTicketAttachment)
 		}
 		tokenRoute := apiRouter.Group("/token")

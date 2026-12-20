@@ -1,3 +1,11 @@
+import {
+  AudioLines,
+  Clapperboard,
+  Grid2X2,
+  ImageIcon,
+  MessageSquare,
+  Radio,
+} from 'lucide-react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -23,25 +31,32 @@ import { PageTransition } from '@/components/page-transition'
 import {
   YUCORE_BRAND_NAME,
   YucoreBrandMark,
-  YucoreModelHubRadar,
   YucorePageShell,
-  yucoreModelHubSignals,
 } from '@/features/yucore-brand'
 import { useYucoreTranslation } from '@/features/yucore-brand/i18n/use-yucore-translation'
+import { cn } from '@/lib/utils'
 
 import {
   LoadingSkeleton,
   EmptyState,
   SearchBar,
   PricingTable,
-  PricingSidebar,
   PricingToolbar,
   ModelCardGrid,
   ModelDetailsDrawer,
 } from './components'
-import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
+import { ENDPOINT_TYPES, EXCLUDED_GROUPS, VIEW_MODES } from './constants'
 import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
+
+const modelShelves = [
+  { value: ENDPOINT_TYPES.ALL, label: 'All models', icon: Grid2X2 },
+  { value: ENDPOINT_TYPES.OPENAI_VIDEO, label: 'Video', icon: Clapperboard },
+  { value: ENDPOINT_TYPES.IMAGE_GENERATION, label: 'Image', icon: ImageIcon },
+  { value: ENDPOINT_TYPES.OPENAI_MUSIC, label: 'Audio', icon: AudioLines },
+  { value: ENDPOINT_TYPES.OPENAI, label: 'Chat', icon: MessageSquare },
+  { value: ENDPOINT_TYPES.EMBEDDINGS, label: 'Embeddings', icon: Radio },
+] as const
 
 export function Pricing() {
   const { t } = useYucoreTranslation()
@@ -190,96 +205,61 @@ export function Pricing() {
         persistentCoreClassName='yucore-persistent-core-public'
         showPersistentCore
       >
-        <PageTransition className='relative'>
-          <header className='mx-auto mb-6 grid max-w-7xl gap-6 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-end'>
-            <div className='min-w-0'>
-              <div className='mb-6'>
-                <YucoreBrandMark />
-              </div>
-              <div className='mb-3 inline-flex rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-medium text-cyan-100'>
-                {t('YuCore Model Hub')}
-              </div>
-              <h1 className='max-w-4xl text-[clamp(2.4rem,6vw,5.8rem)] leading-[0.92] font-semibold tracking-tight text-white'>
-                {t('Model command center')}
-              </h1>
-              <p className='mt-5 max-w-2xl text-sm leading-7 text-white/58 sm:text-base'>
-                {t(
-                  'Discover curated AI models, compare pricing and capabilities, and choose the right model for every scenario.'
-                )}
-              </p>
-
-              <div className='mt-6 grid gap-2 sm:grid-cols-3'>
-                {yucoreModelHubSignals.map((signal) => {
-                  const Icon = signal.icon
-
-                  return (
-                    <div
-                      key={signal.label}
-                      className='yucore-panel yucore-sweep rounded-2xl px-4 py-3 text-left'
-                    >
-                      <div className='flex items-center gap-2 text-xs text-white/45'>
-                        <Icon
-                          className='size-3.5 text-cyan-100'
-                          aria-hidden='true'
-                        />
-                        {t(signal.label)}
-                      </div>
-                      <div className='mt-1 text-sm font-semibold text-white'>
-                        {t(signal.value)}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div className='mt-5 flex flex-col gap-3 sm:flex-row sm:items-center'>
-                <SearchBar
-                  value={searchInput}
-                  onChange={setSearchInput}
-                  onClear={clearSearch}
-                  placeholder={t(
-                    'Search model name, provider, endpoint, or tag...'
+        <PageTransition className='mx-auto max-w-[1440px]'>
+          <header className='relative overflow-hidden rounded-[2rem] border border-emerald-200/15 bg-[#12221e] px-5 pt-8 pb-6 text-[#f0f5ed] sm:px-10 sm:pt-12'>
+            <div
+              className='pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(150,190,130,.18),transparent_60%)]'
+              aria-hidden='true'
+            />
+            <div className='relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)] lg:items-end'>
+              <div>
+                <p className='mb-2 text-xs font-semibold tracking-[.2em] text-emerald-200/75'>
+                  {YUCORE_BRAND_NAME}
+                </p>
+                <h1 className='text-4xl font-semibold tracking-tight sm:text-6xl'>
+                  {t('Model catalog')}
+                </h1>
+                <p className='mt-3 max-w-lg text-sm leading-6 text-emerald-50/70'>
+                  {t(
+                    'Compare model prices, supported inputs and API parameters.'
                   )}
-                  className='w-full max-w-2xl'
-                />
-                <p className='text-xs text-white/45'>
-                  {t('{{count}} enabled models', {
-                    count: models?.length || 0,
-                  })}
                 </p>
               </div>
+              <SearchBar
+                value={searchInput}
+                onChange={setSearchInput}
+                onClear={clearSearch}
+                placeholder={t(
+                  'Search model name, provider, endpoint, or tag...'
+                )}
+                className='min-w-0 [&_input]:bg-[#edf5ed]! [&_input]:text-[#172c23]! [&_input]:placeholder:text-[#435b51]!'
+              />
             </div>
-
-            <YucoreModelHubRadar
-              className='lg:mb-1'
-              modelCount={models?.length || 0}
-              vendorCount={vendors?.length || 0}
-              groupCount={availableGroups.length}
-            />
+            <nav
+              aria-label={t('Model categories')}
+              className='relative mt-7 flex flex-wrap gap-2 border-t border-white/12 pt-5'
+            >
+              {modelShelves.map(({ value, label, icon: Icon }) => (
+                <button
+                  type='button'
+                  key={value}
+                  aria-pressed={endpointTypeFilter === value}
+                  onClick={() => setEndpointTypeFilter(value)}
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
+                    endpointTypeFilter === value
+                      ? 'border-[#c9e5ac] bg-[#c9e5ac] text-[#162c21]'
+                      : 'border-white/12 text-white/85 hover:bg-white/10'
+                  )}
+                >
+                  <Icon aria-hidden='true' className='size-4' />
+                  {t(label)}
+                </button>
+              ))}
+            </nav>
           </header>
 
-          <div className='grid gap-4 xl:grid-cols-[330px_minmax(0,1fr)]'>
-            <PricingSidebar
-              quotaTypeFilter={quotaTypeFilter}
-              endpointTypeFilter={endpointTypeFilter}
-              vendorFilter={vendorFilter}
-              groupFilter={groupFilter}
-              tagFilter={tagFilter}
-              onQuotaTypeChange={setQuotaTypeFilter}
-              onEndpointTypeChange={setEndpointTypeFilter}
-              onVendorChange={setVendorFilter}
-              onGroupChange={setGroupFilter}
-              onTagChange={setTagFilter}
-              vendors={vendors || []}
-              groups={availableGroups}
-              groupRatios={groupRatio}
-              tags={availableTags}
-              models={models || []}
-              hasActiveFilters={hasActiveFilters}
-              onClearFilters={clearFilters}
-              className='hover-scrollbar sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto xl:block'
-            />
-
+          <div className='mt-5'>
             <main className='min-w-0 space-y-4'>
               <PricingToolbar
                 filteredCount={filteredModels.length}

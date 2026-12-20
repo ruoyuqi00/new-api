@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -137,12 +138,14 @@ type TaskAdaptor struct {
 	ChannelType int
 	apiKey      string
 	baseURL     string
+	cangyuan    bool
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	a.ChannelType = info.ChannelType
 	a.baseURL = info.ChannelBaseUrl
 	a.apiKey = info.ApiKey
+	a.cangyuan = common.IsCangyuanVideoChannel(a.ChannelType, a.baseURL)
 }
 
 func validateRemixRequest(c *gin.Context) *dto.TaskError {
@@ -159,6 +162,23 @@ func validateRemixRequest(c *gin.Context) *dto.TaskError {
 }
 
 func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycommon.RelayInfo) (taskErr *dto.TaskError) {
+	if a.cangyuan {
+		mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
+		if info.Action == constant.TaskActionRemix {
+			return service.TaskErrorWrapperLocal(errors.New("remix is unavailable for this model"), "remix_not_supported", http.StatusBadRequest)
+		}
+		if err != nil || mediaType != "application/json" {
+			return service.TaskErrorWrapperLocal(errors.New("a JSON request body is required"), "invalid_request", http.StatusUnsupportedMediaType)
+		}
+		var request struct {
+			Model string `json:"model"`
+		}
+		if err := common.UnmarshalBodyReusable(c, &request); err != nil || strings.TrimSpace(request.Model) == "" {
+			return service.TaskErrorWrapperLocal(errors.New("a video model is required"), "invalid_request", http.StatusBadRequest)
+		}
+		info.Action = constant.TaskActionGenerate
+		return nil
+	}
 	if a.isMoonGateway() {
 		return validateMoonVideoRequest(c, info)
 	}
@@ -170,6 +190,9 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 
 // EstimateBilling 根据用户请求的 seconds 和 size 计算 OtherRatios。
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
+	if a.cangyuan {
+		return nil
+	}
 	if a.isMoonGateway() {
 		return estimateMoonVideoBilling(c, info)
 	}
@@ -210,7 +233,7 @@ func (a *TaskAdaptor) BuildRequestURL(info *relaycommon.RelayInfo) (string, erro
 	if info.Action == constant.TaskActionRemix {
 		return fmt.Sprintf("%s/v1/videos/%s/remix", a.baseURL, info.OriginTaskID), nil
 	}
-	return fmt.Sprintf("%s/v1/videos", a.baseURL), nil
+	return strings.TrimRight(a.baseURL, "/") + "/v1/videos", nil
 }
 
 // BuildRequestHeader sets required headers.
@@ -244,6 +267,10 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 		return nil, errors.Wrap(err, "read_body_bytes_failed")
 	}
 	contentType := c.GetHeader("Content-Type")
+	if a.cangyuan {
+		body, err := sjson.SetBytes(cachedBody, "model", info.UpstreamModelName)
+		return bytes.NewReader(body), err
+	}
 
 	if strings.HasPrefix(contentType, "application/json") {
 		if a.isMoonGateway() {
@@ -347,6 +374,31 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	}
 	_ = resp.Body.Close()
 
+	if a.cangyuan {
+		var upstream struct {
+			ID     string `json:"id"`
+			TaskID string `json:"task_id"`
+		}
+		if err := common.Unmarshal(responseBody, &upstream); err != nil || (upstream.ID == "" && upstream.TaskID == "") {
+			return "", nil, service.TaskErrorWrapperLocal(errors.New("invalid video submission response"), "invalid_response", http.StatusBadGateway)
+		}
+		upstreamID := upstream.ID
+		if upstreamID == "" {
+			upstreamID = upstream.TaskID
+		}
+		video := dto.NewOpenAIVideo()
+		video.ID = info.PublicTaskID
+		video.TaskID = info.PublicTaskID
+		video.Model = info.OriginModelName
+		video.CreatedAt = time.Now().Unix()
+		body, err := common.Marshal(video)
+		if err != nil {
+			return "", nil, service.TaskErrorWrapperLocal(errors.New("invalid video submission response"), "invalid_response", http.StatusBadGateway)
+		}
+		c.Data(http.StatusOK, "application/json", body)
+		return upstreamID, body, nil
+	}
+
 	// Parse Sora response
 	var dResp responseTask
 	if err := common.Unmarshal(responseBody, &dResp); err != nil {
@@ -381,7 +433,7 @@ func (a *TaskAdaptor) FetchTaskWithContext(ctx context.Context, baseUrl, key str
 		return nil, fmt.Errorf("invalid task_id")
 	}
 
-	uri := fmt.Sprintf("%s/v1/videos/%s", baseUrl, taskID)
+	uri := strings.TrimRight(baseUrl, "/") + "/v1/videos/" + url.PathEscape(taskID)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uri, nil)
 	if err != nil {
@@ -393,6 +445,15 @@ func (a *TaskAdaptor) FetchTaskWithContext(ctx context.Context, baseUrl, key str
 	client, err := service.GetHttpClientWithProxy(proxy)
 	if err != nil {
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
+	}
+	if a.cangyuan {
+		req.Header.Set("Accept", "application/json")
+		scopedClient := *client
+		scopedClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+		if scopedClient.Timeout <= 0 || scopedClient.Timeout > 30*time.Second {
+			scopedClient.Timeout = 30 * time.Second
+		}
+		return scopedClient.Do(req)
 	}
 	base, err := url.Parse(baseUrl)
 	if err == nil && strings.EqualFold(base.Hostname(), "moon.sixai.cc") {
@@ -415,6 +476,9 @@ func (a *TaskAdaptor) GetChannelName() string {
 }
 
 func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
+	if a.cangyuan {
+		return parseCangyuanTaskResult(respBody)
+	}
 	if a.isMoonGateway() {
 		return parseMoonTaskResult(respBody)
 	}
@@ -475,6 +539,9 @@ func (a *TaskAdaptor) AdjustBillingOnComplete(task *model.Task, taskResult *rela
 }
 
 func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
+	if task.PrivateData.CangyuanVideo {
+		return common.Marshal(task.ToOpenAIVideo())
+	}
 	if a.isMoonGateway() || isMoonVideoModel(task.Properties.OriginModelName) {
 		video := task.ToOpenAIVideo()
 		if task.Status == model.TaskStatusFailure {
@@ -650,6 +717,14 @@ func estimateMoonVideoBilling(c *gin.Context, info *relaycommon.RelayInfo) map[s
 		return nil
 	}
 	priceRatio := quote.UnitPrice / basePrice
+	var videoRate *dto.VideoTaskRate
+	if info.TaskRelayInfo != nil {
+		unitPrice, err := common.QuotaRoundStrict(quote.UnitPrice * info.PriceData.GroupRatioInfo.GroupRatio * common.QuotaPerUnit)
+		if err == nil {
+			videoRate = &dto.VideoTaskRate{Unit: string(quote.BillingUnit), UnitPriceQuota: int64(unitPrice)}
+		}
+		info.VideoRate = videoRate
+	}
 	if quote.BillingUnit == operation_setting.VideoBillingUnitPerSuccessfulTask {
 		if priceRatio == 1 {
 			return nil
@@ -670,6 +745,9 @@ func estimateMoonVideoBilling(c *gin.Context, info *relaycommon.RelayInfo) map[s
 					billableSeconds = prepared.BillableSeconds
 				}
 			}
+		}
+		if videoRate != nil {
+			videoRate.Seconds = billableSeconds
 		}
 		return map[string]float64{
 			"seconds":              billableSeconds,

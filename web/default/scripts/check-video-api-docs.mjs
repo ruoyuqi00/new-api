@@ -16,39 +16,27 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const EXPECTED_VIDEO_CAPABILITIES = [
-  ['grok-video', 'per_successful_task', 'model_default'],
-  ['grok-video-1.5', 'per_successful_task', 'model_default'],
-  ['happyhouse-1.0', 'per_successful_task', 'model_default'],
-  ['happyhouse-1.1', 'per_successful_task', 'model_default'],
-  ['minimax-h3-2k', 'per_successful_task', '2K'],
-  ['omni-fast', 'per_successful_task', 'model_default'],
-  ['omni-fast-no-water', 'per_successful_task', 'model_default'],
-  ['omni-v2v', 'per_successful_task', 'model_default'],
-  ['omni-v2v-no-water', 'per_successful_task', 'model_default'],
-  ['sd7-seedance-2.0-1080p', 'per_successful_task', '1080p'],
-  ['sd7-seedance-2.0-720p', 'per_successful_task', '720p'],
-  ['sd8-seedance-2.0', 'per_successful_task', 'model_default'],
-  ['seedance-2.0', 'per_successful_task', 'model_default'],
-]
-
-export const EXPECTED_EXPANDED_VIDEO_CAPABILITIES = [
-  ['seedance-2-0-mini-official', 'per_1m_video_tokens', '480p/720p'],
-  ['seedance-2-0-fast-official', 'per_1m_video_tokens', '480p/720p'],
-  ['seedance-2-0-official', 'per_1m_video_tokens', '480p/720p/1080p/4K'],
-  ['seedance-2-5-official', 'per_1m_video_tokens', '720p/1080p'],
-  ['minimax-h3', 'per_second', '480p/768p/1080p/2K/4K'],
-  ['wan3.0-video', 'per_second', '480p/720p/1080p'],
-  ['wan3.0-video-prime', 'per_second', '480p/720p/1080p'],
-  ['seedance2.0-9-3-3-PT', 'per_second', '480p/720p'],
-  ['seedance2.5-30-10-10-PT', 'per_second', '480p/720p'],
-  ['seedance2.0-fast-PT', 'per_second', '480p/720p'],
-  ['grok-v1.5-video', 'per_successful_task', '720p/1080p'],
-]
+const tariffs = JSON.parse(
+  readFileSync(
+    new URL('../../../pkg/cangyuanvideo/cangyuan_prices.json', import.meta.url),
+    'utf8'
+  )
+)
+const apiCatalog = JSON.parse(
+  readFileSync(
+    new URL('../src/features/pricing/catalog/video-api.json', import.meta.url),
+    'utf8'
+  )
+)
+const activeModels = Object.entries(tariffs)
+  .filter(([, tariff]) => !tariff.out_of_stock)
+  .map(([model]) => (model === 'wan3.0-video' ? 'wan3.0-video-dynamic' : model))
+  .sort()
 
 const DOC_PATHS = [
   'public/developer-docs/yucore-api.md',
@@ -78,8 +66,6 @@ const REQUIRED_STATUSES = [
 
 const CATALOG_START = '<!-- video-model-catalog:start -->'
 const CATALOG_END = '<!-- video-model-catalog:end -->'
-const EXPANDED_CATALOG_START = '<!-- expanded-video-model-catalog:start -->'
-const EXPANDED_CATALOG_END = '<!-- expanded-video-model-catalog:end -->'
 
 const GENERIC_PRIVATE_PATTERNS = [
   /上游/iu,
@@ -103,77 +89,85 @@ function fail(code, fileName, detail) {
   throw new Error(`${code}: ${fileName}${detail ? ` (${detail})` : ''}`)
 }
 
-function parseCapabilityCatalog(
-  fileName,
-  content,
-  startMarker,
-  endMarker,
-  expectedRows,
-  modelSetMismatchCode,
-  capabilityMismatchCode
-) {
-  const start = content.indexOf(startMarker)
-  const end = content.indexOf(endMarker)
+function parseActiveCatalog(fileName, content) {
+  const start = content.indexOf(CATALOG_START)
+  const end = content.indexOf(CATALOG_END)
   if (
     start < 0 ||
     end <= start ||
-    content.includes(startMarker, start + startMarker.length) ||
-    content.includes(endMarker, end + endMarker.length)
+    content.includes(CATALOG_START, start + CATALOG_START.length) ||
+    content.includes(CATALOG_END, end + CATALOG_END.length)
   ) {
-    fail(modelSetMismatchCode, fileName, 'catalog markers')
+    fail('MODEL_SET_MISMATCH', fileName, 'catalog markers')
   }
 
-  const section = content.slice(start + startMarker.length, end)
-  if (/^\|[^\n]*(?:\bprices?\b|价格|價格)[^\n]*\|$/imu.test(section)) {
-    fail('PUBLIC_PRICE_COLUMN', fileName)
+  const section = content.slice(start + CATALOG_START.length, end)
+  const rows = section.matchAll(
+    /^\| \[`([^`]+)`\]\(https:\/\/yuaiapi\.com\/pricing\/([^)]*)\) \|/gm
+  )
+  const models = [...rows]
+    .map(([, model, target]) => {
+      if (model !== decodeURIComponent(target)) {
+        fail('PRICING_LINK_MISMATCH', fileName, model)
+      }
+      return model
+    })
+    .sort()
+  if (JSON.stringify(models) !== JSON.stringify(activeModels)) {
+    fail('MODEL_SET_MISMATCH', fileName)
   }
 
-  const rows = new Map()
-  const rowPattern = /^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|$/gm
-  for (const match of section.matchAll(rowPattern)) {
-    if (rows.has(match[1])) {
-      fail(modelSetMismatchCode, fileName, 'duplicate model')
+  const detailSection = content.slice(end).split(/\n## /, 1)[0]
+  const details = new Map()
+  for (const [, model, block] of detailSection.matchAll(
+    /<summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g
+  )) {
+    if (details.has(model) || !apiCatalog[model]) {
+      fail('VIDEO_CAPABILITY_MISMATCH', fileName, model)
     }
-    rows.set(match[1], [match[1], match[2], match[3]])
+    details.set(model, block)
+  }
+  if (JSON.stringify([...details.keys()].sort()) !== JSON.stringify(models)) {
+    fail('VIDEO_CAPABILITY_MISMATCH', fileName, 'model details')
   }
 
-  const actualModels = [...rows.keys()].sort()
-  const expectedModels = expectedRows.map(([model]) => model).sort()
-  if (JSON.stringify(actualModels) !== JSON.stringify(expectedModels)) {
-    fail(modelSetMismatchCode, fileName)
-  }
-  for (const expectedRow of expectedRows) {
+  for (const model of models) {
+    const parameters = apiCatalog[model].parameters
+    const block = details.get(model)
+    const seen = new Set()
+    for (const [, field, type, required] of block.matchAll(
+      /^\| `([^`]+)` \| `([^`]+)` \| ([^|]+) \|/gm
+    )) {
+      const parameter = parameters[field]
+      if (
+        !parameter ||
+        seen.has(field) ||
+        parameter.type !== type ||
+        Boolean(parameter.required) !==
+          ['Yes', '必填'].includes(required.trim())
+      ) {
+        fail('VIDEO_CAPABILITY_MISMATCH', fileName, `${model}.${field}`)
+      }
+      seen.add(field)
+    }
+    if (seen.size !== Object.keys(parameters).length) {
+      fail('VIDEO_CAPABILITY_MISMATCH', fileName, model)
+    }
+    const example = block.match(/```json\s*([\s\S]*?)```/)
+    if (!example) fail('INVALID_JSON', fileName, model)
+    const request = JSON.parse(example[1])
     if (
-      JSON.stringify(rows.get(expectedRow[0])) !== JSON.stringify(expectedRow)
+      request?.model !== model ||
+      Object.keys(request).some((field) => !parameters[field]) ||
+      Object.entries(parameters).some(
+        ([field, parameter]) =>
+          parameter.required && !Object.hasOwn(request, field)
+      )
     ) {
-      fail(capabilityMismatchCode, fileName, expectedRow[0])
+      fail('VIDEO_CAPABILITY_MISMATCH', fileName, `${model} example`)
     }
   }
-  return expectedRows.map((row) => [...row])
-}
-
-function parseCatalog(fileName, content) {
-  return parseCapabilityCatalog(
-    fileName,
-    content,
-    CATALOG_START,
-    CATALOG_END,
-    EXPECTED_VIDEO_CAPABILITIES,
-    'MODEL_SET_MISMATCH',
-    'VIDEO_CAPABILITY_MISMATCH'
-  )
-}
-
-function parseExpandedCatalog(fileName, content) {
-  return parseCapabilityCatalog(
-    fileName,
-    content,
-    EXPANDED_CATALOG_START,
-    EXPANDED_CATALOG_END,
-    EXPECTED_EXPANDED_VIDEO_CAPABILITIES,
-    'EXPANDED_VIDEO_MODEL_SET_MISMATCH',
-    'EXPANDED_VIDEO_CAPABILITY_MISMATCH'
-  )
+  return models
 }
 
 function checkJsonExamples(fileName, content) {
@@ -196,7 +190,6 @@ function checkGrokImagineContract(fileName, content) {
     'grok-imagine-image-quality',
     'grok-imagine-video',
     'grok-imagine-video-1.5',
-    'grok-imagine-video-1.5-preview',
   ]
   for (const model of requiredModels) {
     if (!content.includes(`\`${model}\``)) {
@@ -220,9 +213,8 @@ function checkPrivateContent(fileName, content, privatePatterns) {
 
 export function checkDocument(fileName, content, privatePatterns = []) {
   checkPrivateContent(fileName, content, privatePatterns)
-  const videoCapabilities = parseCatalog(fileName, content)
-  const expandedVideoCapabilities = parseExpandedCatalog(fileName, content)
   checkJsonExamples(fileName, content)
+  const videoCapabilities = parseActiveCatalog(fileName, content)
   checkGrokImagineContract(fileName, content)
 
   if (!content.includes('](/pricing)')) {
@@ -243,7 +235,7 @@ export function checkDocument(fileName, content, privatePatterns = []) {
     fail('STATUS_MISMATCH', fileName)
   }
 
-  return { videoCapabilities, expandedVideoCapabilities, paths, statuses }
+  return { videoCapabilities, paths, statuses }
 }
 
 export function checkParity(contracts) {

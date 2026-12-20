@@ -9,6 +9,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// User 49 keeps their history and usage counters during age-based log cleanup.
+const retainedLogUserID = 49
+
+const oldUsageRetentionPredicate = "created_at < ? AND (user_id IS NULL OR user_id <> ?)"
+
 // LogCleanupUsageDelta is the historical usage represented by old consume
 // logs. It is snapshotted before those logs are removed so counters can be
 // reduced exactly once during cleanup recovery.
@@ -43,7 +48,8 @@ func AggregateOldConsumeLogDeltas(ctx context.Context, cutoff int64) (LogCleanup
 	var users []logCleanupUserDelta
 	if err := LOG_DB.WithContext(ctx).Model(&Log{}).
 		Select("user_id, COALESCE(SUM(quota), 0) AS quota, COUNT(*) AS requests").
-		Where("type = ? AND created_at < ?", LogTypeConsume, cutoff).
+		Where(oldUsageRetentionPredicate, cutoff, retainedLogUserID).
+		Where("type = ?", LogTypeConsume).
 		Group("user_id").Find(&users).Error; err != nil {
 		return delta, err
 	}
@@ -58,7 +64,8 @@ func AggregateOldConsumeLogDeltas(ctx context.Context, cutoff int64) (LogCleanup
 	var tokens []logCleanupEntityDelta
 	if err := LOG_DB.WithContext(ctx).Model(&Log{}).
 		Select("token_id AS id, COALESCE(SUM(quota), 0) AS quota").
-		Where("type = ? AND created_at < ? AND token_id > 0", LogTypeConsume, cutoff).
+		Where(oldUsageRetentionPredicate, cutoff, retainedLogUserID).
+		Where("type = ? AND token_id > 0", LogTypeConsume).
 		Group("token_id").Find(&tokens).Error; err != nil {
 		return delta, err
 	}
@@ -69,7 +76,8 @@ func AggregateOldConsumeLogDeltas(ctx context.Context, cutoff int64) (LogCleanup
 	var channels []logCleanupEntityDelta
 	if err := LOG_DB.WithContext(ctx).Model(&Log{}).
 		Select("channel_id AS id, COALESCE(SUM(quota), 0) AS quota").
-		Where("type = ? AND created_at < ? AND channel_id > 0", LogTypeConsume, cutoff).
+		Where(oldUsageRetentionPredicate, cutoff, retainedLogUserID).
+		Where("type = ? AND channel_id > 0", LogTypeConsume).
 		Group("channel_id").Find(&channels).Error; err != nil {
 		return delta, err
 	}

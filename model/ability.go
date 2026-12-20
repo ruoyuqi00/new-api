@@ -28,6 +28,7 @@ type Ability struct {
 
 type AbilityWithChannel struct {
 	Ability
+	ChannelBaseURL  string `json:"-" gorm:"column:channel_base_url"`
 	ChannelType     int    `json:"channel_type"`
 	ChannelSettings string `json:"-" gorm:"column:channel_settings"`
 }
@@ -35,7 +36,7 @@ type AbilityWithChannel struct {
 func GetAllEnableAbilityWithChannels() ([]AbilityWithChannel, error) {
 	var abilities []AbilityWithChannel
 	err := DB.Table("abilities").
-		Select("abilities.*, channels.type as channel_type, channels.settings as channel_settings").
+		Select("abilities.*, channels.type as channel_type, channels.settings as channel_settings, channels.base_url as channel_base_url").
 		Joins("left join channels on abilities.channel_id = channels.id").
 		Where("abilities.enabled = ?", true).
 		Scan(&abilities).Error

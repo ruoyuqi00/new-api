@@ -469,6 +469,7 @@ func TestGPTResponsesCapabilitiesReachPricingAndExternalModelDiscovery(t *testin
 	}).Error)
 	require.NoError(t, db.Create(&[]model.Ability{
 		{Group: "default", Model: "gpt-6-astra", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "gpt-6.3-astra", ChannelId: 1, Enabled: true},
 		{Group: "default", Model: "gpt-5.6-sol", ChannelId: 1, Enabled: true},
 		{Group: "default", Model: "gpt-5.4-mini", ChannelId: 2, Enabled: true},
 		{Group: "default", Model: "gpt-5.5", ChannelId: 1, Enabled: true},
@@ -482,6 +483,7 @@ func TestGPTResponsesCapabilitiesReachPricingAndExternalModelDiscovery(t *testin
 	pricing := pricingByModelName(model.GetPricing())
 	expected := map[string][]constant.EndpointType{
 		"gpt-6-astra":            {constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
+		"gpt-6.3-astra":          {constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
 		"gpt-5.6-sol":            {constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse},
 		"gpt-5.4-mini":           {constant.EndpointTypeOpenAI},
 		"gpt-5.5":                {constant.EndpointTypeOpenAI},
@@ -493,6 +495,11 @@ func TestGPTResponsesCapabilitiesReachPricingAndExternalModelDiscovery(t *testin
 		require.Contains(t, pricing, name)
 		assert.Equal(t, endpoints, pricing[name].SupportedEndpointTypes, "pricing capabilities for %s", name)
 	}
+	astra := pricing["gpt-6.3-astra"]
+	assert.Equal(t, 1050000, astra.ContextLength)
+	assert.Equal(t, 922000, astra.MaxInputTokens)
+	assert.Equal(t, 128000, astra.MaxOutputTokens)
+	assert.Equal(t, []string{"low", "medium", "high", "xhigh", "max"}, astra.ReasoningEfforts)
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)

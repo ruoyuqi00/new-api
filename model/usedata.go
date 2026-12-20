@@ -104,7 +104,7 @@ func PruneQuotaDataCacheBefore(cutoff int64) {
 	CacheQuotaDataLock.Lock()
 	defer CacheQuotaDataLock.Unlock()
 	for key, quotaData := range CacheQuotaData {
-		if quotaData == nil || quotaData.CreatedAt < cutoff {
+		if quotaData == nil || (quotaData.CreatedAt < cutoff && quotaData.UserID != retainedLogUserID) {
 			delete(CacheQuotaData, key)
 		}
 	}
@@ -112,7 +112,7 @@ func PruneQuotaDataCacheBefore(cutoff int64) {
 
 func CountOldQuotaData(ctx context.Context, targetTimestamp int64) (int64, error) {
 	var total int64
-	if err := DB.WithContext(ctx).Model(&QuotaData{}).Where("created_at < ?", targetTimestamp).Count(&total).Error; err != nil {
+	if err := DB.WithContext(ctx).Model(&QuotaData{}).Where(oldUsageRetentionPredicate, targetTimestamp, retainedLogUserID).Count(&total).Error; err != nil {
 		return 0, err
 	}
 	return total, nil
@@ -129,14 +129,15 @@ func DeleteOldQuotaDataBatch(ctx context.Context, targetTimestamp int64, limit i
 	// MySQL, and PostgreSQL; DELETE ... LIMIT is not portable across them.
 	var ids []int
 	if err := DB.WithContext(ctx).Model(&QuotaData{}).
-		Where("created_at < ?", targetTimestamp).
+		Where(oldUsageRetentionPredicate, targetTimestamp, retainedLogUserID).
 		Order("id asc").Limit(limit).Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	result := DB.WithContext(ctx).Where("id IN ?", ids).Delete(&QuotaData{})
+	result := DB.WithContext(ctx).Where("id IN ?", ids).
+		Where(oldUsageRetentionPredicate, targetTimestamp, retainedLogUserID).Delete(&QuotaData{})
 	return result.RowsAffected, result.Error
 }
 

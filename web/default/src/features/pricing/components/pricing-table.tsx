@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type Row, type PaginationState } from '@tanstack/react-table'
+import type { Row, PaginationState } from '@tanstack/react-table'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -28,8 +28,11 @@ import {
 } from '@/components/data-table'
 
 import { DEFAULT_PRICING_PAGE_SIZE, DEFAULT_TOKEN_UNIT } from '../constants'
+import { isVideoModel } from '../lib/video-model'
 import type { PricingModel, TokenUnit } from '../types'
+import { AudioHistoryProvider } from './audio-recent-performance'
 import { usePricingColumns } from './pricing-columns'
+import { VideoHistoryProvider } from './video-recent-performance'
 
 export interface PricingTableProps {
   models: PricingModel[]
@@ -58,7 +61,10 @@ export function PricingTable(props: PricingTableProps) {
     pageSize: DEFAULT_PRICING_PAGE_SIZE,
   })
 
+  const hasVideoModels = models.some(isVideoModel)
+  const hasAudioModels = models.some((model) => !!model.music_pricing)
   const columns = usePricingColumns({
+    showRecentPerformance: hasVideoModels || hasAudioModels,
     tokenUnit,
     priceRate,
     usdExchangeRate,
@@ -86,25 +92,31 @@ export function PricingTable(props: PricingTableProps) {
 
   return (
     <div className='space-y-4'>
-      <DataTableView
-        table={table}
-        isLoading={isLoading}
-        emptyTitle={t('No Models Found')}
-        emptyDescription={t('No models match your current filters.')}
-        skeletonKeyPrefix='pricing-skeleton'
-        applyHeaderSize
-        getColumnClassName={(_columnId, kind) =>
-          kind === 'header' ? 'text-muted-foreground font-medium' : undefined
-        }
-        renderRow={(row: Row<PricingModel>) => (
-          <DataTableRow
-            key={row.id}
-            row={row}
-            className='hover:bg-muted/30 cursor-pointer transition-colors'
-            onClick={() => handleRowClick(row.original)}
+      <VideoHistoryProvider enabled={hasVideoModels}>
+        <AudioHistoryProvider enabled={hasAudioModels}>
+          <DataTableView
+            table={table}
+            isLoading={isLoading}
+            emptyTitle={t('No Models Found')}
+            emptyDescription={t('No models match your current filters.')}
+            skeletonKeyPrefix='pricing-skeleton'
+            applyHeaderSize
+            getColumnClassName={(_columnId, kind) =>
+              kind === 'header'
+                ? 'text-muted-foreground font-medium'
+                : undefined
+            }
+            renderRow={(row: Row<PricingModel>) => (
+              <DataTableRow
+                key={row.id}
+                row={row}
+                className='hover:bg-muted/30 cursor-pointer transition-colors'
+                onClick={() => handleRowClick(row.original)}
+              />
+            )}
           />
-        )}
-      />
+        </AudioHistoryProvider>
+      </VideoHistoryProvider>
 
       {!isLoading && models.length > 0 && <DataTablePagination table={table} />}
     </div>

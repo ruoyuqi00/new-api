@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronRight, Copy } from 'lucide-react'
+import { ArrowUpRight, Copy } from 'lucide-react'
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -37,14 +37,20 @@ import {
   getImageResolutionCardPrice,
 } from '../lib/image-resolution-price'
 import { isTokenBasedModel } from '../lib/model-helpers'
+import { musicUnitLabel } from '../lib/music-model'
 import { formatPrice, formatRequestPrice } from '../lib/price'
 import {
-  formatVideoTierPrice,
-  getVideoBillingUnitLabelKey,
-  getVideoTierCardPrice,
-} from '../lib/video-tier-price'
+  getVideoModelCapabilities,
+  getVideoPricingLabelKey,
+  isVideoModel,
+} from '../lib/video-model'
 import type { PricingModel, TokenUnit } from '../types'
+import { AudioPerformanceCell } from './audio-recent-performance'
 import { ModelPerfBadge, type ModelPerfBadgeData } from './model-perf-badge'
+import { MusicPrice } from './music-model'
+import { VideoModelSummary } from './video-model-summary'
+import { VideoPriceSummary } from './video-price-summary'
+import { VideoPerformanceCell } from './video-recent-performance'
 
 export interface ModelCardProps {
   model: PricingModel
@@ -74,7 +80,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const initial = props.model.model_name?.charAt(0).toUpperCase() || '?'
   const isDynamicPricing = isDynamicPricingModel(props.model)
   const imageResolutionPricing = props.model.image_resolution_pricing
-  const videoTierPricing = props.model.video_tier_pricing
+  const video = isVideoModel(props.model)
+  const audio = !!props.model.music_pricing
   const hasCachedPrice = isTokenBased && props.model.cache_ratio != null
   const dynamicSummary = isDynamicPricing
     ? getDynamicPricingSummary(props.model, {
@@ -99,7 +106,16 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   }
 
   let priceSummary: React.ReactNode
-  if (imageResolutionPricing) {
+  if (props.model.music_pricing) {
+    priceSummary = (
+      <MusicPrice
+        model={props.model}
+        showRechargePrice={showRechargePrice}
+        priceRate={priceRate}
+        usdExchangeRate={usdExchangeRate}
+      />
+    )
+  } else if (imageResolutionPricing) {
     priceSummary = (
       <span className='text-muted-foreground whitespace-nowrap'>
         {t('From')}{' '}
@@ -116,22 +132,14 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         / {t('per image')}
       </span>
     )
-  } else if (videoTierPricing) {
+  } else if (video) {
     priceSummary = (
-      <span className='text-muted-foreground whitespace-nowrap'>
-        {t('From')}{' '}
-        <span className='text-foreground font-mono font-semibold'>
-          {formatVideoTierPrice(
-            getVideoTierCardPrice(
-              videoTierPricing,
-              groups,
-              props.model.group_ratio || {}
-            ),
-            { showRechargePrice, priceRate, usdExchangeRate }
-          )}
-        </span>{' '}
-        / {t(getVideoBillingUnitLabelKey(videoTierPricing.billing_unit))}
-      </span>
+      <VideoPriceSummary
+        model={props.model}
+        showRechargePrice={showRechargePrice}
+        priceRate={priceRate}
+        usdExchangeRate={usdExchangeRate}
+      />
     )
   } else if (
     dynamicSummary?.isPerCall &&
@@ -252,22 +260,18 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   }
 
   let billingTypeLabel = t('Per Request')
-  let billingUnitLabel = t('request')
-  if (videoTierPricing) {
-    billingTypeLabel = t('Video tier prices')
-    billingUnitLabel = t(
-      getVideoBillingUnitLabelKey(videoTierPricing.billing_unit)
-    )
-  } else if (isTokenBased) {
-    billingTypeLabel = t('Token-based')
-    billingUnitLabel = tokenUnitLabel
+  if (props.model.music_pricing) {
+    billingTypeLabel = t(musicUnitLabel(props.model.music_pricing))
   }
+  if (video) billingTypeLabel = t(getVideoPricingLabelKey(props.model))
+  else if (isTokenBased) billingTypeLabel = t('Token-based')
+  const billingUnitLabel = isTokenBased ? tokenUnitLabel : t('request')
 
   return (
     <div
       className={cn(
-        'group relative flex flex-col rounded-xl border p-3 transition-colors sm:p-5',
-        'hover:bg-muted/20'
+        'group bg-card relative flex min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-border/70 p-4 transition-colors sm:p-5',
+        'border-t-2 border-t-emerald-600/40 hover:border-t-emerald-500'
       )}
     >
       {/* Header: icon + name + price + actions */}
@@ -281,7 +285,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             )}
           </div>
           <div className='min-w-0'>
-            <h3 className='text-foreground truncate font-mono text-[15px] leading-tight font-bold'>
+            <h3 className='text-foreground text-base leading-snug font-semibold break-all'>
               {props.model.model_name}
             </h3>
             <div className='mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs sm:mt-1 sm:gap-x-3'>
@@ -297,10 +301,11 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             className='text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors sm:px-2.5 sm:py-1.5'
           >
             {t('Details')}
-            <ChevronRight className='size-3.5' />
+            <ArrowUpRight className='size-3.5' />
           </button>
           <button
             type='button'
+            aria-label={t('Copy model ID')}
             onClick={handleCopy}
             className='text-muted-foreground hover:text-foreground hover:bg-muted rounded-md border p-1.5 transition-colors'
             title={t('Copy')}
@@ -311,9 +316,28 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       </div>
 
       {/* Description */}
-      <p className='text-muted-foreground mt-2 line-clamp-1 flex-1 text-[13px] leading-relaxed sm:mt-4 sm:line-clamp-2 sm:min-h-[2.5rem]'>
-        {props.model.description || t('No description available.')}
+      <p className='text-muted-foreground mt-3 flex-1 text-[13px] leading-relaxed sm:mt-4'>
+        {getVideoModelCapabilities(props.model) ? (
+          <VideoModelSummary model={props.model} />
+        ) : (
+          <span className='line-clamp-2'>
+            {props.model.description || t('No description available.')}
+          </span>
+        )}
       </p>
+
+      {(video || audio) && (
+        <div className='mt-2 border-t pt-2 sm:mt-3'>
+          <div className='text-muted-foreground mb-1 text-xs'>
+            {t('Recent performance')}
+          </div>
+          {video ? (
+            <VideoPerformanceCell modelName={props.model.model_name} />
+          ) : (
+            <AudioPerformanceCell modelName={props.model.model_name} />
+          )}
+        </div>
+      )}
 
       {/* Footer: left metadata and right performance summary share row alignment */}
       <div className='mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 sm:mt-4'>
@@ -335,17 +359,21 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             />
           )}
         </div>
-        <ModelPerfBadge perf={props.perf} className='row-span-2 self-start' />
+        {!video && !audio && (
+          <ModelPerfBadge perf={props.perf} className='row-span-2 self-start' />
+        )}
 
         <div className='flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-3 sm:gap-y-1'>
           {bottomTags.map((item) => (
             <span key={item} className='text-muted-foreground/70 text-xs'>
-              {item}
+              {item === 'audio' ? t('Audio') : item}
             </span>
           ))}
-          <span className='text-muted-foreground/50 text-xs'>
-            {billingUnitLabel}
-          </span>
+          {!video && (
+            <span className='text-muted-foreground/50 text-xs'>
+              {billingUnitLabel}
+            </span>
+          )}
           {hiddenCount > 0 && (
             <span className='text-muted-foreground/40 text-xs'>
               +{hiddenCount}

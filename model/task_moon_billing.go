@@ -205,8 +205,11 @@ func SettleMoonTaskQuota(candidate *Task, actualQuota int, success bool) (*Task,
 		}
 		task.Data = candidate.Data
 		task.PrivateData.ResultURL = candidate.PrivateData.ResultURL
+		task.PrivateData.VideoOutput = candidate.PrivateData.VideoOutput
+		task.PrivateData.MusicAssets = candidate.PrivateData.MusicAssets
 		task.PrivateData.MoonResultAvailable = task.PrivateData.MoonResultAvailable || candidate.PrivateData.MoonResultAvailable
 		task.PrivateData.MoonTotalTokens = candidate.PrivateData.MoonTotalTokens
+		task.PrivateData.CangyuanFinalQuota = candidate.PrivateData.CangyuanFinalQuota
 		return tx.Model(&Task{}).Where("id = ?", task.ID).Updates(map[string]any{
 			"quota": task.Quota, "status": task.Status, "progress": task.Progress, "finish_time": now, "fail_reason": task.FailReason, "data": task.Data, "private_data": task.PrivateData,
 			"submission_billing_state": state, "submission_usage_recorded_at": task.SubmissionUsageRecordedAt,

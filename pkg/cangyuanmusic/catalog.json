@@ -1,0 +1,1064 @@
+{
+  "elevenlabs-audio-isolation": {
+    "description": "Isolate speech from an audio recording. Enter the source length in minutes.",
+    "unit": "input_minute",
+    "base": "3.36",
+    "tiers": [],
+    "parameters": {
+      "audio_url": {
+        "required": true,
+        "type": "audio"
+      },
+      "duration_minutes": {
+        "min": 0.077,
+        "required": true,
+        "type": "number"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "elevenlabs-audio-isolation",
+      "audio_url": "https://example.com/recording.mp3",
+      "duration_minutes": 1
+    }
+  },
+  "elevenlabs-music": {
+    "description": "Generate a track at a selected duration and MP3 bitrate.",
+    "unit": "duration_tier",
+    "base": "0",
+    "tiers": [
+      {
+        "seconds": "10",
+        "format": "mp3",
+        "base": "2.756432"
+      },
+      {
+        "seconds": "10",
+        "format": "mp3_hq",
+        "base": "3.733324"
+      },
+      {
+        "seconds": "30",
+        "format": "mp3",
+        "base": "8.269324"
+      },
+      {
+        "seconds": "30",
+        "format": "mp3_hq",
+        "base": "11.2"
+      },
+      {
+        "seconds": "60",
+        "format": "mp3",
+        "base": "16.538676"
+      },
+      {
+        "seconds": "60",
+        "format": "mp3_hq",
+        "base": "22.4"
+      },
+      {
+        "seconds": "120",
+        "format": "mp3",
+        "base": "33.077324"
+      },
+      {
+        "seconds": "120",
+        "format": "mp3_hq",
+        "base": "44.8"
+      },
+      {
+        "seconds": "180",
+        "format": "mp3",
+        "base": "49.616"
+      },
+      {
+        "seconds": "180",
+        "format": "mp3_hq",
+        "base": "67.2"
+      }
+    ],
+    "parameters": {
+      "duration": {
+        "default": "30",
+        "type": "choice",
+        "options": [
+          "10",
+          "30",
+          "60",
+          "120",
+          "180"
+        ]
+      },
+      "force_instrumental": {
+        "default": false,
+        "type": "boolean"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "output_format": {
+        "default": "mp3",
+        "type": "string",
+        "options": [
+          "mp3",
+          "mp3_hq"
+        ]
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 4000,
+        "required": true,
+        "type": "string"
+      },
+      "seed": {
+        "min": 0,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "elevenlabs-music",
+      "prompt": "Gentle rain on a window",
+      "duration": "30"
+    }
+  },
+  "elevenlabs-sound-effects-v2": {
+    "description": "Generate short sound effects up to 22 seconds, with an optional seamless loop.",
+    "unit": "duration_tier",
+    "base": "0",
+    "tiers": [
+      {
+        "seconds": "0.5",
+        "format": "",
+        "base": "0.037324"
+      },
+      {
+        "seconds": "1",
+        "format": "",
+        "base": "0.074676"
+      },
+      {
+        "seconds": "2",
+        "format": "",
+        "base": "0.149324"
+      },
+      {
+        "seconds": "3",
+        "format": "",
+        "base": "0.224"
+      },
+      {
+        "seconds": "4",
+        "format": "",
+        "base": "0.298676"
+      },
+      {
+        "seconds": "5",
+        "format": "",
+        "base": "0.373324"
+      },
+      {
+        "seconds": "6",
+        "format": "",
+        "base": "0.448"
+      },
+      {
+        "seconds": "7",
+        "format": "",
+        "base": "0.522676"
+      },
+      {
+        "seconds": "8",
+        "format": "",
+        "base": "0.597324"
+      },
+      {
+        "seconds": "9",
+        "format": "",
+        "base": "0.672"
+      },
+      {
+        "seconds": "10",
+        "format": "",
+        "base": "0.746676"
+      },
+      {
+        "seconds": "11",
+        "format": "",
+        "base": "0.821324"
+      },
+      {
+        "seconds": "12",
+        "format": "",
+        "base": "0.896"
+      },
+      {
+        "seconds": "13",
+        "format": "",
+        "base": "0.970676"
+      },
+      {
+        "seconds": "14",
+        "format": "",
+        "base": "1.045324"
+      },
+      {
+        "seconds": "15",
+        "format": "",
+        "base": "1.12"
+      },
+      {
+        "seconds": "16",
+        "format": "",
+        "base": "1.194676"
+      },
+      {
+        "seconds": "17",
+        "format": "",
+        "base": "1.269324"
+      },
+      {
+        "seconds": "18",
+        "format": "",
+        "base": "1.344"
+      },
+      {
+        "seconds": "19",
+        "format": "",
+        "base": "1.418676"
+      },
+      {
+        "seconds": "20",
+        "format": "",
+        "base": "1.493324"
+      },
+      {
+        "seconds": "21",
+        "format": "",
+        "base": "1.568"
+      },
+      {
+        "seconds": "22",
+        "format": "",
+        "base": "1.642676"
+      }
+    ],
+    "parameters": {
+      "duration": {
+        "default": "5",
+        "type": "choice",
+        "options": [
+          "0.5",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22"
+        ]
+      },
+      "loop": {
+        "default": false,
+        "type": "boolean"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "output_format": {
+        "default": "mp3",
+        "type": "string",
+        "options": [
+          "mp3",
+          "mp3_hq"
+        ]
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 4000,
+        "required": true,
+        "type": "string"
+      },
+      "prompt_influence": {
+        "min": 0,
+        "max": 1,
+        "default": 0.3,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "elevenlabs-sound-effects-v2",
+      "prompt": "Gentle rain on a window",
+      "duration": "5"
+    }
+  },
+  "elevenlabs-sound-effects-v3": {
+    "description": "Generate short sound effects up to 30 seconds, with an optional seamless loop.",
+    "unit": "duration_tier",
+    "base": "0",
+    "tiers": [
+      {
+        "seconds": "0.5",
+        "format": "",
+        "base": "0.037324"
+      },
+      {
+        "seconds": "1",
+        "format": "",
+        "base": "0.074676"
+      },
+      {
+        "seconds": "2",
+        "format": "",
+        "base": "0.149324"
+      },
+      {
+        "seconds": "3",
+        "format": "",
+        "base": "0.224"
+      },
+      {
+        "seconds": "4",
+        "format": "",
+        "base": "0.298676"
+      },
+      {
+        "seconds": "5",
+        "format": "",
+        "base": "0.373324"
+      },
+      {
+        "seconds": "6",
+        "format": "",
+        "base": "0.448"
+      },
+      {
+        "seconds": "7",
+        "format": "",
+        "base": "0.522676"
+      },
+      {
+        "seconds": "8",
+        "format": "",
+        "base": "0.597324"
+      },
+      {
+        "seconds": "9",
+        "format": "",
+        "base": "0.672"
+      },
+      {
+        "seconds": "10",
+        "format": "",
+        "base": "0.746676"
+      },
+      {
+        "seconds": "11",
+        "format": "",
+        "base": "0.821324"
+      },
+      {
+        "seconds": "12",
+        "format": "",
+        "base": "0.896"
+      },
+      {
+        "seconds": "13",
+        "format": "",
+        "base": "0.970676"
+      },
+      {
+        "seconds": "14",
+        "format": "",
+        "base": "1.045324"
+      },
+      {
+        "seconds": "15",
+        "format": "",
+        "base": "1.12"
+      },
+      {
+        "seconds": "16",
+        "format": "",
+        "base": "1.194676"
+      },
+      {
+        "seconds": "17",
+        "format": "",
+        "base": "1.269324"
+      },
+      {
+        "seconds": "18",
+        "format": "",
+        "base": "1.344"
+      },
+      {
+        "seconds": "19",
+        "format": "",
+        "base": "1.418676"
+      },
+      {
+        "seconds": "20",
+        "format": "",
+        "base": "1.493324"
+      },
+      {
+        "seconds": "21",
+        "format": "",
+        "base": "1.568"
+      },
+      {
+        "seconds": "22",
+        "format": "",
+        "base": "1.642676"
+      },
+      {
+        "seconds": "23",
+        "format": "",
+        "base": "1.717324"
+      },
+      {
+        "seconds": "24",
+        "format": "",
+        "base": "1.792"
+      },
+      {
+        "seconds": "25",
+        "format": "",
+        "base": "1.866676"
+      },
+      {
+        "seconds": "26",
+        "format": "",
+        "base": "1.941324"
+      },
+      {
+        "seconds": "27",
+        "format": "",
+        "base": "2.016"
+      },
+      {
+        "seconds": "28",
+        "format": "",
+        "base": "2.090676"
+      },
+      {
+        "seconds": "29",
+        "format": "",
+        "base": "2.165324"
+      },
+      {
+        "seconds": "30",
+        "format": "",
+        "base": "2.24"
+      }
+    ],
+    "parameters": {
+      "duration": {
+        "default": "5",
+        "type": "choice",
+        "options": [
+          "0.5",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30"
+        ]
+      },
+      "loop": {
+        "default": false,
+        "type": "boolean"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "output_format": {
+        "default": "mp3",
+        "type": "string",
+        "options": [
+          "mp3",
+          "mp3_hq"
+        ]
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 4000,
+        "required": true,
+        "type": "string"
+      },
+      "prompt_influence": {
+        "min": 0,
+        "max": 1,
+        "default": 0.3,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "elevenlabs-sound-effects-v3",
+      "prompt": "Gentle rain on a window",
+      "duration": "5"
+    }
+  },
+  "elevenlabs-voice-changer": {
+    "description": "Convert a recording using a registered voice. Enter the source length in minutes.",
+    "unit": "input_minute",
+    "base": "3.36",
+    "tiers": [],
+    "parameters": {
+      "audio_url": {
+        "required": true,
+        "type": "audio"
+      },
+      "duration_minutes": {
+        "min": 0.01,
+        "max": 5,
+        "required": true,
+        "type": "number"
+      },
+      "model_version": {
+        "default": "multilingual",
+        "type": "string",
+        "options": [
+          "multilingual",
+          "english"
+        ]
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "remove_background_noise": {
+        "default": false,
+        "type": "boolean"
+      },
+      "response_format": {
+        "default": "mp3",
+        "type": "string",
+        "options": [
+          "mp3",
+          "wav",
+          "opus",
+          "pcm"
+        ]
+      },
+      "sample_rate": {
+        "type": "number",
+        "options": [
+          "8000",
+          "16000",
+          "22050",
+          "24000",
+          "32000",
+          "44100",
+          "48000"
+        ]
+      },
+      "seed": {
+        "min": 0,
+        "type": "number"
+      },
+      "similarity_boost": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      },
+      "stability": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      },
+      "voice_id": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "example": {
+      "model": "elevenlabs-voice-changer",
+      "audio_url": "https://example.com/recording.mp3",
+      "duration_minutes": 1,
+      "voice_id": "voice_..."
+    }
+  },
+  "lyria-3-pro": {
+    "description": "Generate one vocal or instrumental track, up to about 184 seconds. Duration is a hint, and instrumental mode ignores lyrics.",
+    "unit": "task",
+    "base": "0.7",
+    "tiers": [],
+    "parameters": {
+      "audio_format": {
+        "type": "string",
+        "options": [
+          "mp3",
+          "wav",
+          "m4a"
+        ]
+      },
+      "bpm": {
+        "min": 30,
+        "max": 300,
+        "type": "number"
+      },
+      "duration": {
+        "min": 5,
+        "max": 300,
+        "type": "number"
+      },
+      "instrumental": {
+        "type": "boolean"
+      },
+      "lyrics": {
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 10000,
+        "type": "string",
+        "required": true
+      },
+      "seed": {
+        "min": 0,
+        "max": 2147483647,
+        "type": "number"
+      },
+      "title": {
+        "maxLength": 160,
+        "type": "string"
+      }
+    },
+    "example": {
+      "model": "lyria-3-pro",
+      "prompt": "Gentle rain on a window"
+    }
+  },
+  "lyria-3.5": {
+    "description": "Generate one vocal or instrumental track. Duration is a hint, and instrumental mode ignores lyrics.",
+    "unit": "task",
+    "base": "0.5",
+    "tiers": [],
+    "parameters": {
+      "audio_format": {
+        "type": "string",
+        "options": [
+          "mp3",
+          "wav",
+          "m4a"
+        ]
+      },
+      "bpm": {
+        "min": 30,
+        "max": 300,
+        "type": "number"
+      },
+      "duration": {
+        "min": 5,
+        "max": 300,
+        "type": "number"
+      },
+      "instrumental": {
+        "type": "boolean"
+      },
+      "lyrics": {
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 10000,
+        "type": "string",
+        "required": true
+      },
+      "seed": {
+        "min": 0,
+        "max": 2147483647,
+        "type": "number"
+      },
+      "title": {
+        "maxLength": 160,
+        "type": "string"
+      }
+    },
+    "example": {
+      "model": "lyria-3.5",
+      "prompt": "Gentle rain on a window"
+    }
+  },
+  "minimax-audio-music-3.0": {
+    "description": "Generate a song from a description, with optional lyrics or accompaniment only.",
+    "unit": "task",
+    "base": "0.49",
+    "tiers": [],
+    "parameters": {
+      "instrumental": {
+        "type": "boolean"
+      },
+      "lyrics": {
+        "type": "string"
+      },
+      "prompt": {
+        "required": true,
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "example": {
+      "model": "minimax-audio-music-3.0",
+      "prompt": "Gentle rain on a window"
+    }
+  },
+  "suno-v6": {
+    "description": "Generate songs from text, lyrics or audio references. One task can return multiple tracks.",
+    "unit": "task",
+    "base": "0.7",
+    "tiers": [],
+    "parameters": {
+      "audio_url": {
+        "type": "audio"
+      },
+      "continue_at": {
+        "min": 0,
+        "max": 3600,
+        "type": "number"
+      },
+      "duration": {
+        "min": 10,
+        "max": 360,
+        "type": "number"
+      },
+      "instrumental": {
+        "default": false,
+        "type": "boolean"
+      },
+      "lyrics": {
+        "maxLength": 3000,
+        "type": "string"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "negative_tags": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 3000,
+        "required": true,
+        "type": "string"
+      },
+      "style_text": {
+        "maxLength": 200,
+        "type": "string"
+      },
+      "style_weight": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      },
+      "suno_preview": {
+        "default": false,
+        "type": "boolean"
+      },
+      "task_type": {
+        "type": "string",
+        "options": [
+          "text_to_music",
+          "lyrics_to_music",
+          "upload_cover",
+          "upload_extend",
+          "reference_to_music"
+        ]
+      },
+      "title": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "variety": {
+        "type": "string",
+        "options": [
+          "off",
+          "normal",
+          "high",
+          "extra",
+          "max"
+        ]
+      },
+      "vocal_gender": {
+        "type": "string",
+        "options": [
+          "male",
+          "female"
+        ]
+      },
+      "weirdness_constraint": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "suno-v6",
+      "prompt": "Gentle rain on a window"
+    }
+  },
+  "suno-v6-mini": {
+    "description": "Create songs with the lighter Suno variant, including covers and continuations.",
+    "unit": "task",
+    "base": "0.5",
+    "tiers": [],
+    "parameters": {
+      "audio_url": {
+        "type": "audio"
+      },
+      "continue_at": {
+        "min": 0,
+        "max": 3600,
+        "type": "number"
+      },
+      "duration": {
+        "min": 10,
+        "max": 360,
+        "type": "number"
+      },
+      "instrumental": {
+        "default": false,
+        "type": "boolean"
+      },
+      "lyrics": {
+        "maxLength": 3000,
+        "type": "string"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "negative_tags": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 3000,
+        "required": true,
+        "type": "string"
+      },
+      "style_text": {
+        "maxLength": 200,
+        "type": "string"
+      },
+      "style_weight": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      },
+      "suno_preview": {
+        "default": false,
+        "type": "boolean"
+      },
+      "task_type": {
+        "type": "string",
+        "options": [
+          "text_to_music",
+          "lyrics_to_music",
+          "upload_cover",
+          "upload_extend",
+          "reference_to_music"
+        ]
+      },
+      "title": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "variety": {
+        "type": "string",
+        "options": [
+          "off",
+          "normal",
+          "high",
+          "extra",
+          "max"
+        ]
+      },
+      "vocal_gender": {
+        "type": "string",
+        "options": [
+          "male",
+          "female"
+        ]
+      },
+      "weirdness_constraint": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "suno-v6-mini",
+      "prompt": "Gentle rain on a window"
+    }
+  },
+  "suno-v6-wild": {
+    "description": "Create songs with the expressive Suno variant, including covers and continuations.",
+    "unit": "task",
+    "base": "0.7",
+    "tiers": [],
+    "parameters": {
+      "audio_url": {
+        "type": "audio"
+      },
+      "continue_at": {
+        "min": 0,
+        "max": 3600,
+        "type": "number"
+      },
+      "duration": {
+        "min": 10,
+        "max": 360,
+        "type": "number"
+      },
+      "instrumental": {
+        "default": false,
+        "type": "boolean"
+      },
+      "lyrics": {
+        "maxLength": 3000,
+        "type": "string"
+      },
+      "n": {
+        "min": 1,
+        "max": 1,
+        "type": "number"
+      },
+      "negative_tags": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "prompt": {
+        "minLength": 1,
+        "maxLength": 3000,
+        "required": true,
+        "type": "string"
+      },
+      "style_text": {
+        "maxLength": 200,
+        "type": "string"
+      },
+      "style_weight": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      },
+      "suno_preview": {
+        "default": false,
+        "type": "boolean"
+      },
+      "task_type": {
+        "type": "string",
+        "options": [
+          "text_to_music",
+          "lyrics_to_music",
+          "upload_cover",
+          "upload_extend",
+          "reference_to_music"
+        ]
+      },
+      "title": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "variety": {
+        "type": "string",
+        "options": [
+          "off",
+          "normal",
+          "high",
+          "extra",
+          "max"
+        ]
+      },
+      "vocal_gender": {
+        "type": "string",
+        "options": [
+          "male",
+          "female"
+        ]
+      },
+      "weirdness_constraint": {
+        "min": 0,
+        "max": 1,
+        "type": "number"
+      }
+    },
+    "example": {
+      "model": "suno-v6-wild",
+      "prompt": "Gentle rain on a window"
+    }
+  }
+}

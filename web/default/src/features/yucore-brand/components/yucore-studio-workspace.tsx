@@ -1373,6 +1373,9 @@ export function YucoreStudioWorkspace({
   const activeModerations = activeModel?.moderations ?? emptyStringOptions
   const activeDurations = activeModel?.durations ?? emptyNumberOptions
   const activeCounts = activeModel?.counts ?? emptyNumberOptions
+  const activeMaxCount = activeModel?.max_count ?? -1
+  const activeCountValid =
+    count >= 1 && (activeMaxCount < 0 || count <= activeMaxCount)
   const maxReferenceImages =
     activeModel?.input_limits?.max_reference_images ?? 0
   const isReferenceUploading = referenceFiles.some((file) => file.isUploading)
@@ -1386,6 +1389,7 @@ export function YucoreStudioWorkspace({
     !prompt.trim() ||
     !selectedGroup ||
     !activeModel ||
+    !activeCountValid ||
     (size === 'custom' && !customSizeValid)
   const visibleTasks = useMemo(
     () =>
@@ -1948,9 +1952,11 @@ export function YucoreStudioWorkspace({
         keepOption(current, activeDurations, activeDurations[0])
       )
     }
-    if (activeCounts.length > 0) {
-      setCount((current) => keepOption(current, activeCounts, activeCounts[0]))
-    }
+    setCount((current) => {
+      const normalized = Math.max(current, 1)
+      const maxCount = activeModel.max_count ?? 0
+      return maxCount > 0 ? Math.min(normalized, maxCount) : normalized
+    })
     if (!activeModel.supports_audio) {
       setGenerateAudio(true)
     }
@@ -2518,9 +2524,7 @@ export function YucoreStudioWorkspace({
           ? { format }
           : {}),
         count:
-          nextKind === 'video' || !currentModel.counts?.includes(count)
-            ? 1
-            : count,
+          Math.max(count, 1),
         session_id: sessionId,
         inputs: referenceFiles.map((file) => ({
           id: file.id,
@@ -3433,9 +3437,7 @@ export function YucoreStudioWorkspace({
           ? { format }
           : {}),
         count:
-          agentMediaKind === 'video' || !agentMediaModel.counts?.includes(count)
-            ? 1
-            : count,
+          Math.max(count, 1),
         session_id: sessionId,
         inputs: agentTaskInputs,
         metadata: {
@@ -5716,22 +5718,59 @@ export function YucoreStudioWorkspace({
                         </div>
                       </div>
 
-                      {view === 'image' && activeCounts.length > 0 && (
+                      {(view === 'image' || view === 'video') && activeModel && (
                         <div>
                           <div className='mb-2 text-sm font-semibold text-white'>
                             生成张数
                           </div>
-                          <div className='flex items-center gap-2'>
-                            {activeCounts.map((item) => (
-                              <SegmentedButton
-                                key={item}
-                                active={count === item}
-                                onClick={() => setCount(item)}
-                              >
-                                {item}
-                              </SegmentedButton>
-                            ))}
+                          <div className='flex flex-wrap items-center gap-2'>
+                            {activeCounts
+                              .filter(
+                                (item) =>
+                                  activeMaxCount < 0 || item <= activeMaxCount
+                              )
+                              .map((item) => (
+                                <SegmentedButton
+                                  key={item}
+                                  active={count === item}
+                                  onClick={() => setCount(item)}
+                                >
+                                  {item}
+                                </SegmentedButton>
+                              ))}
+                            <label className='flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.035] px-2 text-xs text-white/55'>
+                              自定义
+                              <input
+                                type='number'
+                                min={1}
+                                {...(activeMaxCount > 0
+                                  ? { max: activeMaxCount }
+                                  : {})}
+                                value={count}
+                                onChange={(event) => {
+                                  const value = Number(event.target.value)
+                                  if (!Number.isFinite(value)) return
+                                  setCount(
+                                    Math.min(
+                                      Math.max(Math.trunc(value), 1),
+                                      activeMaxCount
+                                    )
+                                  )
+                                }}
+                                className='h-7 w-16 rounded-md border border-white/10 bg-black/35 px-2 text-center text-white outline-none focus:border-cyan-200/45'
+                                aria-label={
+                                  activeMaxCount > 0
+                                    ? `生成张数，范围 1 到 ${activeMaxCount}`
+                                    : '生成张数'
+                                }
+                              />
+                            </label>
                           </div>
+                          <p className='mt-2 text-xs text-white/38'>
+                            {activeMaxCount > 0
+                              ? `可输入 1 到 ${activeMaxCount} 张，系统会按上游能力顺序拆批生成。`
+                              : '数量上限由系统设置决定，系统会按上游能力顺序拆批生成。'}
+                          </p>
                         </div>
                       )}
                     </div>

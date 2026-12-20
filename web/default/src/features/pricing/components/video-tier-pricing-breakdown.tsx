@@ -26,6 +26,7 @@ import {
   buildVideoTierRows,
   formatVideoTierPrice,
   getVideoBillingUnitLabelKey,
+  getVideoPriceUnitLabelKey,
 } from '../lib/video-tier-price'
 import type { VideoTierPricingMetadata } from '../types'
 
@@ -59,14 +60,9 @@ export function VideoTierPricingBreakdown(
   const hasReferencePrices = rows.some(
     (row) => row.withReferenceVideo !== undefined
   )
+  const unit = t(getVideoPriceUnitLabelKey(props.metadata.billing_unit))
   const formatPrice = (price: number | undefined) =>
-    price === undefined
-      ? '-'
-      : formatVideoTierPrice(price, {
-          showRechargePrice: props.showRechargePrice,
-          priceRate: props.priceRate,
-          usdExchangeRate: props.usdExchangeRate,
-        })
+    price === undefined ? '—' : `${formatVideoTierPrice(price, props)}/${unit}`
   const headerClassName =
     'text-muted-foreground py-2 text-[10px] font-medium tracking-wider uppercase'
 
@@ -79,14 +75,15 @@ export function VideoTierPricingBreakdown(
           copyable={false}
           size='sm'
         />
-        <StatusBadge
-          label={t(props.metadata.inherited ? 'Inherited' : 'Explicit')}
-          variant={props.metadata.inherited ? 'neutral' : 'success'}
-          copyable={false}
-          size='sm'
-        />
       </div>
 
+      {props.metadata.includes_reference_video_seconds && (
+        <p className='text-muted-foreground text-sm'>
+          {t(
+            'Billable seconds include the generated clip and the total duration of all reference videos.'
+          )}
+        </p>
+      )}
       {displayGroups.map((group) => (
         <div key={group.key} className='overflow-hidden rounded-lg border'>
           <div className='bg-muted/20 flex items-center border-b px-3 py-2'>
@@ -110,7 +107,10 @@ export function VideoTierPricingBreakdown(
                 header: t('Resolution'),
                 className: headerClassName,
                 cellClassName: 'text-muted-foreground py-2.5 font-medium',
-                cell: (row) => row.tier,
+                cell: (row) =>
+                  row.tier === 'default' || !row.tier
+                    ? t('Standard')
+                    : row.tier,
               },
               {
                 id: 'standard',

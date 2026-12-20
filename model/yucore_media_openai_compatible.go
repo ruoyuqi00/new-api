@@ -427,6 +427,68 @@ func openAICompatibleTaskID(payload map[string]any) string {
 	return ""
 }
 
+func submitOpenAICompatibleAsyncTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability) (map[string]any, string, string, error) {
+	payload, err := requestOpenAICompatibleJSON(config, http.MethodPost, capability.CreatePath, buildOpenAICompatibleAsyncPayload(task, capability))
+	if err != nil {
+		return nil, "", "", err
+	}
+	providerTaskID := openAICompatibleTaskID(payload)
+	if providerTaskID == "" {
+		return nil, "", "", errors.New("YuCore media upstream returned no task ID")
+	}
+	return payload, yucoreMediaRoutedTaskID(task, providerTaskID), providerTaskID, nil
+}
+
+func yucoreMediaMetadataStringList(metadata map[string]any, key string) []string {
+	values := make([]string, 0)
+	for _, item := range yucoreMediaSliceValue(metadata[key]) {
+		if value := yucoreMediaStringValue(item); value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
+func yucoreMediaMetadataStatusMap(metadata map[string]any, key string) map[string]string {
+	statuses := make(map[string]string)
+	rows, ok := metadata[key].(map[string]any)
+	if !ok {
+		return statuses
+	}
+	for taskID, value := range rows {
+		if status := yucoreMediaStringValue(value); status != "" {
+			statuses[taskID] = status
+		}
+	}
+	return statuses
+}
+
+func yucoreMediaMetadataAssets(metadata map[string]any, key string) []YucoreMediaAsset {
+	raw, err := common.Marshal(metadata[key])
+	if err != nil {
+		return nil
+	}
+	var assets []YucoreMediaAsset
+	if err := common.Unmarshal(raw, &assets); err != nil {
+		return nil
+	}
+	return assets
+}
+
+func persistOpenAICompatibleAsyncBatchState(task *YucoreMediaTask, ids []string, statuses map[string]string, assets []YucoreMediaAsset) error {
+	metadata := yucoreMediaMetadataMap(task.Metadata)
+	metadata["upstream_task_ids"] = ids
+	metadata["upstream_task_statuses"] = statuses
+	metadata["upstream_completed_assets"] = assets
+	metadata["last_status_at"] = common.GetTimestamp()
+	rawMetadata, err := common.Marshal(metadata)
+	if err != nil {
+		return err
+	}
+	task.Metadata = string(rawMetadata)
+	return nil
+}
+
 func openAICompatibleTaskStatus(payload map[string]any) string {
 	for _, row := range openAICompatibleTaskRows(payload) {
 		if rawStatus := yucoreMediaFirstString(row, "status", "state"); rawStatus != "" {
@@ -695,27 +757,56 @@ func applyOpenAICompatibleTaskPayload(task *YucoreMediaTask, payload map[string]
 }
 
 func runOpenAICompatibleAsyncTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability) error {
-	payload, err := requestOpenAICompatibleJSON(config, http.MethodPost, capability.CreatePath, buildOpenAICompatibleAsyncPayload(task, capability))
-	if err != nil {
+	if task.Count <= 1 {
+		payload, acceptedTaskID, providerTaskID, err := submitOpenAICompatibleAsyncTask(task, config, capability)
+		if err != nil {
+			return err
+		}
+		metadataPatch := map[string]any{"upstream_task_id": acceptedTaskID}
+		if acceptedTaskID != providerTaskID {
+			metadataPatch["provider_task_id"] = providerTaskID
+		}
+		task.Metadata = mergeYucoreMediaMetadata(task.Metadata, metadataPatch)
+		return applyOpenAICompatibleTaskPayload(task, payload, capability)
+	}
+
+	ids := make([]string, 0, task.Count)
+	statuses := make(map[string]string, task.Count)
+	assets := make([]YucoreMediaAsset, 0, task.Count)
+	for index := 0; index < task.Count; index++ {
+		payload, acceptedTaskID, _, err := submitOpenAICompatibleAsyncTask(task, config, capability)
+		if err != nil {
+			return fmt.Errorf("video batch submission failed after %d of %d tasks: %w", index, task.Count, err)
+		}
+		status := openAICompatibleTaskStatus(payload)
+		if status == YucoreMediaTaskStatusFailed {
+			return errors.New(openAICompatibleTaskError(payload))
+		}
+		if status == YucoreMediaTaskStatusCompleted {
+			completedAssets := buildOpenAICompatibleTaskAssets(task, payload)
+			if len(completedAssets) == 0 {
+				return errors.New("YuCore media upstream completed without result assets")
+			}
+			assets = append(assets, completedAssets...)
+			statuses[acceptedTaskID] = status
+			continue
+		}
+		ids = append(ids, acceptedTaskID)
+		statuses[acceptedTaskID] = status
+	}
+	if len(assets) >= task.Count {
+		reindexYucoreMediaAssets(task, assets[:task.Count])
+		return settleYucoreMediaTaskWithAssets(task, assets[:task.Count])
+	}
+	if err := persistOpenAICompatibleAsyncBatchState(task, ids, statuses, assets); err != nil {
 		return err
 	}
-	providerTaskID := openAICompatibleTaskID(payload)
-	if providerTaskID == "" {
-		return errors.New("YuCore media upstream returned no task ID")
+	task.Progress = 24 + int(float64(len(assets))*72/float64(task.Count))
+	if task.Progress > 96 {
+		task.Progress = 96
 	}
-	acceptedTaskID := yucoreMediaRoutedTaskID(task, providerTaskID)
-	metadata := yucoreMediaMetadataMap(task.Metadata)
-	metadataPatch := map[string]any{}
-	if yucoreMediaStringValue(metadata["upstream_task_id"]) == "" {
-		metadataPatch["upstream_task_id"] = acceptedTaskID
-	}
-	if acceptedTaskID != providerTaskID && yucoreMediaStringValue(metadata["provider_task_id"]) == "" {
-		metadataPatch["provider_task_id"] = providerTaskID
-	}
-	if len(metadataPatch) > 0 {
-		task.Metadata = mergeYucoreMediaMetadata(task.Metadata, metadataPatch)
-	}
-	return applyOpenAICompatibleTaskPayload(task, payload, capability)
+	task.UpdatedTime = common.GetTimestamp()
+	return DB.Model(task).Select("status", "progress", "metadata", "updated_time").Updates(task).Error
 }
 
 func refreshOpenAICompatibleYucoreTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig) error {
@@ -724,6 +815,9 @@ func refreshOpenAICompatibleYucoreTask(task *YucoreMediaTask, config yucoreMedia
 		return nil
 	}
 	metadata := yucoreMediaMetadataMap(task.Metadata)
+	if ids := yucoreMediaMetadataStringList(metadata, "upstream_task_ids"); len(ids) > 0 {
+		return refreshOpenAICompatibleAsyncBatchTask(task, config, capability, ids)
+	}
 	upstreamTaskID := yucoreMediaStringValue(metadata["upstream_task_id"])
 	if upstreamTaskID == "" {
 		return nil
@@ -738,6 +832,56 @@ func refreshOpenAICompatibleYucoreTask(task *YucoreMediaTask, config yucoreMedia
 		return err
 	}
 	return applyOpenAICompatibleTaskPayload(task, payload, capability)
+}
+
+func refreshOpenAICompatibleAsyncBatchTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability, ids []string) error {
+	metadata := yucoreMediaMetadataMap(task.Metadata)
+	statuses := yucoreMediaMetadataStatusMap(metadata, "upstream_task_statuses")
+	assets := yucoreMediaMetadataAssets(metadata, "upstream_completed_assets")
+	for _, upstreamTaskID := range ids {
+		if strings.EqualFold(statuses[upstreamTaskID], YucoreMediaTaskStatusCompleted) {
+			continue
+		}
+		lastStatusAt := int64(yucoreMediaIntValue(metadata["last_status_at"]))
+		if lastStatusAt > 0 && common.GetTimestamp()-lastStatusAt < int64(capability.PollIntervalSeconds) {
+			continue
+		}
+		statusPath := strings.ReplaceAll(capability.StatusPath, "{task_id}", url.PathEscape(upstreamTaskID))
+		payload, err := requestOpenAICompatibleJSON(config, http.MethodGet, statusPath, nil)
+		if err != nil {
+			return err
+		}
+		status := openAICompatibleTaskStatus(payload)
+		statuses[upstreamTaskID] = status
+		switch status {
+		case YucoreMediaTaskStatusCompleted:
+			completedAssets := buildOpenAICompatibleTaskAssets(task, payload)
+			if len(completedAssets) == 0 {
+				return errors.New("YuCore media upstream completed without result assets")
+			}
+			assets = append(assets, completedAssets...)
+		case YucoreMediaTaskStatusFailed:
+			return failYucoreMediaTask(task, errors.New(openAICompatibleTaskError(payload)))
+		case YucoreMediaTaskStatusCanceled:
+			task.Status = status
+			task.Progress = 0
+			task.UpdatedTime = common.GetTimestamp()
+			return DB.Model(task).Select("status", "progress", "updated_time").Updates(task).Error
+		}
+	}
+	if len(assets) >= task.Count {
+		reindexYucoreMediaAssets(task, assets[:task.Count])
+		return settleYucoreMediaTaskWithAssets(task, assets[:task.Count])
+	}
+	if err := persistOpenAICompatibleAsyncBatchState(task, ids, statuses, assets); err != nil {
+		return err
+	}
+	task.Progress = 24 + int(float64(len(assets))*72/float64(max(task.Count, 1)))
+	if task.Progress > 96 {
+		task.Progress = 96
+	}
+	task.UpdatedTime = common.GetTimestamp()
+	return DB.Model(task).Select("status", "progress", "metadata", "updated_time").Updates(task).Error
 }
 
 func readOpenAICompatibleReference(source string, timeoutSeconds int) ([]byte, string, error) {
@@ -811,16 +955,51 @@ func readOpenAICompatibleReference(source string, timeoutSeconds int) ([]byte, s
 }
 
 func runOpenAICompatibleYucoreImageEditTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability) error {
+	requestedCount := max(task.Count, 1)
+	assets := make([]YucoreMediaAsset, 0, requestedCount)
+	remaining := requestedCount
+	batchLimit := 1
+	if yucoreMediaCapabilityAllowsParameter(capability, "n") {
+		batchLimit = maxNativeImageBatchSize
+	}
+	for remaining > 0 {
+		batchSize := min(remaining, batchLimit)
+		batchTask := *task
+		batchTask.Count = batchSize
+		batchAssets, err := requestOpenAICompatibleYucoreImageEditAssets(&batchTask, config, capability)
+		if err != nil {
+			return fmt.Errorf("image edit batch failed after %d of %d assets: %w", len(assets), requestedCount, err)
+		}
+		if len(batchAssets) != batchSize {
+			return fmt.Errorf("image edit batch returned %d of %d requested assets", len(batchAssets), batchSize)
+		}
+		assets = append(assets, batchAssets...)
+		remaining -= batchSize
+
+		progress := 24 + int(float64(requestedCount-remaining)*72/float64(requestedCount))
+		if progress > 96 {
+			progress = 96
+		}
+		task.Progress = progress
+		task.UpdatedTime = common.GetTimestamp()
+		_ = DB.Model(task).Select("progress", "updated_time").Updates(task).Error
+	}
+
+	reindexYucoreMediaAssets(task, assets)
+	return settleYucoreMediaTaskWithAssets(task, assets)
+}
+
+func requestOpenAICompatibleYucoreImageEditAssets(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability) ([]YucoreMediaAsset, error) {
 	refs := yucoreMediaReferenceAssets(task)
 	if len(refs) == 0 {
-		return errors.New("image-to-image requires at least one reference image")
+		return nil, errors.New("image-to-image requires at least one reference image")
 	}
 	if len(refs) > capability.MaxReferenceImages {
-		return fmt.Errorf("image-to-image accepts at most %d reference images", capability.MaxReferenceImages)
+		return nil, fmt.Errorf("image-to-image accepts at most %d reference images", capability.MaxReferenceImages)
 	}
 	endpoint, err := yucoreMediaOpenAIURL(config.BaseURL, capability.EditPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -849,14 +1028,14 @@ func runOpenAICompatibleYucoreImageEditTask(task *YucoreMediaTask, config yucore
 	for key, value := range fields {
 		if value != "" {
 			if err := writer.WriteField(key, value); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 	for index, source := range refs {
 		data, mimeType, err := readOpenAICompatibleReference(source, config.TimeoutSeconds)
 		if err != nil {
-			return fmt.Errorf("reference image %d: %w", index+1, err)
+			return nil, fmt.Errorf("reference image %d: %w", index+1, err)
 		}
 		ext := strings.TrimPrefix(mimeType, "image/")
 		if ext == "jpeg" {
@@ -867,18 +1046,18 @@ func runOpenAICompatibleYucoreImageEditTask(task *YucoreMediaTask, config yucore
 		header.Set("Content-Type", mimeType)
 		part, err := writer.CreatePart(header)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := part.Write(data); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := writer.Close(); err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequest(http.MethodPost, endpoint, &body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+config.APIKey)
@@ -886,22 +1065,22 @@ func runOpenAICompatibleYucoreImageEditTask(task *YucoreMediaTask, config yucore
 	client := &http.Client{Timeout: time.Duration(config.TimeoutSeconds) * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("YuCore media upstream returned %d: %s", resp.StatusCode, strings.TrimSpace(string(responseBody)))
+		return nil, fmt.Errorf("YuCore media upstream returned %d: %s", resp.StatusCode, strings.TrimSpace(string(responseBody)))
 	}
 	var payload openAICompatibleImageResponse
 	if err := common.Unmarshal(responseBody, &payload); err != nil {
-		return err
+		return nil, err
 	}
 	if payload.Error != nil && payload.Error.Message != "" {
-		return errors.New(payload.Error.Message)
+		return nil, errors.New(payload.Error.Message)
 	}
 	assets := make([]YucoreMediaAsset, 0, max(task.Count, 1))
 	for index, item := range payload.Data {
@@ -913,9 +1092,9 @@ func runOpenAICompatibleYucoreImageEditTask(task *YucoreMediaTask, config yucore
 		}
 	}
 	if len(assets) == 0 {
-		return errors.New("YuCore media upstream returned no image assets")
+		return nil, errors.New("YuCore media upstream returned no image assets")
 	}
-	return settleYucoreMediaTaskWithAssets(task, assets)
+	return assets, nil
 }
 
 func runOpenAICompatibleYucoreTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig) error {

@@ -23,7 +23,22 @@ export async function runPaymentSettingsSaves(
   saveSHKeeperSettings: PaymentSettingsSave,
   saveTokenPaySettings?: PaymentSettingsSave
 ) {
-  await saveLegacySettings()
-  await saveSHKeeperSettings()
-  await saveTokenPaySettings?.()
+  const saveOperations = [
+    saveLegacySettings,
+    saveSHKeeperSettings,
+    ...(saveTokenPaySettings ? [saveTokenPaySettings] : []),
+  ]
+  const errors: unknown[] = []
+
+  for (const save of saveOperations) {
+    try {
+      await save()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+
+  if (errors.length > 0) {
+    throw errors[0]
+  }
 }

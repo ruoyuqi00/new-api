@@ -1,19 +1,27 @@
+import { nanoid } from 'nanoid'
+
 import { api } from '@/lib/http-client'
 
 import type {
   TicketCreatePayload,
+  TicketCategory,
   TicketDetail,
   TicketPage,
   TicketPriority,
   TicketSummary,
   TicketStatus,
+  TicketUsageReference,
 } from './types'
+
+export type TicketListStatusFilter = TicketStatus | 'awaiting_admin' | 'unread'
+
+const attachmentUploadIds = new WeakMap<File, string>()
 
 export interface TicketListParams {
   page?: number
   page_size?: number
-  status?: TicketStatus
-  category?: 'general' | 'refund'
+  status?: TicketListStatusFilter
+  category?: TicketCategory
   priority?: TicketPriority
   keyword?: string
 }
@@ -63,9 +71,7 @@ export async function getTicket(
   return response.data
 }
 
-export async function createTicket(
-  payload: TicketCreatePayload
-): Promise<{
+export async function createTicket(payload: TicketCreatePayload): Promise<{
   success: boolean
   data?: { ticket: TicketSummary; message_id: number }
   message?: string
@@ -106,6 +112,67 @@ export async function uploadTicketAttachment(
   const form = new FormData()
   form.append('message_id', String(messageId))
   form.append('file', file)
-  const response = await api.post(`${prefix}/${ticketId}/attachments`, form)
+  let uploadId = attachmentUploadIds.get(file)
+  if (!uploadId) {
+    uploadId = nanoid()
+    attachmentUploadIds.set(file, uploadId)
+  }
+  form.append('upload_id', uploadId)
+  const response = await api.post(`${prefix}/${ticketId}/attachments`, form, {
+    skipErrorHandler: true,
+    skipBusinessError: true,
+  })
   return response.data
+}
+
+export async function uploadTicketAttachments(
+  ticketId: number,
+  messageId: number,
+  files: File[],
+  isAdmin = false
+): Promise<File[]> {
+  const failed: File[] = []
+  for (const file of files) {
+    try {
+      const result = await uploadTicketAttachment(
+        ticketId,
+        messageId,
+        file,
+        isAdmin
+      )
+      if (!result.success) failed.push(file)
+    } catch {
+      failed.push(file)
+    }
+  }
+  return failed
+}
+
+export async function fetchTicketAttachment(
+  ticketId: number,
+  attachmentId: number,
+  isAdmin: boolean
+): Promise<Blob> {
+  const response = await api.get(
+    getTicketAttachmentPath(ticketId, attachmentId, isAdmin),
+    {
+      responseType: 'blob',
+      skipErrorHandler: true,
+    }
+  )
+  return response.data
+}
+
+export async function listTicketUsageReferences(
+  requestId = ''
+): Promise<TicketUsageReference[]> {
+  const response = await api.get('/api/tickets/usage-records', {
+    params: requestId ? { request_id: requestId } : undefined,
+    skipErrorHandler: true,
+    skipBusinessError: true,
+  })
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error(response.data.message || 'Unable to load usage records')
+  }
+  return response.data.data
 }

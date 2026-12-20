@@ -305,10 +305,58 @@ export interface TaskLog {
   progress_message_en?: string
   data?: string // JSON string
   fail_reason?: string
+  result_url?: string
+  video?: VideoTaskSummary
+  music?: {
+    model: string
+    asset_count: number
+    reserved_quota?: number
+    final_quota?: number
+  }
   status: string // NOT_START, SUBMITTED, IN_PROGRESS, SUCCESS, FAILURE, QUEUED, UNKNOWN
   other?: string
   created_at?: number
   updated_at?: number
+}
+
+export interface VideoTaskParameters {
+  duration?: number
+  resolution?: string
+  size?: string
+  aspect_ratio?: string
+  quality?: string
+  seed?: number
+  generate_audio?: boolean
+  reference_image_count?: number
+  reference_video_count?: number
+}
+
+export interface VideoTaskSummary {
+  model?: string
+  parameters?: VideoTaskParameters
+  output?: VideoTaskParameters
+  billing: {
+    state:
+      | 'pending'
+      | 'awaiting_settlement'
+      | 'settled'
+      | 'unknown'
+      | 'recorded'
+    source?: 'wallet' | 'subscription'
+    rate?: {
+      unit: string
+      unit_price_quota?: number
+      seconds?: number
+    }
+    model_ratio?: number
+    group_ratio?: number
+    reserved_quota?: number
+    final_quota?: number
+    refunded_quota?: number
+    additional_quota?: number
+    recorded_quota?: number
+    video_tokens?: number
+  }
 }
 
 // ============================================================================

@@ -10,6 +10,8 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/pkg/cangyuanmusic"
+	"github.com/QuantumNous/new-api/pkg/cangyuanvideo"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -39,6 +41,14 @@ type Pricing struct {
 	PricingVersion         string                                            `json:"pricing_version,omitempty"`
 	ImageResolutionPricing *operation_setting.ImageResolutionPricingMetadata `json:"image_resolution_pricing,omitempty"`
 	VideoTierPricing       *operation_setting.VideoTierPricingMetadata       `json:"video_tier_pricing,omitempty"`
+	MusicPricing           *cangyuanmusic.Spec                               `json:"music_pricing,omitempty"`
+	ContextLength          int                                               `json:"context_length,omitempty"`
+	MaxInputTokens         int                                               `json:"max_input_tokens,omitempty"`
+	MaxOutputTokens        int                                               `json:"max_output_tokens,omitempty"`
+	InputModalities        []string                                          `json:"input_modalities,omitempty"`
+	OutputModalities       []string                                          `json:"output_modalities,omitempty"`
+	Capabilities           []string                                          `json:"capabilities,omitempty"`
+	ReasoningEfforts       []string                                          `json:"reasoning_efforts,omitempty"`
 }
 
 type PricingVendor struct {
@@ -192,6 +202,9 @@ func updatePricing() {
 	}
 
 	modelGroupsMap := make(map[string]*types.Set[string])
+	musicModels := make(map[string]bool)
+	cangyuanModels := make(map[string]bool)
+	otherModels := make(map[string]bool)
 
 	for _, ability := range enableAbilities {
 		modelName := ability.Model
@@ -204,6 +217,13 @@ func updatePricing() {
 			modelGroupsMap[modelName] = groups
 		}
 		groups.Add(ability.Group)
+		if ability.Group == cangyuanmusic.Group && cangyuanmusic.IsChannel(ability.ChannelType, ability.ChannelBaseURL) && cangyuanmusic.Supports(ability.Model) {
+			musicModels[modelName] = true
+		} else if common.IsCangyuanVideoChannel(ability.ChannelType, ability.ChannelBaseURL) {
+			cangyuanModels[modelName] = true
+		} else {
+			otherModels[modelName] = true
+		}
 	}
 
 	//这里使用切片而不是Set，因为一个模型可能支持多个端点类型，并且第一个端点是优先使用端点
@@ -247,6 +267,13 @@ func updatePricing() {
 		}
 	}
 
+	for modelName := range musicModels {
+		if !otherModels[modelName] && !cangyuanModels[modelName] {
+			modelSupportEndpointsStr[modelName] = []string{string(constant.EndpointTypeOpenAIMusic)}
+		} else if !common.StringsContains(modelSupportEndpointsStr[modelName], string(constant.EndpointTypeOpenAIMusic)) {
+			modelSupportEndpointsStr[modelName] = append(modelSupportEndpointsStr[modelName], string(constant.EndpointTypeOpenAIMusic))
+		}
+	}
 	modelSupportEndpointTypes = make(map[string][]constant.EndpointType)
 	for model, endpoints := range modelSupportEndpointsStr {
 		supportedEndpoints := make([]constant.EndpointType, 0)
@@ -302,6 +329,15 @@ func updatePricing() {
 			ModelName:              model,
 			EnableGroup:            groups.Items(),
 			SupportedEndpointTypes: modelSupportEndpointTypes[model],
+		}
+		if common.IsOpenAIGPT63AstraModel(model) {
+			pricing.ContextLength = 1050000
+			pricing.MaxInputTokens = 922000
+			pricing.MaxOutputTokens = 128000
+			pricing.InputModalities = []string{"text", "image"}
+			pricing.OutputModalities = []string{"text"}
+			pricing.Capabilities = []string{"streaming", "function_calling", "vision", "structured_output", "reasoning"}
+			pricing.ReasoningEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 		}
 
 		// 补充模型元数据（描述、标签、供应商、状态）
@@ -360,6 +396,41 @@ func updatePricing() {
 		}
 		if metadata, ok := operation_setting.GetVideoTierPricingMetadata(model, videoBasePrice); ok {
 			pricing.VideoTierPricing = &metadata
+		}
+		if cangyuanModels[model] && !otherModels[model] {
+			if metadata, minimum, ok := cangyuanvideo.PricingMetadata(model); ok {
+				pricing.VideoTierPricing = &metadata
+				pricing.QuotaType = 1
+				pricing.ModelPrice = minimum
+				pricing.ModelRatio = 0
+				pricing.CompletionRatio = 0
+				pricing.BillingMode = ""
+				pricing.BillingExpr = ""
+			}
+		}
+		if musicModels[model] && !otherModels[model] && !cangyuanModels[model] {
+			metadata, _ := cangyuanmusic.Metadata(model)
+			pricing.MusicPricing = metadata
+			pricing.QuotaType = 1
+			pricing.ModelPrice = metadata.Amount
+			for index, tier := range metadata.Tiers {
+				if index == 0 || tier.Amount < pricing.ModelPrice {
+					pricing.ModelPrice = tier.Amount
+				}
+			}
+			pricing.ModelRatio, pricing.CompletionRatio = 0, 0
+			pricing.BillingMode, pricing.BillingExpr = "", ""
+			pricing.Description = metadata.Description
+			pricing.Tags = strings.Trim(strings.TrimSpace(pricing.Tags)+",audio", ",")
+			if metadata.Unit == "input_minute" {
+				pricing.InputModalities = []string{"audio"}
+			} else {
+				pricing.InputModalities = []string{"text"}
+			}
+			if strings.HasPrefix(model, "suno-v6") {
+				pricing.InputModalities = []string{"text", "audio"}
+			}
+			pricing.OutputModalities = []string{"audio"}
 		}
 		pricingMap = append(pricingMap, pricing)
 	}

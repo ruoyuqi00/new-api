@@ -236,7 +236,7 @@ func (r *GeneralOpenAIRequest) GetSystemRoleName() string {
 		if !strings.HasPrefix(r.Model, "o1-mini") && !strings.HasPrefix(r.Model, "o1-preview") {
 			return "developer"
 		}
-	} else if IsOpenAIGPT5Model(r.Model) {
+	} else if IsOpenAIGPT5Model(r.Model) || common.IsOpenAIGPT63AstraModel(r.Model) {
 		return "developer"
 	}
 	return "system"

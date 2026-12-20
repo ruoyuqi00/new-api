@@ -485,7 +485,8 @@ func runLogCleanupTask(ctx context.Context, task *model.SystemTask, runnerID str
 		state.RemainingLogs = state.Remaining
 	}
 
-	if state.UsageDelta == nil {
+	// Rebuild unapplied snapshots so resumed jobs use the current retention policy.
+	if !state.UsageAdjustmentApplied {
 		delta, err := model.AggregateOldConsumeLogDeltas(ctx, payload.TargetTimestamp)
 		if err != nil {
 			failSystemTask(task, runnerID, err)
@@ -496,8 +497,6 @@ func runLogCleanupTask(ctx context.Context, task *model.SystemTask, runnerID str
 			logSystemTaskLockError(ctx, task, err)
 			return
 		}
-	}
-	if !state.UsageAdjustmentApplied {
 		if err := model.ApplyLogCleanupUsageAdjustment(task.TaskID, runnerID, *state.UsageDelta); err != nil {
 			failSystemTask(task, runnerID, err)
 			return

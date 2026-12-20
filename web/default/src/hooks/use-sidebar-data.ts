@@ -41,6 +41,10 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarData } from '@/components/layout/types'
+import {
+  usePendingTicketCount,
+  useUnreadTicketCount,
+} from '@/features/tickets/use-pending-ticket-count'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -51,6 +55,8 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
+  const { data: pendingCount = 0 } = usePendingTicketCount({ poll: true })
+  const { data: unreadCount = 0 } = useUnreadTicketCount(true)
 
   return {
     navGroups: [
@@ -136,6 +142,8 @@ export function useSidebarData(): SidebarData {
             title: t('Ticket Center'),
             url: '/tickets',
             icon: Ticket,
+            badge: unreadCount > 0 ? String(unreadCount) : undefined,
+            badgeLabel: t('Unread replies'),
           },
         ],
       },
@@ -167,6 +175,8 @@ export function useSidebarData(): SidebarData {
             title: t('Support Tickets'),
             url: '/admin-tickets',
             icon: Ticket,
+            badge: pendingCount > 0 ? String(pendingCount) : undefined,
+            badgeLabel: t('Pending tickets'),
           },
           {
             title: t('Redemption Codes'),

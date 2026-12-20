@@ -35,12 +35,23 @@ import {
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
 import { isTokenBasedModel } from '../lib/model-helpers'
+import { musicUnitLabel } from '../lib/music-model'
 import {
   formatPrice,
   formatRequestPrice,
   stripTrailingZeros,
 } from '../lib/price'
+import {
+  getVideoModelCapabilities,
+  getVideoPricingLabelKey,
+  isVideoModel,
+} from '../lib/video-model'
 import type { PricingModel, TokenUnit } from '../types'
+import { AudioPerformanceCell } from './audio-recent-performance'
+import { MusicPrice } from './music-model'
+import { VideoModelSummary } from './video-model-summary'
+import { VideoPriceSummary } from './video-price-summary'
+import { VideoPerformanceCell } from './video-recent-performance'
 
 // ----------------------------------------------------------------------------
 // Pricing Table Columns
@@ -51,6 +62,7 @@ export interface PricingColumnsOptions {
   priceRate?: number
   usdExchangeRate?: number
   showRechargePrice?: boolean
+  showRecentPerformance?: boolean
 }
 
 export function usePricingColumns(
@@ -66,7 +78,7 @@ export function usePricingColumns(
 
   const tokenUnitLabel = tokenUnit === 'K' ? '1K' : '1M'
 
-  return [
+  const columns: ColumnDef<PricingModel>[] = [
     // Model column
     {
       accessorKey: 'model_name',
@@ -82,9 +94,16 @@ export function usePricingColumns(
         return (
           <div className='flex max-w-full min-w-0 items-center gap-2'>
             {modelIcon}
-            <span className='truncate font-mono text-sm font-medium'>
-              {model.model_name}
-            </span>
+            <div className='min-w-0'>
+              <div className='truncate font-mono text-sm font-medium'>
+                {model.model_name}
+              </div>
+              {getVideoModelCapabilities(model) && (
+                <div className='text-muted-foreground mt-1 text-xs'>
+                  <VideoModelSummary model={model} />
+                </div>
+              )}
+            </div>
           </div>
         )
       },
@@ -96,6 +115,20 @@ export function usePricingColumns(
       accessorKey: 'quota_type',
       header: t('Type'),
       cell: ({ row }) => {
+        if (row.original.music_pricing) {
+          return (
+            <span className='text-xs'>
+              {t(musicUnitLabel(row.original.music_pricing))}
+            </span>
+          )
+        }
+        if (isVideoModel(row.original)) {
+          return (
+            <span className='text-xs'>
+              {t(getVideoPricingLabelKey(row.original))}
+            </span>
+          )
+        }
         const isTokenBased =
           row.original.billing_mode !== 'per_call_expr' &&
           row.original.quota_type === QUOTA_TYPE_VALUES.TOKEN
@@ -121,6 +154,26 @@ export function usePricingColumns(
       ),
       cell: ({ row }) => {
         const model = row.original
+        if (model.music_pricing) {
+          return (
+            <MusicPrice
+              model={model}
+              showRechargePrice={showRechargePrice}
+              priceRate={priceRate}
+              usdExchangeRate={usdExchangeRate}
+            />
+          )
+        }
+        if (isVideoModel(model)) {
+          return (
+            <VideoPriceSummary
+              model={model}
+              showRechargePrice={showRechargePrice}
+              priceRate={priceRate}
+              usdExchangeRate={usdExchangeRate}
+            />
+          )
+        }
         const dynamicSummary = getDynamicPricingSummary(model, {
           tokenUnit,
           showRechargePrice,
@@ -275,6 +328,9 @@ export function usePricingColumns(
       header: t('Cached'),
       cell: ({ row }) => {
         const model = row.original
+        if (isVideoModel(model)) {
+          return <span className='text-muted-foreground/30 text-xs'>—</span>
+        }
         const dynamicSummary = getDynamicPricingSummary(model, {
           tokenUnit,
           showRechargePrice,
@@ -438,4 +494,23 @@ export function usePricingColumns(
       enableSorting: false,
     },
   ]
+  if (options.showRecentPerformance) {
+    columns.splice(1, 0, {
+      id: 'recent-performance',
+      header: t('Recent performance'),
+      cell: ({ row }) => {
+        const model = row.original
+        if (isVideoModel(model)) {
+          return <VideoPerformanceCell modelName={model.model_name} />
+        }
+        if (model.music_pricing) {
+          return <AudioPerformanceCell modelName={model.model_name} />
+        }
+        return null
+      },
+      size: 210,
+      enableSorting: false,
+    })
+  }
+  return columns
 }

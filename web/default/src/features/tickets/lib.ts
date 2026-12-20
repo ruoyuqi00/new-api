@@ -1,4 +1,19 @@
-import type { TicketPriority, TicketStatus } from './types'
+import type { TicketCategory, TicketPriority, TicketStatus } from './types'
+
+export const ticketCategories: { value: TicketCategory; label: string }[] = [
+  { value: 'general', label: 'General' },
+  { value: 'model', label: 'Model usage issue' },
+  { value: 'billing', label: 'Billing issue' },
+  { value: 'topup', label: 'Recharge issue' },
+  { value: 'refund', label: 'Manual Refund' },
+  { value: 'account', label: 'Account issue' },
+]
+
+export function ticketCategoryTranslationKey(category: TicketCategory): string {
+  return (
+    ticketCategories.find((item) => item.value === category)?.label ?? 'General'
+  )
+}
 
 export function ticketStatusTranslationKey(status: TicketStatus): string {
   switch (status) {

@@ -434,3 +434,20 @@ func TestValidateYucoreMediaRequestUsesReportedCapabilities(t *testing.T) {
 	_, _, err = ValidateYucoreMediaRequest(selected, "image-to-image", 1, 2)
 	require.ErrorContains(t, err, "supports at most 1 reference image")
 }
+
+func TestValidateYucoreMediaRequestAllowsConfiguredStudioImageBatchLimit(t *testing.T) {
+	selected := YucoreMediaCatalogModel{
+		Id:       "image-batch",
+		Kind:     YucoreMediaKindImage,
+		Modes:    []string{"text-to-image"},
+		Counts:   []int{1, 2, 4, 8, 10},
+		MaxCount: 3,
+	}
+
+	_, count, err := ValidateYucoreMediaRequest(selected, "text-to-image", 3, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count)
+
+	_, _, err = ValidateYucoreMediaRequest(selected, "text-to-image", 5, 0)
+	require.ErrorContains(t, err, "does not support count 5")
+}

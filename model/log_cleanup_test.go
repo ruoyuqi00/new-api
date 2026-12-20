@@ -31,6 +31,43 @@ func TestAggregateOldConsumeLogDeltasIgnoresNewAndNonConsumeRows(t *testing.T) {
 	assert.Equal(t, map[int]int64{21: 150, 22: 75}, delta.ChannelQuota)
 }
 
+func TestLogCleanupPreservesUser49ConsumptionAndStatistics(t *testing.T) {
+	truncateTables(t)
+
+	now := common.GetTimestamp()
+	cutoff := now - 100
+	logs := []Log{
+		{UserId: 49, CreatedAt: cutoff - 2, Type: LogTypeConsume, Quota: 400},
+		{UserId: 50, CreatedAt: cutoff - 1, Type: LogTypeConsume, Quota: 600},
+	}
+	require.NoError(t, LOG_DB.Create(&logs).Error)
+	require.NoError(t, DB.Create(&[]QuotaData{
+		{UserID: 49, CreatedAt: cutoff - 2, Count: 1, Quota: 400},
+		{UserID: 50, CreatedAt: cutoff - 1, Count: 1, Quota: 600},
+	}).Error)
+
+	delta, err := AggregateOldConsumeLogDeltas(t.Context(), cutoff)
+	require.NoError(t, err)
+	assert.NotContains(t, delta.UserQuota, 49)
+	assert.Equal(t, int64(600), delta.UserQuota[50])
+
+	deletedLogs, err := DeleteOldLogBatch(t.Context(), cutoff, 100)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), deletedLogs)
+	deletedQuotaData, err := DeleteOldQuotaDataBatch(t.Context(), cutoff, 100)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), deletedQuotaData)
+
+	var retainedLogs []Log
+	require.NoError(t, LOG_DB.Find(&retainedLogs).Error)
+	require.Len(t, retainedLogs, 1)
+	assert.Equal(t, 49, retainedLogs[0].UserId)
+	var retainedQuotaData []QuotaData
+	require.NoError(t, DB.Find(&retainedQuotaData).Error)
+	require.Len(t, retainedQuotaData, 1)
+	assert.Equal(t, 49, retainedQuotaData[0].UserID)
+}
+
 func TestDeleteOldQuotaDataBatchAndPruneCache(t *testing.T) {
 	truncateTables(t)
 

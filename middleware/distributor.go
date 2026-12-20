@@ -45,6 +45,14 @@ func Distribute() func(c *gin.Context) {
 			abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))
 			return
 		}
+		imageRequirements, imageRequirementsErr := imageSelectionRequirementsForRequest(c.Request.URL.Path, modelRequest)
+		if imageRequirementsErr != nil {
+			abortWithOpenAiMessage(c, http.StatusBadRequest, imageRequirementsErr.Error(), types.ErrorCodeInvalidRequest)
+			return
+		}
+		if imageRequirements != nil {
+			common.SetContextKey(c, constant.ContextKeyImageSelectionRequirements, imageRequirements)
+		}
 		if ok {
 			id, err := strconv.Atoi(channelId.(string))
 			if err != nil {
@@ -58,6 +66,10 @@ func Distribute() func(c *gin.Context) {
 			}
 			if channel.Status != common.ChannelStatusEnabled {
 				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorChannelDisabled))
+				return
+			}
+			if imageRequirements != nil && !model.ChannelSupportsImageRequest(channel, modelRequest.Model, *imageRequirements) {
+				abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no channel supports the requested image dimensions", types.ErrorCodeModelNotFound)
 				return
 			}
 		} else {
@@ -90,11 +102,6 @@ func Distribute() func(c *gin.Context) {
 				}
 				var selectGroup string
 				usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
-				imageRequirements, imageRequirementsErr := imageSelectionRequirementsForRequest(c.Request.URL.Path, modelRequest)
-				if imageRequirementsErr != nil {
-					abortWithOpenAiMessage(c, http.StatusBadRequest, imageRequirementsErr.Error(), types.ErrorCodeInvalidRequest)
-					return
-				}
 				// check path is /pg/chat/completions
 				if strings.HasPrefix(c.Request.URL.Path, "/pg/chat/completions") {
 					playgroundRequest := &dto.PlayGroundRequest{}
@@ -124,7 +131,7 @@ func Distribute() func(c *gin.Context) {
 					}
 					selectedByAffinity = true
 				} else {
-					channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup)
+					channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup, imageRequirements)
 					channelContextReady = channel != nil
 				}
 				if channel == nil && affinityFound {
@@ -470,6 +477,16 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		}
 		c.Set("platform", string(constant.TaskPlatformSuno))
 		c.Set("relay_mode", relayMode)
+	} else if strings.HasPrefix(c.Request.URL.Path, "/v1/music/") && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
+		shouldSelectChannel = false
+		modelRequest.Model = getTaskOriginModelName(c)
+	} else if c.Request.URL.Path == "/v1/music" || c.Request.URL.Path == "/v1/music/quote" || (c.Request.Method == http.MethodPost && c.Request.URL.Path == "/v1/audio/voices") {
+		req, err := getModelFromRequest(c)
+		if err != nil {
+			return nil, false, err
+		}
+		modelRequest = *req
+		c.Set("platform", string(constant.TaskPlatformMusic))
 	} else if strings.Contains(c.Request.URL.Path, "/v1/videos/") && strings.HasSuffix(c.Request.URL.Path, "/remix") {
 		relayMode := relayconstant.RelayModeVideoSubmit
 		c.Set("relay_mode", relayMode)

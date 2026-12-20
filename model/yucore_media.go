@@ -30,6 +30,11 @@ const (
 	YucoreMediaTaskStatusFailed     = "failed"
 	YucoreMediaTaskStatusCanceled   = "canceled"
 
+	// Native upstream requests are kept small and split into sequential batches.
+	// The total task limits are runtime settings, so operators can choose them.
+	maxNativeImageBatchSize   = 4
+	YucoreMediaUnlimitedCount = -1
+
 	YucoreMediaAdapterMock             = "mock"
 	YucoreMediaAdapterOpenAICompatible = "openai-compatible"
 	YucoreMediaAdapterYuAPIChannel     = "yuapi-channel"
@@ -209,6 +214,30 @@ func getYucoreMediaOptionBool(key string, envKey string, fallback bool) bool {
 	default:
 		return common.GetEnvOrDefaultBool(envKey, fallback)
 	}
+}
+
+func YucoreMediaCountLimit(kind string) int {
+	if strings.EqualFold(strings.TrimSpace(kind), "video") {
+		return getYucoreMediaOptionInt("yucore_media.max_video_count", "YUCORE_MEDIA_MAX_VIDEO_COUNT", 0)
+	}
+	return getYucoreMediaOptionInt("yucore_media.max_image_count", "YUCORE_MEDIA_MAX_IMAGE_COUNT", 0)
+}
+
+func YucoreMediaConfiguredCount(kind string) int {
+	if limit := YucoreMediaCountLimit(kind); limit > 0 {
+		return limit
+	}
+	return YucoreMediaUnlimitedCount
+}
+
+func validateYucoreMediaTaskCount(task *YucoreMediaTask) error {
+	if task == nil {
+		return errors.New("media task is required")
+	}
+	if limit := YucoreMediaCountLimit(task.Kind); limit > 0 && task.Count > limit {
+		return fmt.Errorf("%s task count %d exceeds the configured maximum %d", task.Kind, task.Count, limit)
+	}
+	return nil
 }
 
 func getYucoreMediaAdapterConfig() yucoreMediaAdapterConfig {
@@ -684,12 +713,6 @@ func normalizeYucoreMediaTask(task *YucoreMediaTask) {
 		task.Format = "png"
 	}
 	if task.Count <= 0 {
-		task.Count = 1
-	}
-	if task.Count > 10 {
-		task.Count = 10
-	}
-	if task.Kind == "video" {
 		task.Count = 1
 	}
 	if task.Status == "" {
@@ -1603,6 +1626,7 @@ func yucoreMediaUAGModelRow(row map[string]any, config yucoreMediaAdapterConfig)
 		model["stream_modes"] = []string{"poll"}
 		model["style_presets"] = []string{"auto", "cinematic", "commercial", "realistic"}
 		model["counts"] = []int{1}
+		model["max_count"] = YucoreMediaConfiguredCount("video")
 		model["input_limits"] = map[string]any{
 			"max_prompt_chars":     1800,
 			"max_reference_images": 3,
@@ -1619,6 +1643,7 @@ func yucoreMediaUAGModelRow(row map[string]any, config yucoreMediaAdapterConfig)
 	model["stream_modes"] = []string{"final"}
 	model["style_presets"] = []string{"auto", "commercial", "product", "editorial", "realistic"}
 	model["counts"] = []int{1, 2, 4}
+	model["max_count"] = YucoreMediaConfiguredCount("image")
 	model["input_limits"] = map[string]any{
 		"max_prompt_chars":     4000,
 		"max_reference_images": 8,
@@ -2193,9 +2218,44 @@ func yucoreMediaTaskImageDimensions(task *YucoreMediaTask) (int, int) {
 }
 
 func runOpenAICompatibleYucoreImageTask(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability) error {
+	requestedCount := max(task.Count, 1)
+	assets := make([]YucoreMediaAsset, 0, requestedCount)
+	remaining := requestedCount
+	batchLimit := 1
+	if yucoreMediaCapabilityAllowsParameter(capability, "n") {
+		batchLimit = maxNativeImageBatchSize
+	}
+	for remaining > 0 {
+		batchSize := min(remaining, batchLimit)
+		batchTask := *task
+		batchTask.Count = batchSize
+		batchAssets, err := requestOpenAICompatibleImageAssets(&batchTask, config, capability)
+		if err != nil {
+			return fmt.Errorf("image batch failed after %d of %d assets: %w", len(assets), requestedCount, err)
+		}
+		if len(batchAssets) != batchSize {
+			return fmt.Errorf("image batch returned %d of %d requested assets", len(batchAssets), batchSize)
+		}
+		assets = append(assets, batchAssets...)
+		remaining -= batchSize
+
+		progress := 24 + int(float64(requestedCount-remaining)*72/float64(requestedCount))
+		if progress > 96 {
+			progress = 96
+		}
+		task.Progress = progress
+		task.UpdatedTime = common.GetTimestamp()
+		_ = DB.Model(task).Select("progress", "updated_time").Updates(task).Error
+	}
+
+	reindexYucoreMediaAssets(task, assets)
+	return settleYucoreMediaTaskWithAssets(task, assets)
+}
+
+func requestOpenAICompatibleImageAssets(task *YucoreMediaTask, config yucoreMediaAdapterConfig, capability YucoreMediaModelCapability) ([]YucoreMediaAsset, error) {
 	endpoint, err := yucoreMediaOpenAIURL(config.BaseURL, capability.CreatePath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	body := map[string]any{
@@ -2237,11 +2297,11 @@ func runOpenAICompatibleYucoreImageTask(task *YucoreMediaTask, config yucoreMedi
 
 	rawBody, err := common.Marshal(body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(rawBody))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+config.APIKey)
@@ -2252,23 +2312,23 @@ func runOpenAICompatibleYucoreImageTask(task *YucoreMediaTask, config yucoreMedi
 	client := &http.Client{Timeout: time.Duration(config.TimeoutSeconds) * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("YuCore media upstream returned %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		return nil, fmt.Errorf("YuCore media upstream returned %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
 	}
 
 	var payload openAICompatibleImageResponse
 	if err := common.Unmarshal(respBody, &payload); err != nil {
-		return err
+		return nil, err
 	}
 	if payload.Error != nil && payload.Error.Message != "" {
-		return errors.New(payload.Error.Message)
+		return nil, errors.New(payload.Error.Message)
 	}
 	assets := make([]YucoreMediaAsset, 0, max(task.Count, 1))
 	for index, item := range payload.Data {
@@ -2280,9 +2340,18 @@ func runOpenAICompatibleYucoreImageTask(task *YucoreMediaTask, config yucoreMedi
 		}
 	}
 	if len(assets) == 0 {
-		return errors.New("YuCore media upstream returned no image assets")
+		return nil, errors.New("YuCore media upstream returned no image assets")
 	}
-	return settleYucoreMediaTaskWithAssets(task, assets)
+	return assets, nil
+}
+
+func reindexYucoreMediaAssets(task *YucoreMediaTask, assets []YucoreMediaAsset) {
+	for index := range assets {
+		assets[index].Id = fmt.Sprintf("%s_asset_%d", task.TaskId, index)
+		assets[index].Url = fmt.Sprintf("/api/yucore/media/tasks/%s/assets/%d", task.TaskId, index)
+		assets[index].ThumbUrl = assets[index].Url
+		assets[index].Label = fmt.Sprintf("%s result %d", task.ModelId, index+1)
+	}
 }
 
 func RunYucoreMediaTask(taskId int) {
@@ -2339,6 +2408,9 @@ func CreateYucoreMediaTask(task *YucoreMediaTask) error {
 
 func CreateYucoreMediaTaskWithHeaders(task *YucoreMediaTask, upstreamHeaders YucoreMediaUAGProxyHeaders) error {
 	normalizeYucoreMediaTask(task)
+	if err := validateYucoreMediaTaskCount(task); err != nil {
+		return err
+	}
 	adapter, err := resolveYucoreMediaTaskAdapter(task)
 	if err != nil {
 		return err

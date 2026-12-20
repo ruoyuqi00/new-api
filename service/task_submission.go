@@ -24,6 +24,10 @@ func IsMoonTaskSubmission(info *relaycommon.RelayInfo) bool {
 	return err == nil && strings.EqualFold(parsed.Hostname(), "moon.sixai.cc")
 }
 
+func UsesDurableTaskBilling(info *relaycommon.RelayInfo) bool {
+	return IsMoonTaskSubmission(info) || (info != nil && info.TaskRelayInfo != nil && info.Action == constant.TaskActionMusic) || (info != nil && info.ChannelMeta != nil && common.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl))
+}
+
 // PersistTaskSubmissionIntent records the frozen task and billing context
 // before any upstream request may be written. A request may refresh its own
 // pending intent while retrying an explicit rejection; another request may not
@@ -186,7 +190,7 @@ func DeleteTaskSubmissionIntent(info *relaycommon.RelayInfo) error {
 		if existing.SubmissionStage == nil || (*existing.SubmissionStage != model.TaskSubmissionStagePreWrite && *existing.SubmissionStage != model.TaskSubmissionStageRejected) {
 			return ErrTaskSubmissionMayHaveBeenSent
 		}
-		existing.FailReason = "Moon submission rejected"
+		existing.FailReason = "Task submission rejected"
 		return settleMoonTaskBilling(context.Background(), &existing, 0, false)
 	}
 	result := model.DB.Where("submission_key = ? AND submission_billing_state = ? AND submission_stage IN ?", info.PublicTaskID, model.TaskSubmissionBillingPending, []model.TaskSubmissionStage{model.TaskSubmissionStagePreWrite, model.TaskSubmissionStageRejected}).
@@ -212,7 +216,8 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 	submissionKey := info.PublicTaskID
 	billingState := model.TaskSubmissionBillingPending
 	task := model.InitTask(platform, info)
-	if IsMoonTaskSubmission(info) {
+	if UsesDurableTaskBilling(info) {
+		task.PrivateData.CangyuanVideo = common.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)
 		task.Lifecycle = model.TaskLifecycleMoonV1
 		task.PrivateData.Key = info.ApiKey
 	}
@@ -229,6 +234,10 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 		task.PrivateData.TokenId = 0
 	}
 	task.PrivateData.NodeName = common.NodeName
+	task.PrivateData.VideoParameters = info.VideoParameters
+	task.PrivateData.VideoRate = info.VideoRate
+	task.PrivateData.CangyuanQuotedQuota = info.CangyuanQuotedQuota
+	task.PrivateData.CangyuanMeterUnitPrice = info.CangyuanMeterUnitPrice
 	task.PrivateData.BillingContext = &model.TaskBillingContext{
 		ModelPrice:      info.PriceData.ModelPrice,
 		GroupRatio:      info.PriceData.GroupRatioInfo.GroupRatio,
@@ -241,7 +250,7 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 	task.Data = taskData
 	task.Action = info.Action
 	if task.Lifecycle == model.TaskLifecycleMoonV1 {
-		task.Data, _ = common.Marshal(task.ToOpenAIVideo())
+		task.Data = moonPublicTaskData(task)
 	}
 	return task
 }

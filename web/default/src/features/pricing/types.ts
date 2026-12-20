@@ -38,6 +38,7 @@ export type VideoTierPricePoint = {
 }
 
 export type VideoTierPricingMetadata = {
+  includes_reference_video_seconds?: boolean
   billing_unit: VideoBillingUnit
   inherited: boolean
   tiers: string[]
@@ -51,6 +52,27 @@ export type ImageResolutionPricingMetadata = {
   default_tier: ImageResolutionTier
   prices: Record<ImageResolutionTier, number>
   alias_minimum_tier?: ImageResolutionTier
+}
+
+export type MusicPricingMetadata = {
+  description: string
+  unit: 'task' | 'duration_tier' | 'input_minute'
+  amount: number
+  tiers?: { seconds: string; format?: string; amount: number }[]
+  parameters: Record<
+    string,
+    {
+      type: string
+      required?: boolean
+      min?: number
+      max?: number
+      minLength?: number
+      maxLength?: number
+      options?: string[]
+      default?: string | number | boolean
+    }
+  >
+  example: Record<string, unknown>
 }
 
 export type PricingModel = {
@@ -84,12 +106,15 @@ export type PricingModel = {
   pricing_version?: string
   image_resolution_pricing?: ImageResolutionPricingMetadata
   video_tier_pricing?: VideoTierPricingMetadata
+  music_pricing?: MusicPricingMetadata
   /**
    * Optional model metadata fields reserved for backend-provided catalog data.
    * Keep them data-driven; do not synthesize display values on the client.
    */
   context_length?: number
+  max_input_tokens?: number
   max_output_tokens?: number
+  reasoning_efforts?: string[]
   knowledge_cutoff?: string
   release_date?: string
   parameter_count?: string

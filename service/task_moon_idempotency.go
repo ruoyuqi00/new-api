@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -34,7 +35,7 @@ type moonVideoIdempotencyOwner struct {
 // RequireMoonVideoIdempotencyOwner also guards a retry that selects Moon after
 // the controller initially selected a different provider.
 func RequireMoonVideoIdempotencyOwner(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskError {
-	if !IsMoonTaskSubmission(info) {
+	if !IsMoonTaskSubmission(info) && c.GetString("platform") != string(constant.TaskPlatformMusic) {
 		return nil
 	}
 	value, ok := c.Get(moonVideoIdempotencyOwnerContextKey)
@@ -44,14 +45,14 @@ func RequireMoonVideoIdempotencyOwner(c *gin.Context, info *relaycommon.RelayInf
 			return nil
 		}
 	}
-	return TaskErrorWrapperLocal(errors.New("Moon video submission requires an owned idempotency identity"), "idempotency_required", http.StatusConflict)
+	return TaskErrorWrapperLocal(errors.New("Task submission requires an owned idempotency identity"), "idempotency_required", http.StatusConflict)
 }
 
 // BeginMoonVideoIdempotency must run before task reservation or submission.
 // A non-nil replay is terminal for this HTTP request, including when its first
 // owner crashed before inserting the task. It must never enter the retry loop.
 func BeginMoonVideoIdempotency(c *gin.Context, info *relaycommon.RelayInfo) (*MoonVideoIdempotencyReplay, *dto.TaskError) {
-	if !IsMoonTaskSubmission(info) {
+	if !IsMoonTaskSubmission(info) && c.GetString("platform") != string(constant.TaskPlatformMusic) {
 		return nil, nil
 	}
 	if info.TaskRelayInfo == nil || info.UserId <= 0 {
@@ -89,12 +90,18 @@ func BeginMoonVideoIdempotency(c *gin.Context, info *relaycommon.RelayInfo) (*Mo
 		return nil, TaskErrorWrapperLocal(errors.New("invalid video request JSON"), "invalid_request", http.StatusBadRequest)
 	}
 	operation := "create"
+	if c.GetString("platform") == string(constant.TaskPlatformMusic) {
+		operation = "music"
+	}
 	if strings.HasSuffix(c.Request.URL.Path, "/remix") {
 		operation = c.Request.URL.Path
 	}
 	canonical, err := common.Marshal([]any{operation, normalized})
 	if err != nil {
 		return nil, TaskErrorWrapperLocal(errors.New("invalid video request JSON"), "invalid_request", http.StatusBadRequest)
+	}
+	if operation == "music" {
+		key = "music\x00" + key
 	}
 	keyHash := sha256.Sum256([]byte(key))
 	digest := sha256.Sum256(canonical)

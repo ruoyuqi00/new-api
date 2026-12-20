@@ -152,6 +152,9 @@ func CreateYucoreCanvasAgentRun(run *YucoreCanvasAgentRun) error {
 func CreateYucoreCanvasAgentExecution(run *YucoreCanvasAgentRun, task *YucoreMediaTask, upstreamHeaders YucoreMediaUAGProxyHeaders) error {
 	normalizeYucoreCanvasAgentRun(run)
 	normalizeYucoreMediaTask(task)
+	if err := validateYucoreMediaTaskCount(task); err != nil {
+		return err
+	}
 	adapter, err := resolveYucoreMediaTaskAdapter(task)
 	if err != nil {
 		return err

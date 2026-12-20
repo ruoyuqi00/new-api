@@ -254,12 +254,20 @@ func (m Properties) Value() (driver.Value, error) {
 }
 
 type TaskPrivateData struct {
-	Key                       string `json:"key,omitempty"`
-	UpstreamTaskID            string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
-	ResultURL                 string `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
-	MoonResultAvailable       bool   `json:"moon_result_available,omitempty"`
-	MoonTotalTokens           int    `json:"moon_total_tokens,omitempty"`
-	MoonSubscriptionResetTime *int64 `json:"moon_subscription_reset_time,omitempty"`
+	VideoParameters           *dto.VideoTaskParameters `json:"video_parameters,omitempty"`
+	VideoOutput               *dto.VideoTaskParameters `json:"video_output,omitempty"`
+	VideoRate                 *dto.VideoTaskRate       `json:"video_rate,omitempty"`
+	MusicAssets               *[]string                `json:"music_assets,omitempty"`
+	CangyuanVideo             bool                     `json:"cangyuan_video,omitempty"`
+	CangyuanFinalQuota        *int                     `json:"cangyuan_final_quota,omitempty"`
+	CangyuanQuotedQuota       *int                     `json:"cangyuan_quoted_quota,omitempty"`
+	CangyuanMeterUnitPrice    *float64                 `json:"cangyuan_meter_unit_price,omitempty"`
+	Key                       string                   `json:"key,omitempty"`
+	UpstreamTaskID            string                   `json:"upstream_task_id,omitempty"` // 上游真实 task ID
+	ResultURL                 string                   `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
+	MoonResultAvailable       bool                     `json:"moon_result_available,omitempty"`
+	MoonTotalTokens           int                      `json:"moon_total_tokens,omitempty"`
+	MoonSubscriptionResetTime *int64                   `json:"moon_subscription_reset_time,omitempty"`
 	// 计费上下文：用于异步退款/差额结算（轮询阶段读取）
 	BillingSource  string              `json:"billing_source,omitempty"`  // "wallet" 或 "subscription"
 	SubscriptionId int                 `json:"subscription_id,omitempty"` // 订阅 ID，用于订阅退款
@@ -780,7 +788,22 @@ func (t *Task) ToOpenAIVideo() *dto.OpenAIVideo {
 	openAIVideo.SetProgressStr(t.Progress)
 	openAIVideo.CreatedAt = t.CreatedAt
 	openAIVideo.CompletedAt = t.UpdatedAt
-	if t.Lifecycle == TaskLifecycleMoonV1 {
+	if t.PrivateData.CangyuanVideo {
+		if t.Status == TaskStatusNotStart {
+			openAIVideo.Status = dto.VideoStatusQueued
+		}
+		if t.Status != TaskStatusSuccess && t.Status != TaskStatusFailure {
+			openAIVideo.CompletedAt = 0
+		}
+		if t.Status == TaskStatusSuccess && t.PrivateData.ResultURL != "" {
+			localURL := fmt.Sprintf("%s/v1/videos/%s/content", system_setting.GetAPIAddress(), t.TaskID)
+			openAIVideo.VideoURL = localURL
+			openAIVideo.Data = []dto.OpenAIVideoFile{{URL: localURL}}
+		}
+		if t.Status == TaskStatusFailure {
+			openAIVideo.Error = &dto.OpenAIVideoError{Code: "video_failed", Message: "Video generation failed"}
+		}
+	} else if t.Lifecycle == TaskLifecycleMoonV1 {
 		if t.Status == TaskStatusSuccess {
 			openAIVideo.SetMetadata("url", fmt.Sprintf("%s/v1/videos/%s/content", system_setting.ServerAddress, t.TaskID))
 		}

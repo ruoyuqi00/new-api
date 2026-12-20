@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/setting/reasoning"
 	"github.com/samber/lo"
 )
 
@@ -376,6 +377,17 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 	}
 	if req.MaxTokens != nil || req.MaxCompletionTokens != nil {
 		out.MaxOutputTokens = lo.ToPtr(maxOutputTokens)
+	}
+	_, baseModel := reasoning.ParseOpenAIReasoningEffortFromModelSuffix(req.Model)
+	if common.IsOpenAIGPT63AstraModel(baseModel) {
+		if req.MaxCompletionTokens != nil {
+			out.MaxOutputTokens = req.MaxCompletionTokens
+		}
+		out.Temperature = nil
+		out.TopP = nil
+		if tier := common.JsonRawMessageToString(req.ServiceTier); tier == "fast" || tier == "priority" {
+			out.ServiceTier = tier
+		}
 	}
 
 	if req.ReasoningEffort != "" {

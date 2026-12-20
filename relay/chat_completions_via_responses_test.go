@@ -101,3 +101,66 @@ func TestChatCompletionsViaResponsesAppliesChannelOutputLimitPolicy(t *testing.T
 		})
 	}
 }
+
+func TestAstraFastTierSurvivesChatToResponsesRelay(t *testing.T) {
+	service.InitHttpClient()
+	const modelName = "gpt-6.3-astra"
+	for _, test := range []struct {
+		name          string
+		tier          string
+		enabled       bool
+		wantTier      string
+		processedTier string
+	}{
+		{"fast enabled", `"fast"`, true, "fast", "priority"},
+		{"priority alias", `"priority"`, true, "priority", "default"},
+		{"passthrough disabled", `"fast"`, false, "", "default"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				assert.NoError(t, common.DecodeJson(r.Body, &body))
+				assert.Equal(t, "/v1/responses", r.URL.Path)
+				if test.wantTier == "" {
+					assert.NotContains(t, body, "service_tier")
+				} else {
+					assert.Equal(t, test.wantTier, body["service_tier"])
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"resp_test","status":"completed","model":"gpt-6.3-astra","service_tier":"` + test.processedTier + `","output":[],"usage":{"input_tokens":3,"output_tokens":2,"total_tokens":5}}`))
+			}))
+			t.Cleanup(server.Close)
+
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			request := &dto.GeneralOpenAIRequest{
+				Model:       modelName,
+				Messages:    []dto.Message{{Role: "user", Content: "hello"}},
+				ServiceTier: []byte(test.tier),
+			}
+			info := &relaycommon.RelayInfo{
+				OriginModelName: modelName,
+				RelayMode:       relayconstant.RelayModeChatCompletions,
+				RelayFormat:     types.RelayFormatOpenAI,
+				ChannelMeta: &relaycommon.ChannelMeta{
+					ChannelType:          constant.ChannelTypeOpenAI,
+					ApiType:              constant.APITypeOpenAI,
+					ChannelBaseUrl:       server.URL,
+					ApiKey:               "test-key",
+					UpstreamModelName:    modelName,
+					ChannelOtherSettings: dto.ChannelOtherSettings{AllowServiceTier: test.enabled},
+				},
+			}
+			adaptor := &openaichannel.Adaptor{}
+			adaptor.Init(info)
+			usage, relayErr := chatCompletionsViaResponses(c, info, adaptor, request)
+			require.Nil(t, relayErr)
+			require.NotNil(t, usage)
+			assert.Equal(t, 5, usage.TotalTokens)
+			var response dto.OpenAITextResponse
+			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+			assert.Equal(t, test.processedTier, response.ServiceTier)
+		})
+	}
+}

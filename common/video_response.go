@@ -1,5 +1,27 @@
 package common
 
+import (
+	"net/url"
+	"strings"
+
+	"github.com/QuantumNous/new-api/constant"
+)
+
+func IsCangyuanVideoChannel(channelType int, baseURL string) bool {
+	if channelType != constant.ChannelTypeSora {
+		return false
+	}
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil || (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Port() != "" && parsed.Port() != "443") {
+		return false
+	}
+	switch strings.ToLower(parsed.Hostname()) {
+	case "direct-api.cangyuansuanli.cn", "ai.cangyuansuanli.cn":
+		return true
+	}
+	return false
+}
+
 // SanitizeVideoTaskResponse removes upstream-only fields before a video task
 // response is stored or returned to clients.
 func SanitizeVideoTaskResponse(body []byte, publicTaskID string) []byte {

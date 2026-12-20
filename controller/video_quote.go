@@ -29,7 +29,8 @@ func VideoQuote(c *gin.Context) {
 	}
 	info.InitChannelMeta(c)
 	base, _ := url.Parse(info.ChannelBaseUrl)
-	if base == nil || !strings.EqualFold(base.Hostname(), "moon.sixai.cc") {
+	cangyuan := common.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)
+	if !cangyuan && (base == nil || !strings.EqualFold(base.Hostname(), "moon.sixai.cc")) {
 		respondTaskError(c, service.TaskErrorWrapperLocal(errors.New("video quote is unavailable for this model"), "quote_unsupported", http.StatusBadRequest))
 		return
 	}
@@ -42,6 +43,34 @@ func VideoQuote(c *gin.Context) {
 	info.UpstreamModelName = info.OriginModelName
 	if err := helper.ModelMappedHelper(c, info, nil); err != nil {
 		respondTaskError(c, service.TaskErrorWrapperLocal(errors.New("video quote model mapping failed"), "model_mapping_failed", http.StatusBadRequest))
+		return
+	}
+	if cangyuan {
+		quote, taskErr := adaptor.CangyuanQuote(c, info)
+		if taskErr != nil {
+			respondTaskError(c, taskErr)
+			return
+		}
+		group := helper.HandleGroupRatio(c, info)
+		quota, err := common.QuotaRoundStrict(quote.Amount * common.QuotaPerUnit * group.GroupRatio)
+		if err != nil {
+			respondTaskError(c, service.TaskErrorWrapperLocal(errors.New("video quote is out of range"), "quote_failed", http.StatusBadRequest))
+			return
+		}
+		response := gin.H{
+			"model": info.OriginModelName, "currency": "credits", "billing_unit": quote.Rate.Unit,
+			"resolution": quote.Resolution, "seconds": quote.Rate.Seconds,
+			"total_credits":  float64(quota) / common.QuotaPerUnit,
+			"reserved_quota": quota, "quota_per_credit": common.QuotaPerUnit,
+			"with_reference_video": quote.HasReferenceVideo, "reservation_is_estimate": quote.Estimate,
+		}
+		if quote.Rate.Unit != "recorded_usage" {
+			response["unit_price"] = quote.UnitPrice * group.GroupRatio
+		}
+		if quote.Rate.Unit == string(operation_setting.VideoBillingUnitPerSecond) && !quote.Estimate {
+			response["billable_seconds"] = quote.Rate.Seconds
+		}
+		c.JSON(http.StatusOK, response)
 		return
 	}
 	info.PriceData, err = helper.ModelPriceHelperPerCall(c, info)

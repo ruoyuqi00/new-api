@@ -251,6 +251,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		RequestPath: c.Request.URL.Path,
 		Retry:       common.GetPointer(0),
 	}
+	if requirements, _ := common.GetContextKey(c, constant.ContextKeyImageSelectionRequirements); requirements != nil {
+		retryParam.ImageRequirements, _ = requirements.(*model.ImageSelectionRequirements)
+	}
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
 	gatewayRetry := newGPTGatewayRetry()
@@ -458,6 +461,10 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 	if retryChannelID := retryParam.TakeRetryChannelID(); retryChannelID > 0 {
 		channel, err = model.CacheGetChannel(retryChannelID)
 		if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled {
+			retryParam.SkipChannelID(retryChannelID)
+			return getChannel(c, info, retryParam)
+		}
+		if retryParam.ImageRequirements != nil && !model.ChannelSupportsImageRequest(channel, retryParam.ModelName, *retryParam.ImageRequirements) {
 			retryParam.SkipChannelID(retryChannelID)
 			return getChannel(c, info, retryParam)
 		}
@@ -784,6 +791,9 @@ func RelayTask(c *gin.Context) {
 	var taskErr *dto.TaskError
 	initialChannelMeta := relayInfo.ChannelMeta
 	relayInfo.InitChannelMeta(c)
+	if c.GetString("platform") == string(constant.TaskPlatformMusic) {
+		relayInfo.Platform = constant.TaskPlatformMusic
+	}
 	replay, beginErr := service.BeginMoonVideoIdempotency(c, relayInfo)
 	relayInfo.ChannelMeta = initialChannelMeta
 	if beginErr != nil {
@@ -793,7 +803,11 @@ func RelayTask(c *gin.Context) {
 	}
 	if replay != nil {
 		service.ReleaseCurrentChannelPoolLease(c)
-		respondMoonVideoReplay(c, replay)
+		if relayInfo.Platform == constant.TaskPlatformMusic {
+			respondMusicReplay(c, replay)
+		} else {
+			respondMoonVideoReplay(c, replay)
+		}
 		return
 	}
 	defer func() {
@@ -875,7 +889,7 @@ func RelayTask(c *gin.Context) {
 		}
 		service.ReleaseCurrentChannelPoolLease(c)
 
-		if !shouldRetryTaskRelay(c, channel.Id, taskErr, common.RetryTimes-retryParam.GetRetry()) {
+		if relayInfo.Platform == constant.TaskPlatformMusic || common.IsCangyuanVideoChannel(channel.Type, channel.GetBaseURL()) || !shouldRetryTaskRelay(c, channel.Id, taskErr, common.RetryTimes-retryParam.GetRetry()) {
 			break
 		}
 		prepareRelayRetry(c, retryParam, channel.Id, !taskErr.LocalError)
@@ -894,6 +908,8 @@ func RelayTask(c *gin.Context) {
 			taskErr = service.TaskErrorWrapperLocal(errors.New("task submission state could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
 				WithSubmissionState(dto.TaskSubmissionAccepted)
 			setUnknownTaskSubmissionData(taskErr, relayInfo.PublicTaskID)
+		} else if result.Platform == constant.TaskPlatformMusic && c.GetBool("music_wait") {
+			respondMusicWait(c, relayInfo.UserId, relayInfo.PublicTaskID)
 		} else if commitErr := result.CommitResponse(c); commitErr != nil {
 			common.SysError(fmt.Sprintf("commit successful task submission response failed (task_id=%s)", relayInfo.PublicTaskID))
 		}

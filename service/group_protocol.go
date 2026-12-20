@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/cangyuanmusic"
 )
 
 const (
@@ -103,6 +104,11 @@ func BuildGroupProtocolMetadata(abilities []model.AbilityWithChannel) map[string
 		if _, ok := capabilitiesByGroup[groupName]; !ok {
 			capabilitiesByGroup[groupName] = make(groupProtocolAccumulator)
 			familiesByGroup[groupName] = make(map[string]bool)
+		}
+		if groupName == cangyuanmusic.Group && cangyuanmusic.IsChannel(ability.ChannelType, ability.ChannelBaseURL) && cangyuanmusic.Supports(ability.Model) {
+			familiesByGroup[groupName]["other"] = true
+			capabilitiesByGroup[groupName].add(groupProtocolOther, "/v1/music")
+			continue
 		}
 		familiesByGroup[groupName][groupModelFamily(ability.ChannelType, ability.Model)] = true
 

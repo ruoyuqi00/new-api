@@ -59,7 +59,7 @@ func (r *moonTaskReservation) Refund(c *gin.Context) {
 	if task.SubmissionStage == nil || (*task.SubmissionStage != model.TaskSubmissionStagePreWrite && *task.SubmissionStage != model.TaskSubmissionStageRejected) {
 		return
 	}
-	task.FailReason = "Moon submission rejected"
+	task.FailReason = "Task submission rejected"
 	_ = settleMoonTaskBilling(c, &task, 0, false)
 }
 
@@ -89,9 +89,19 @@ func settleMoonTaskBilling(ctx context.Context, task *model.Task, actualQuota in
 	attachTaskNodeAdminInfo(other, task)
 	key := "moon:" + task.TaskID
 	if task.Status == model.TaskStatusSuccess {
+		content := "Moon video completed"
+		if task.PrivateData.CangyuanVideo {
+			content = "Video completed"
+		}
+		path := "/v1/videos/"
+		if task.IsMusicTask() {
+			content = "Audio task completed"
+			path = "/v1/music/"
+			other["billing_path"] = "music_task"
+		}
 		c, _ := gin.CreateTestContext(nil)
-		c.Request, _ = http.NewRequestWithContext(ctx, http.MethodGet, "/v1/videos/"+task.TaskID, nil)
-		if err := model.RecordConsumeLogWithError(c, task.UserId, model.RecordConsumeLogParams{SubmissionKey: key, ChannelId: task.ChannelId, ModelName: taskModelName(task), Quota: task.Quota, TokenId: task.PrivateData.TokenId, Group: task.Group, Content: "Moon video completed", CompletionTokens: task.PrivateData.MoonTotalTokens, Other: other}); err != nil {
+		c.Request, _ = http.NewRequestWithContext(ctx, http.MethodGet, path+task.TaskID, nil)
+		if err := model.RecordConsumeLogWithError(c, task.UserId, model.RecordConsumeLogParams{SubmissionKey: key, ChannelId: task.ChannelId, ModelName: taskModelName(task), Quota: task.Quota, TokenId: task.PrivateData.TokenId, Group: task.Group, Content: content, CompletionTokens: task.PrivateData.MoonTotalTokens, Other: other}); err != nil {
 			return err
 		}
 	} else {

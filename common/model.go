@@ -2,11 +2,25 @@ package common
 
 import (
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/constant"
 )
 
 const OpenAIResponseCompactModelSuffix = "-openai-compact"
+
+func IsOpenAIGPT63AstraModel(modelName string) bool {
+	const baseModel = "gpt-6.3-astra"
+	if modelName == baseModel {
+		return true
+	}
+	snapshot, ok := strings.CutPrefix(modelName, baseModel+"-")
+	if !ok {
+		return false
+	}
+	_, err := time.Parse(time.DateOnly, snapshot)
+	return err == nil
+}
 
 var (
 	// OpenAIResponseOnlyModels is a list of models that are only available for OpenAI responses.

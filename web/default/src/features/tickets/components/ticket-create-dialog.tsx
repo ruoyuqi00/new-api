@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Paperclip, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -17,8 +17,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
-import { createTicket, uploadTicketAttachment } from '../api'
-import type { TicketCategory, TicketPriority } from '../types'
+import { createTicket, uploadTicketAttachments } from '../api'
+import { ticketCategories } from '../lib'
+import type {
+  TicketCategory,
+  TicketPriority,
+  TicketUsageReference,
+} from '../types'
+import { TicketAttachmentPicker } from './ticket-attachments'
+import { TicketUsagePicker } from './ticket-usage'
 
 export function TicketCreateDialog() {
   const { t } = useTranslation()
@@ -29,44 +36,76 @@ export function TicketCreateDialog() {
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [relatedUsage, setRelatedUsage] = useState<TicketUsageReference[]>([])
+  const [committed, setCommitted] = useState<{
+    ticketId: number
+    messageId: number
+  } | null>(null)
+
+  const reset = () => {
+    setOpen(false)
+    setSubject('')
+    setBody('')
+    setCategory('general')
+    setPriority('normal')
+    setFiles([])
+    setRelatedUsage([])
+    setCommitted(null)
+  }
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const result = await createTicket({ subject, category, priority, body })
-      if (!result.success || !result.data) {
-        throw new Error(result.message || t('Ticket could not be created'))
-      }
-      for (const file of files.slice(0, 5)) {
-        const upload = await uploadTicketAttachment(
-          result.data.ticket.id,
-          result.data.message_id,
-          file
-        )
-        if (!upload.success) {
-          throw new Error(upload.message || t('Attachment upload failed'))
+      let saved = committed
+      if (!saved) {
+        const result = await createTicket({
+          subject,
+          category,
+          priority,
+          body,
+          usage_request_ids: relatedUsage.length
+            ? relatedUsage.map((record) => record.request_id)
+            : undefined,
+        })
+        if (!result.success || !result.data) {
+          throw new Error(result.message || t('Ticket could not be created'))
         }
+        saved = {
+          ticketId: result.data.ticket.id,
+          messageId: result.data.message_id,
+        }
+        void queryClient.invalidateQueries({ queryKey: ['tickets'] })
       }
-      return result.data.ticket
+      const failed = await uploadTicketAttachments(
+        saved.ticketId,
+        saved.messageId,
+        files
+      )
+      return { saved, failed }
     },
-    onSuccess: () => {
-      toast.success(t('Ticket created'))
-      setOpen(false)
-      setSubject('')
-      setBody('')
-      setFiles([])
+    onSuccess: ({ saved, failed }) => {
       void queryClient.invalidateQueries({ queryKey: ['tickets'] })
+      if (failed.length) {
+        setCommitted(saved)
+        setFiles(failed)
+        toast.warning(t('Message saved; some attachments failed to upload'))
+        return
+      }
+      toast.success(t('Ticket created'))
+      reset()
     },
     onError: (error) => toast.error(error.message),
   })
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!subject.trim() || !body.trim()) {
+    if (!committed && (!subject.trim() || !body.trim())) {
       toast.error(t('Subject and description are required'))
       return
     }
     createMutation.mutate()
   }
+  let submitLabel = committed ? t('Retry attachments') : t('Submit')
+  if (createMutation.isPending) submitLabel = t('Submitting...')
 
   return (
     <>
@@ -74,7 +113,14 @@ export function TicketCreateDialog() {
         <Plus data-icon='inline-start' />
         {t('New Ticket')}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (createMutation.isPending) return
+          if (!next && committed) reset()
+          else setOpen(next)
+        }}
+      >
         <DialogContent className='yucore-app-shell max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl'>
           <form onSubmit={submit}>
             <DialogHeader>
@@ -85,93 +131,103 @@ export function TicketCreateDialog() {
                 )}
               </DialogDescription>
             </DialogHeader>
-            <div className='grid gap-4 py-5'>
-              <div className='grid grid-cols-2 gap-2'>
-                <Button
-                  type='button'
-                  variant={category === 'general' ? 'default' : 'outline'}
-                  onClick={() => setCategory('general')}
-                >
-                  {t('General')}
-                </Button>
-                <Button
-                  type='button'
-                  variant={category === 'refund' ? 'default' : 'outline'}
-                  onClick={() => setCategory('refund')}
-                >
-                  {t('Manual Refund')}
-                </Button>
-              </div>
-              <div className='grid gap-2'>
-                <Label htmlFor='ticket-subject'>{t('Subject')}</Label>
-                <Input
-                  id='ticket-subject'
-                  value={subject}
-                  maxLength={255}
-                  onChange={(event) => setSubject(event.target.value)}
-                  placeholder={t('Summarize the issue in one sentence')}
+            {committed ? (
+              <div className='grid gap-3 py-5'>
+                <p className='text-sm'>
+                  {t('Message saved; some attachments failed to upload')}
+                </p>
+                <TicketAttachmentPicker
+                  id='ticket-retry-files'
+                  files={files}
+                  onChange={setFiles}
+                  retryOnly
+                  disabled={createMutation.isPending}
                 />
               </div>
-              <div className='grid gap-2'>
-                <Label htmlFor='ticket-priority'>{t('Priority')}</Label>
-                <select
-                  id='ticket-priority'
-                  className='border-input bg-background h-8 w-full rounded-lg border px-2.5 text-sm'
-                  value={priority}
-                  onChange={(event) =>
-                    setPriority(event.target.value as TicketPriority)
-                  }
-                >
-                  <option value='normal'>{t('Normal Priority')}</option>
-                  <option value='high'>{t('High Priority')}</option>
-                  <option value='urgent'>{t('Urgent')}</option>
-                </select>
-              </div>
-              <div className='grid gap-2'>
-                <Label htmlFor='ticket-body'>{t('Description')}</Label>
-                <Textarea
-                  id='ticket-body'
-                  value={body}
-                  maxLength={32768}
-                  onChange={(event) => setBody(event.target.value)}
-                  placeholder={t('Describe the problem in detail')}
-                  className='min-h-28'
+            ) : (
+              <fieldset
+                disabled={createMutation.isPending}
+                className='grid gap-4 py-5'
+              >
+                <div className='grid gap-2'>
+                  <Label htmlFor='ticket-category'>{t('Category')}</Label>
+                  <select
+                    id='ticket-category'
+                    value={category}
+                    onChange={(event) =>
+                      setCategory(event.target.value as TicketCategory)
+                    }
+                    className='border-input bg-background h-8 w-full rounded-lg border px-2.5 text-sm'
+                  >
+                    {ticketCategories.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {t(item.label)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className='grid gap-2'>
+                  <Label htmlFor='ticket-subject'>{t('Subject')}</Label>
+                  <Input
+                    id='ticket-subject'
+                    value={subject}
+                    maxLength={255}
+                    onChange={(event) => setSubject(event.target.value)}
+                    placeholder={t('Summarize the issue in one sentence')}
+                  />
+                </div>
+                <div className='grid gap-2'>
+                  <Label htmlFor='ticket-priority'>{t('Priority')}</Label>
+                  <select
+                    id='ticket-priority'
+                    className='border-input bg-background h-8 w-full rounded-lg border px-2.5 text-sm'
+                    value={priority}
+                    onChange={(event) =>
+                      setPriority(event.target.value as TicketPriority)
+                    }
+                  >
+                    <option value='normal'>{t('Normal Priority')}</option>
+                    <option value='high'>{t('High Priority')}</option>
+                    <option value='urgent'>{t('Urgent')}</option>
+                  </select>
+                </div>
+                <div className='grid gap-2'>
+                  <Label htmlFor='ticket-body'>{t('Description')}</Label>
+                  <Textarea
+                    id='ticket-body'
+                    value={body}
+                    maxLength={32768}
+                    onChange={(event) => setBody(event.target.value)}
+                    placeholder={t('Describe the problem in detail')}
+                    className='min-h-28'
+                  />
+                </div>
+                <TicketUsagePicker
+                  selected={relatedUsage}
+                  onChange={setRelatedUsage}
                 />
-              </div>
-              <div className='grid gap-2'>
-                <Label htmlFor='ticket-files'>{t('Attachments')}</Label>
-                <label
-                  htmlFor='ticket-files'
-                  className='border-input hover:bg-muted flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm'
-                >
-                  <Paperclip className='size-4' />
-                  <span>
-                    {files.length
-                      ? t('{{count}} files selected', { count: files.length })
-                      : t('Up to 5 files, 50 MB each')}
-                  </span>
-                </label>
-                <Input
-                  id='ticket-files'
-                  type='file'
-                  multiple
-                  className='sr-only'
-                  onChange={(event) =>
-                    setFiles([...(event.target.files ?? [])].slice(0, 5))
-                  }
-                />
-              </div>
-            </div>
+                <div className='grid gap-2'>
+                  <Label htmlFor='ticket-files'>{t('Attachments')}</Label>
+                  <TicketAttachmentPicker
+                    id='ticket-files'
+                    files={files}
+                    onChange={setFiles}
+                    disabled={createMutation.isPending}
+                  />
+                </div>
+              </fieldset>
+            )}
             <DialogFooter>
               <Button
                 type='button'
                 variant='outline'
-                onClick={() => setOpen(false)}
+                disabled={createMutation.isPending}
+                onClick={() => (committed ? reset() : setOpen(false))}
               >
-                {t('Cancel')}
+                {committed ? t('Done') : t('Cancel')}
               </Button>
               <Button type='submit' disabled={createMutation.isPending}>
-                {createMutation.isPending ? t('Submitting...') : t('Submit')}
+                {submitLabel}
               </Button>
             </DialogFooter>
           </form>

@@ -48,6 +48,7 @@ func TestOpenAIChannelAdvertisesResponsesForAuditedGPTTextModels(t *testing.T) {
 		"gpt-5.2-pro", "gpt-5.3-codex-spark", "gpt-5.4", "gpt-5.4-mini",
 		"gpt-5.5", "gpt-5.6", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra",
 		"gpt-6", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol",
+		"gpt-6.3-astra", "gpt-6.3-astra-2026-12-11",
 	} {
 		t.Run(modelName, func(t *testing.T) {
 			require.Equal(t,

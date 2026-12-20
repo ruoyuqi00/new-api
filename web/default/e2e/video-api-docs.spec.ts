@@ -23,15 +23,15 @@ import { expect, test } from '@playwright/test'
 
 const docs = [
   {
-    heading: 'YuAPI 视频 API：从零开始生成第一个视频',
+    heading: '视频 API 接入',
     path: '/developer-docs/yucore-api.md',
   },
   {
-    heading: 'YuAPI 影片 API：從零開始產生第一支影片',
+    heading: '影片 API 串接',
     path: '/developer-docs/yucore-api.zh-TW.md',
   },
   {
-    heading: 'YuAPI Video API: Generate Your First Video from Scratch',
+    heading: 'Video API Quick Start',
     path: '/developer-docs/yucore-api.en.md',
   },
 ] as const
@@ -140,6 +140,11 @@ test('switches, remembers, and lays out every documentation edition', async ({
     await expect(
       page.locator('a').filter({ hasText: /^Markdown$/ })
     ).toHaveAttribute('href', document.path)
+    for (const model of ['MAGI-2-TE', 'happywan-TE', 'pixverse-v7-TE-s']) {
+      await expect(
+        page.getByRole('link', { name: model, exact: true })
+      ).toHaveAttribute('href', `https://yuaiapi.com/pricing/${model}`)
+    }
   }
 
   await page.reload()

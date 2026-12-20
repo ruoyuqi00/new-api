@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -25,6 +27,7 @@ type TicketAttachmentInput struct {
 	MIMEType string
 	Reader   io.Reader
 	Size     int64
+	UploadID string
 }
 
 func StoreTicketAttachment(ctx context.Context, ticketID, messageID int64, uploaderID int, isAdmin bool, input TicketAttachmentInput) (*model.TicketAttachment, error) {
@@ -42,6 +45,10 @@ func StoreTicketAttachment(ctx context.Context, ticketID, messageID int64, uploa
 	if !allowedTicketMIMEType(mimeType) {
 		return nil, errors.New("unsupported ticket attachment type")
 	}
+	uploadID := strings.TrimSpace(input.UploadID)
+	if len(uploadID) > 128 {
+		return nil, errors.New("invalid attachment upload id")
+	}
 
 	var attachment *model.TicketAttachment
 	err = model.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -57,11 +64,35 @@ func StoreTicketAttachment(ctx context.Context, ticketID, messageID int64, uploa
 			return err
 		}
 		var message model.TicketMessage
-		if err := tx.Where("id = ? AND ticket_id = ?", messageID, ticketID).First(&message).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND ticket_id = ?", messageID, ticketID).First(&message).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTicketNotFound
 			}
 			return err
+		}
+		expectedRole := model.TicketAuthorRoleUser
+		if isAdmin {
+			expectedRole = model.TicketAuthorRoleAdmin
+		}
+		if message.AuthorID != uploaderID || message.AuthorRole != expectedRole {
+			return ErrTicketNotFound
+		}
+		var storageKey string
+		if uploadID != "" {
+			digest := sha256.Sum256([]byte(fmt.Sprintf("%d:%d:%d:%s", ticketID, messageID, uploaderID, uploadID)))
+			storageKey = filepath.ToSlash(filepath.Join("ticket", fmt.Sprintf("%d", ticketID), fmt.Sprintf("%x", digest)))
+			var existing model.TicketAttachment
+			err := tx.Where("message_id = ? AND storage_key = ?", messageID, storageKey).First(&existing).Error
+			if err == nil {
+				if existing.DisplayName != fileName || existing.MIMEType != mimeType || existing.Size != input.Size {
+					return errors.New("attachment upload id already used")
+				}
+				attachment = &existing
+				return nil
+			}
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
 		}
 		var count int64
 		if err := tx.Model(&model.TicketAttachment{}).Where("message_id = ?", messageID).Count(&count).Error; err != nil {
@@ -71,7 +102,7 @@ func StoreTicketAttachment(ctx context.Context, ticketID, messageID int64, uploa
 			return errors.New("ticket message attachment limit reached")
 		}
 
-		storageKey, written, storeErr := storeTicketAttachmentFile(input.Reader, ticketID, fileName, mimeType)
+		storageKey, written, storeErr := storeTicketAttachmentFile(input.Reader, ticketID, mimeType, storageKey)
 		if storeErr != nil {
 			return storeErr
 		}
@@ -109,13 +140,21 @@ func OpenTicketAttachment(ctx context.Context, ticketID, attachmentID int64, use
 		return nil, nil, ErrTicketNotFound
 	}
 	file, err := os.Open(pathValue)
+	if errors.Is(err, os.ErrNotExist) && strings.TrimSpace(common.GetEnvOrDefaultString("YUAPI_TICKET_UPLOAD_ROOT", "")) == "" {
+		// Keep attachments in the historical temporary directory readable
+		// until the administrator copies them to the persistent data volume.
+		legacyPath, pathErr := ticketAttachmentPathUnder(filepath.Join(os.TempDir(), "yuapi-ticket-uploads"), attachment.StorageKey)
+		if pathErr == nil {
+			file, err = os.Open(legacyPath)
+		}
+	}
 	if err != nil {
 		return nil, nil, ErrTicketNotFound
 	}
 	return file, &attachment, nil
 }
 
-func storeTicketAttachmentFile(reader io.Reader, ticketID int64, fileName, mimeType string) (string, int64, error) {
+func storeTicketAttachmentFile(reader io.Reader, ticketID int64, mimeType, storageKey string) (string, int64, error) {
 	root := ticketAttachmentRoot()
 	directory := filepath.Join(root, "ticket", fmt.Sprintf("%d", ticketID))
 	if err := os.MkdirAll(directory, 0o700); err != nil {
@@ -152,11 +191,13 @@ func storeTicketAttachmentFile(reader io.Reader, ticketID int64, fileName, mimeT
 	if !allowedTicketContentType(http.DetectContentType(prefix[:prefixLength]), mimeType) {
 		return "", written, errors.New("ticket attachment content type mismatch")
 	}
-	randomKey, err := common.GenerateRandomCharsKey(24)
-	if err != nil || strings.TrimSpace(randomKey) == "" {
-		return "", written, errors.New("failed to generate ticket attachment key")
+	if storageKey == "" {
+		randomKey, err := common.GenerateRandomCharsKey(24)
+		if err != nil || strings.TrimSpace(randomKey) == "" {
+			return "", written, errors.New("failed to generate ticket attachment key")
+		}
+		storageKey = filepath.ToSlash(filepath.Join("ticket", fmt.Sprintf("%d", ticketID), randomKey))
 	}
-	storageKey := filepath.ToSlash(filepath.Join("ticket", fmt.Sprintf("%d", ticketID), randomKey))
 	finalPath, err := safeTicketAttachmentPath(storageKey)
 	if err != nil {
 		return "", written, err
@@ -174,7 +215,8 @@ func ticketAttachmentRoot() string {
 	if configured := strings.TrimSpace(common.GetEnvOrDefaultString("YUAPI_TICKET_UPLOAD_ROOT", "")); configured != "" {
 		return configured
 	}
-	return filepath.Join(os.TempDir(), "yuapi-ticket-uploads")
+	// The production image runs in /data, which is mounted persistently.
+	return filepath.Join(".", "ticket-uploads")
 }
 
 func safeTicketAttachmentName(value string) (string, error) {
@@ -190,7 +232,11 @@ func safeTicketAttachmentName(value string) (string, error) {
 }
 
 func safeTicketAttachmentPath(storageKey string) (string, error) {
-	root, err := filepath.Abs(ticketAttachmentRoot())
+	return ticketAttachmentPathUnder(ticketAttachmentRoot(), storageKey)
+}
+
+func ticketAttachmentPathUnder(directory, storageKey string) (string, error) {
+	root, err := filepath.Abs(directory)
 	if err != nil {
 		return "", err
 	}

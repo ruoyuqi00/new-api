@@ -93,6 +93,9 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		if responsesResponse.Usage.InputTokensDetails != nil {
 			usage.PromptTokensDetails.CachedTokens = responsesResponse.Usage.InputTokensDetails.CachedTokens
 			usage.PromptTokensDetails.CacheWriteTokens = responsesResponse.Usage.InputTokensDetails.CacheWriteTokens
+			if info != nil && info.ChannelMeta != nil && common.IsOpenAIGPT63AstraModel(info.UpstreamModelName) {
+				usage.PromptTokensDetails.AudioTokens = responsesResponse.Usage.InputTokensDetails.AudioTokens
+			}
 		}
 		if isImageGeneration {
 			usageConfirmed = service.ValidUsage(&usage)

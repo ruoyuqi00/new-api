@@ -63,6 +63,7 @@ type YucoreMediaCatalogModel struct {
 	Qualities                        []string                      `json:"qualities,omitempty"`
 	Formats                          []string                      `json:"formats,omitempty"`
 	Counts                           []int                         `json:"counts,omitempty"`
+	MaxCount                         int                           `json:"max_count,omitempty"`
 	Durations                        []int                         `json:"durations,omitempty"`
 	Resolutions                      []string                      `json:"resolutions,omitempty"`
 	ReferenceModes                   []string                      `json:"reference_modes,omitempty"`
@@ -164,6 +165,7 @@ func buildYucoreMediaCatalogModel(modelID string, kind string, capability model.
 			MaxFileSizeMB:  25,
 		},
 	}
+	item.MaxCount = model.YucoreMediaConfiguredCount(kind)
 	if configured {
 		item.Durations = append([]int(nil), capability.Durations...)
 		item.Resolutions = append([]string(nil), capability.Resolutions...)
@@ -211,7 +213,7 @@ func buildYucoreMediaCatalogModel(modelID string, kind string, capability model.
 		if configured {
 			item.Sizes = append([]string(nil), item.Resolutions...)
 		}
-		item.Counts = []int{1}
+		item.Counts = []int{1, 2, 4, 8, 10}
 		if configured && strings.TrimSpace(capability.EditPath) != "" {
 			item.Modes = append(item.Modes, "image-to-image")
 			if item.InputLimits.MaxReferenceImages <= 0 {
@@ -409,6 +411,12 @@ func ValidateYucoreMediaRequest(selected YucoreMediaCatalogModel, mode string, c
 		count = 1
 	}
 	countAllowed := len(selected.Counts) == 0 && count == 1
+	if selected.Kind == YucoreMediaKindImage && selected.MaxCount != 0 {
+		countAllowed = selected.MaxCount < 0 || count <= selected.MaxCount
+	}
+	if selected.Kind == YucoreMediaKindVideo && selected.MaxCount != 0 {
+		countAllowed = selected.MaxCount < 0 || count <= selected.MaxCount
+	}
 	for _, allowedCount := range selected.Counts {
 		if count == allowedCount {
 			countAllowed = true

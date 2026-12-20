@@ -709,6 +709,7 @@ func ListYucoreMediaModels(c *gin.Context) {
 			"partial_images": []int{0, 1, 2, 3},
 			"style_presets":  []string{"auto", "commercial", "product", "editorial", "realistic"},
 			"counts":         []int{1, 2, 4},
+			"max_count":      model.YucoreMediaConfiguredCount("image"),
 			"input_limits": gin.H{
 				"max_prompt_chars":     4000,
 				"max_reference_images": 16,
@@ -735,6 +736,7 @@ func ListYucoreMediaModels(c *gin.Context) {
 			"stream_modes":   []string{"final"},
 			"style_presets":  []string{"auto", "commercial", "product", "editorial", "realistic"},
 			"counts":         []int{1},
+			"max_count":      model.YucoreMediaConfiguredCount("image"),
 			"input_limits": gin.H{
 				"max_prompt_chars":     4000,
 				"max_reference_images": 16,
@@ -762,6 +764,7 @@ func ListYucoreMediaModels(c *gin.Context) {
 			"stream_modes":   []string{"final"},
 			"style_presets":  []string{"auto", "cinematic", "anime", "realistic"},
 			"counts":         []int{1},
+			"max_count":      model.YucoreMediaConfiguredCount("image"),
 			"input_limits": gin.H{
 				"max_prompt_chars":     3000,
 				"max_reference_images": 3,
@@ -789,6 +792,7 @@ func ListYucoreMediaModels(c *gin.Context) {
 			"stream_modes":   []string{"final"},
 			"style_presets":  []string{"auto", "cinematic", "anime", "realistic"},
 			"counts":         []int{1, 2, 4, 8, 10},
+			"max_count":      model.YucoreMediaConfiguredCount("image"),
 			"input_limits": gin.H{
 				"max_prompt_chars":     3000,
 				"max_reference_images": 3,
@@ -816,6 +820,7 @@ func ListYucoreMediaModels(c *gin.Context) {
 			"stream_modes":   []string{"final"},
 			"style_presets":  []string{"auto", "commercial", "editorial", "realistic"},
 			"counts":         []int{1},
+			"max_count":      model.YucoreMediaConfiguredCount("image"),
 			"input_limits": gin.H{
 				"max_prompt_chars":     4000,
 				"max_reference_images": 14,
@@ -840,6 +845,7 @@ func ListYucoreMediaModels(c *gin.Context) {
 			"stream_modes":   []string{"final"},
 			"style_presets":  []string{"auto", "commercial", "product", "realistic"},
 			"counts":         []int{1, 2, 4},
+			"max_count":      model.YucoreMediaConfiguredCount("image"),
 			"input_limits": gin.H{
 				"max_prompt_chars":     2000,
 				"max_reference_images": 0,

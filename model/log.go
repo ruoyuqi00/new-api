@@ -61,8 +61,8 @@ type Log struct {
 	SubmissionKey       *string `json:"-" gorm:"type:varchar(191);uniqueIndex:idx_logs_submission_key"`
 	Id                  int     `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2"`
 	UserId              int     `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
-	CreatedAt           int64   `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type"`
-	Type                int     `json:"type" gorm:"index:idx_created_at_type"`
+	CreatedAt           int64   `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type;index:idx_logs_type_created_at,priority:2"`
+	Type                int     `json:"type" gorm:"index:idx_created_at_type;index:idx_logs_type_created_at,priority:1"`
 	Content             string  `json:"content"`
 	Username            string  `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
 	TokenName           string  `json:"token_name" gorm:"index;default:''"`
@@ -790,7 +790,7 @@ func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelNa
 
 func CountOldLog(ctx context.Context, targetTimestamp int64) (int64, error) {
 	var total int64
-	if err := LOG_DB.WithContext(ctx).Model(&Log{}).Where("created_at < ?", targetTimestamp).Count(&total).Error; err != nil {
+	if err := LOG_DB.WithContext(ctx).Model(&Log{}).Where(oldUsageRetentionPredicate, targetTimestamp, retainedLogUserID).Count(&total).Error; err != nil {
 		return 0, err
 	}
 	return total, nil
@@ -817,8 +817,8 @@ func DeleteOldLogBatch(ctx context.Context, targetTimestamp int64, limit int) (i
 			return 0, nil
 		}
 		if err := LOG_DB.WithContext(ctx).Exec(
-			"ALTER TABLE logs DELETE WHERE created_at < ? SETTINGS mutations_sync = 1",
-			targetTimestamp,
+			"ALTER TABLE logs DELETE WHERE "+oldUsageRetentionPredicate+" SETTINGS mutations_sync = 1",
+			targetTimestamp, retainedLogUserID,
 		).Error; err != nil {
 			return 0, err
 		}
@@ -830,14 +830,15 @@ func DeleteOldLogBatch(ctx context.Context, targetTimestamp int64, limit int) (i
 	// SQLite and MySQL.
 	var ids []int
 	if err := LOG_DB.WithContext(ctx).Model(&Log{}).
-		Where("created_at < ?", targetTimestamp).
+		Where(oldUsageRetentionPredicate, targetTimestamp, retainedLogUserID).
 		Order("id asc").Limit(limit).Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	result := LOG_DB.WithContext(ctx).Where("id IN ?", ids).Delete(&Log{})
+	result := LOG_DB.WithContext(ctx).Where("id IN ?", ids).
+		Where(oldUsageRetentionPredicate, targetTimestamp, retainedLogUserID).Delete(&Log{})
 	if nil != result.Error {
 		return 0, result.Error
 	}

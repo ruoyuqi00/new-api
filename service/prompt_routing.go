@@ -226,6 +226,9 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 		if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled {
 			continue
 		}
+		if param.ImageRequirements != nil && !model.ChannelSupportsImageRequest(channel, param.ModelName, *param.ImageRequirements) {
+			continue
+		}
 		if channel.Type == constant.ChannelTypeAdvancedCustom {
 			advanced := channel.GetOtherSettings().AdvancedCustom
 			if advanced == nil || !advanced.SupportsPath(param.RequestPath) {

@@ -13,7 +13,13 @@ const (
 	VideoStatusFailed     = "failed"
 )
 
+type OpenAIVideoFile struct {
+	URL string `json:"url"`
+}
+
 type OpenAIVideo struct {
+	VideoURL           string            `json:"video_url,omitempty"`
+	Data               []OpenAIVideoFile `json:"data,omitempty"`
 	ID                 string            `json:"id"`
 	TaskID             string            `json:"task_id,omitempty"` //兼容旧接口 待废弃
 	Object             string            `json:"object"`

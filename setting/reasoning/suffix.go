@@ -3,6 +3,7 @@ package reasoning
 import (
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/samber/lo"
 )
 
@@ -28,6 +29,9 @@ func TrimEffortSuffixWithSuffixes(modelName string, suffixes []string) (string, 
 }
 
 func ParseOpenAIReasoningEffortFromModelSuffix(modelName string) (string, string) {
+	if baseModel, ok := strings.CutSuffix(modelName, "-max"); ok && common.IsOpenAIGPT63AstraModel(baseModel) {
+		return "max", baseModel
+	}
 	baseModel, effort, ok := TrimEffortSuffixWithSuffixes(modelName, OpenAIEffortSuffixes)
 	if !ok {
 		return "", modelName

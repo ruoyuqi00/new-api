@@ -48,7 +48,10 @@ import {
   type SupportedParameter,
 } from '../lib/mock-stats'
 import { replaceModelInPath } from '../lib/model-helpers'
+import { isVideoModel } from '../lib/video-model'
 import type { PricingModel } from '../types'
+import { MusicModelApi } from './music-model'
+import { VideoModelApi } from './video-model-api'
 
 // ---------------------------------------------------------------------------
 // Code-sample registry
@@ -81,14 +84,15 @@ type SampleContext = {
   modelName: string
   endpointType: string
   endpointPath: string
+  reasoningEfforts?: string[]
 }
 
 function buildChatSample(lang: Lang, ctx: SampleContext): string {
   const url = `${ctx.baseUrl}${ctx.endpointPath}`
   const isResponses = ctx.endpointType === 'openai-response'
-  const isReasoning = /^o[1-4]|reasoning|thinking|deepseek-r/i.test(
-    ctx.modelName
-  )
+  const isReasoning =
+    !!ctx.reasoningEfforts?.length ||
+    /^o[1-4]|reasoning|thinking|deepseek-r/i.test(ctx.modelName)
   const userMessage = 'Explain quantum entanglement in one paragraph.'
 
   const bodyJson = isResponses
@@ -488,6 +492,7 @@ function CodeSamplesSection(props: {
     modelName: props.model.model_name || '',
     endpointType: activeEndpoint.type,
     endpointPath: activeEndpoint.path,
+    reasoningEfforts: props.model.reasoning_efforts,
   })
 
   return (
@@ -757,6 +762,10 @@ export function ModelDetailsApi(props: {
   model: PricingModel
   endpointMap: Record<string, { path?: string; method?: string }>
 }) {
+  if (props.model.music_pricing) return <MusicModelApi model={props.model} />
+  if (isVideoModel(props.model)) {
+    return <VideoModelApi model={props.model} />
+  }
   return (
     <div className='space-y-6'>
       <CodeSamplesSection model={props.model} endpointMap={props.endpointMap} />

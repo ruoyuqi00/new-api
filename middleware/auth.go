@@ -301,12 +301,20 @@ func WssAuth(c *gin.Context) {
 // TokenOrUserAuth allows either session-based user auth or API token auth.
 // Used for endpoints that need to be accessible from both the dashboard and API clients.
 func TokenOrUserAuth() func(c *gin.Context) {
+	return tokenOrUserAuth(TokenAuth())
+}
+
+func TokenOrUserReadOnlyAuth() func(c *gin.Context) {
+	return tokenOrUserAuth(TokenAuthReadOnly())
+}
+
+func tokenOrUserAuth(tokenAuth func(*gin.Context)) func(*gin.Context) {
 	return func(c *gin.Context) {
 		raw, ok := authorizationToken(c.GetHeader("Authorization"))
 		if ok {
 			identity, internal, err := service.ParseDashboardAccessToken(raw)
 			if !internal {
-				TokenAuth()(c)
+				tokenAuth(c)
 				return
 			}
 			if err != nil {
@@ -323,7 +331,7 @@ func TokenOrUserAuth() func(c *gin.Context) {
 			return
 		}
 		// Opaque credentials are relay API keys here, never dashboard PATs.
-		TokenAuth()(c)
+		tokenAuth(c)
 	}
 }
 

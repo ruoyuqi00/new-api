@@ -70,4 +70,26 @@ describe('payment settings page save', () => {
     )
     assert.deepEqual(calls, ['legacy', 'shkeeper', 'tokenpay'])
   })
+
+  test('attempts TokenPay even if SHKeeper settings are invalid', async () => {
+    const calls: string[] = []
+
+    await assert.rejects(
+      runPaymentSettingsSaves(
+        async () => {
+          calls.push('legacy')
+        },
+        async () => {
+          calls.push('shkeeper')
+          throw new Error('SHKeeper settings are invalid')
+        },
+        async () => {
+          calls.push('tokenpay')
+        }
+      ),
+      /SHKeeper settings are invalid/
+    )
+
+    assert.deepEqual(calls, ['legacy', 'shkeeper', 'tokenpay'])
+  })
 })

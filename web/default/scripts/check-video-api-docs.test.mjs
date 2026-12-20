@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'bun:test'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,122 +17,71 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 
-import {
-  EXPECTED_EXPANDED_VIDEO_CAPABILITIES,
-  EXPECTED_VIDEO_CAPABILITIES,
-  checkDocument,
-  checkParity,
-} from './check-video-api-docs.mjs'
+import { checkDocument, checkParity } from './check-video-api-docs.mjs'
 
-function renderRows(rows) {
-  return rows
-    .map(
-      ([model, billing, resolution]) =>
-        `| \`${model}\` | \`${billing}\` | \`${resolution}\` |`
-    )
-    .join('\n')
-}
-
-function buildDocument() {
-  return `# Test
-
-<!-- video-model-catalog:start -->
-| Model | Billing | Resolution |
-| --- | --- | --- |
-${renderRows(EXPECTED_VIDEO_CAPABILITIES)}
-<!-- video-model-catalog:end -->
-
-<!-- expanded-video-model-catalog:start -->
-| Model | Billing | Resolution |
-| --- | --- | --- |
-${renderRows(EXPECTED_EXPANDED_VIDEO_CAPABILITIES)}
-<!-- expanded-video-model-catalog:end -->
-
-Current prices: [/pricing](/pricing)
-
-GET /v1/models
-POST /v1/videos
-GET /v1/videos/{task_id}
-GET /v1/videos/{task_id}/content
-POST /v1/images/generations
-POST /v1/images/edits
-
-queued processing completed succeeded success failed canceled cancelled
-
-\`grok-imagine-image\` \`grok-imagine-image-quality\` \`grok-imagine-video\` \`grok-imagine-video-1.5\` \`grok-imagine-video-1.5-preview\`
-
-\`\`\`json
-{"model":"seedance-2.0","duration":4,"generate_audio":false}
-\`\`\`
-`
-}
+const english = readFileSync(
+  new URL('../public/developer-docs/yucore-api.en.md', import.meta.url),
+  'utf8'
+)
 
 describe('video API documentation checker', () => {
-  test('accepts a complete price-free public contract', () => {
-    const contract = checkDocument('valid.md', buildDocument())
-    expect(contract.videoCapabilities).toEqual(EXPECTED_VIDEO_CAPABILITIES)
-    expect(contract.expandedVideoCapabilities).toEqual(
-      EXPECTED_EXPANDED_VIDEO_CAPABILITIES
+  test('checks the inventory and parameter requirements of the published catalog', () => {
+    const contract = checkDocument('yucore-api.en.md', english)
+    expect(contract.videoCapabilities).toContain('MAGI-2-TE')
+    expect(contract.videoCapabilities).toContain('happywan-TE')
+    expect(contract.videoCapabilities).toContain('pixverse-v7-TE-s')
+    expect(contract.videoCapabilities).not.toContain('MAGI-2-s')
+
+    const changed = english.replace(
+      /(<summary>happywan-TE<\/summary>[\s\S]*?\| `duration` \| `integer` \| )Yes/,
+      '$1Optional'
+    )
+    expect(() => checkDocument('changed.md', changed)).toThrow(
+      'VIDEO_CAPABILITY_MISMATCH'
     )
   })
 
-  test('rejects a missing expanded video capability row', () => {
-    const changed = buildDocument().replace(
-      '| `minimax-h3` | `per_second` | `480p/768p/1080p/2K/4K` |\n',
-      ''
-    )
-    expect(() => checkDocument('missing-expanded.md', changed)).toThrow(
-      'EXPANDED_VIDEO_MODEL_SET_MISMATCH'
+  test('rejects a missing active video row', () => {
+    const changed = english.replace(/^\| \[`pixverse-v7-TE-s`\].*\n/m, '')
+    expect(() => checkDocument('missing.md', changed)).toThrow(
+      'MODEL_SET_MISMATCH'
     )
   })
 
-  test('rejects a changed video capability', () => {
-    const changed = buildDocument().replace(
-      '| `grok-v1.5-video` | `per_successful_task` | `720p/1080p` |',
-      '| `grok-v1.5-video` | `per_second` | `720p/1080p` |'
+  test('rejects links to a different model', () => {
+    const changed = english.replace(
+      'https://yuaiapi.com/pricing/pixverse-v7-TE-s)',
+      'https://yuaiapi.com/pricing/MAGI-2-TE)'
     )
-    expect(() => checkDocument('changed-expanded.md', changed)).toThrow(
-      'EXPANDED_VIDEO_CAPABILITY_MISMATCH'
-    )
-  })
-
-  test('rejects a price column in a public model catalog', () => {
-    const changed = buildDocument().replace(
-      '| Model | Billing | Resolution |',
-      '| Model | Billing | Resolution | Price |'
-    )
-    expect(() => checkDocument('priced.md', changed)).toThrow(
-      'PUBLIC_PRICE_COLUMN'
+    expect(() => checkDocument('link.md', changed)).toThrow(
+      'PRICING_LINK_MISMATCH'
     )
   })
 
   test('requires the live pricing page link', () => {
-    const changed = buildDocument().replace(
-      'Current prices: [/pricing](/pricing)',
-      'Current prices are available elsewhere.'
-    )
+    const changed = english.replaceAll('](/pricing)', '](https://example.com)')
     expect(() => checkDocument('no-pricing-link.md', changed)).toThrow(
       'PRICING_LINK_MISMATCH'
     )
   })
 
   test('rejects invalid JSON examples', () => {
-    const changed = buildDocument().replace('"duration":4', '"duration":')
+    const changed = english.replace(/```json\s*\{/, '```json\n{invalid:')
     expect(() => checkDocument('invalid-json.md', changed)).toThrow(
       'INVALID_JSON'
     )
   })
 
   test('rejects internal dependency wording', () => {
-    expect(() =>
-      checkDocument('private.md', `${buildDocument()}\n上游账号`)
-    ).toThrow('PRIVATE_CONTENT')
+    expect(() => checkDocument('private.md', `${english}\n上游账号`)).toThrow(
+      'PRIVATE_CONTENT'
+    )
   })
 
   test('requires normalized contracts to match', () => {
-    const validContract = checkDocument('valid.md', buildDocument())
+    const validContract = checkDocument('valid.md', english)
     const changedContract = {
       ...validContract,
       statuses: [...validContract.statuses, 'unexpected'],

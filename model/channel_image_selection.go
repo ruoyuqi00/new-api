@@ -130,7 +130,7 @@ func ValidateImageCapabilitySettings(settings dto.ChannelOtherSettings) error {
 		if !validImageCapabilityTier(capability.MaxTier) {
 			return fmt.Errorf("image model %s has invalid max_tier %q", modelName, capability.MaxTier)
 		}
-		if capability.Shape != dto.ImageCapabilityShapeExact && capability.Shape != dto.ImageCapabilityShapeRatio {
+		if capability.Shape != "" && capability.Shape != dto.ImageCapabilityShapeExact && capability.Shape != dto.ImageCapabilityShapeRatio {
 			return fmt.Errorf("image model %s has invalid shape %q", modelName, capability.Shape)
 		}
 	}
@@ -157,7 +157,10 @@ func ChannelImageCapabilityForModel(channel *Channel, modelName string) dto.Imag
 	}
 	for configuredModel, modelCapability := range settings.ImageModelCapabilities {
 		if normalizeImageCapabilityModel(configuredModel) == canonical {
-			capability = modelCapability
+			capability.MaxTier = modelCapability.MaxTier
+			if modelCapability.Shape != "" {
+				capability.Shape = modelCapability.Shape
+			}
 			break
 		}
 	}

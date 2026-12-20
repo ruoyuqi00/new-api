@@ -119,10 +119,11 @@ func ResponsesResponseToChatCompletionsResponse(resp *dto.OpenAIResponsesRespons
 	}
 
 	out := &dto.OpenAITextResponse{
-		Id:      id,
-		Object:  "chat.completion",
-		Created: created,
-		Model:   resp.Model,
+		Id:          id,
+		Object:      "chat.completion",
+		Created:     created,
+		Model:       resp.Model,
+		ServiceTier: resp.ServiceTier,
 		Choices: []dto.OpenAITextResponseChoice{
 			{
 				Index:        0,
@@ -228,6 +229,7 @@ type ResponsesToChatStreamState struct {
 
 	Usage *dto.Usage
 
+	serviceTier                string
 	sentStart                  bool
 	finalized                  bool
 	hasSentText                bool
@@ -345,6 +347,9 @@ func (s *ResponsesToChatStreamState) applyResponseMetadata(response *dto.OpenAIR
 	}
 	if response.CreatedAt != 0 {
 		s.Created = int64(response.CreatedAt)
+	}
+	if response.ServiceTier != "" {
+		s.serviceTier = response.ServiceTier
 	}
 	if response.Usage != nil {
 		s.Usage = UsageFromResponsesUsage(response.Usage)
@@ -711,12 +716,13 @@ func (s *ResponsesToChatStreamState) finalize(response *dto.OpenAIResponsesRespo
 	chunks = append(chunks, s.makeChunk(dto.ChatCompletionsStreamResponseChoiceDelta{}, &finishReason))
 	if s.IncludeUsage && s.Usage != nil {
 		chunks = append(chunks, dto.ChatCompletionsStreamResponse{
-			Id:      s.ID,
-			Object:  "chat.completion.chunk",
-			Created: s.Created,
-			Model:   s.Model,
-			Choices: make([]dto.ChatCompletionsStreamResponseChoice, 0),
-			Usage:   s.Usage,
+			Id:          s.ID,
+			Object:      "chat.completion.chunk",
+			Created:     s.Created,
+			Model:       s.Model,
+			ServiceTier: s.serviceTier,
+			Choices:     make([]dto.ChatCompletionsStreamResponseChoice, 0),
+			Usage:       s.Usage,
 		})
 	}
 	return chunks
@@ -780,10 +786,11 @@ func (s *ResponsesToChatStreamState) flushAllPendingTools() []dto.ChatCompletion
 
 func (s *ResponsesToChatStreamState) makeChunk(delta dto.ChatCompletionsStreamResponseChoiceDelta, finishReason *string) dto.ChatCompletionsStreamResponse {
 	return dto.ChatCompletionsStreamResponse{
-		Id:      s.ID,
-		Object:  "chat.completion.chunk",
-		Created: s.Created,
-		Model:   s.Model,
+		Id:          s.ID,
+		Object:      "chat.completion.chunk",
+		Created:     s.Created,
+		Model:       s.Model,
+		ServiceTier: s.serviceTier,
 		Choices: []dto.ChatCompletionsStreamResponseChoice{
 			{
 				Index:        0,

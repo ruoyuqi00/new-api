@@ -911,9 +911,13 @@ func (info *RelayInfo) HasSendResponse() bool {
 }
 
 type TaskRelayInfo struct {
-	Action       string
-	OriginTaskID string
-	Platform     constant.TaskPlatform
+	VideoParameters        *dto.VideoTaskParameters
+	VideoRate              *dto.VideoTaskRate
+	CangyuanQuotedQuota    *int
+	CangyuanMeterUnitPrice *float64
+	Action                 string
+	OriginTaskID           string
+	Platform               constant.TaskPlatform
 	// PublicTaskID 是提交时预生成的 task_xxxx 格式公开 ID，
 	// 供 DoResponse 在返回给客户端时使用（避免暴露上游真实 ID）。
 	PublicTaskID   string

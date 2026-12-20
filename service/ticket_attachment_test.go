@@ -96,3 +96,30 @@ func TestOpenTicketAttachmentAllowsOwnerAndAdminOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, reader.Close())
 }
+
+func TestTicketAttachmentRetryUsesSameRecordAndMessageAuthor(t *testing.T) {
+	setupTicketServiceTestDB(t)
+	t.Setenv("YUAPI_TICKET_UPLOAD_ROOT", t.TempDir())
+	ctx := context.Background()
+	ticket, err := CreateTicket(ctx, 7, CreateTicketInput{Subject: "Files", Body: "See file."})
+	require.NoError(t, err)
+	var message model.TicketMessage
+	require.NoError(t, model.DB.Where("ticket_id = ?", ticket.ID).First(&message).Error)
+	input := TicketAttachmentInput{FileName: "note.txt", MIMEType: "text/plain", Size: 2, UploadID: "retry-fixture"}
+	input.Reader = bytes.NewReader([]byte("ok"))
+	original, err := StoreTicketAttachment(ctx, ticket.ID, message.ID, 7, false, input)
+	require.NoError(t, err)
+	input.Reader = bytes.NewReader([]byte("ok"))
+	retry, err := StoreTicketAttachment(ctx, ticket.ID, message.ID, 7, false, input)
+	require.NoError(t, err)
+	assert.Equal(t, original.ID, retry.ID)
+
+	adminMessage, err := AddTicketMessage(ctx, ticket.ID, 1, model.TicketAuthorRoleAdmin, "Reply.")
+	require.NoError(t, err)
+	input.Reader = bytes.NewReader([]byte("ok"))
+	_, err = StoreTicketAttachment(ctx, ticket.ID, adminMessage.ID, 7, false, input)
+	assert.ErrorIs(t, err, ErrTicketNotFound)
+	var count int64
+	require.NoError(t, model.DB.Model(&model.TicketAttachment{}).Where("ticket_id = ?", ticket.ID).Count(&count).Error)
+	assert.EqualValues(t, 1, count)
+}

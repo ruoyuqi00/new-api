@@ -82,6 +82,24 @@ func TestChannelSupportsImageRequestDerivesTierFromResolutionAliases(t *testing.
 	}))
 }
 
+func TestChannelImageTierLimitPreservesInheritedShape(t *testing.T) {
+	channel := &Channel{OtherSettings: `{"image_dimension_support":"auto","image_model_capabilities":{"gpt-image-2.6":{"max_tier":"1k"}}}`}
+	require.NoError(t, channel.ValidateSettings())
+	for _, tc := range []struct {
+		size    string
+		allowed bool
+	}{
+		{"1024x1024", true},
+		{"768x1024", false},
+		{"2048x2048", false},
+		{"4096x4096", false},
+	} {
+		requirements, err := BuildImageSelectionRequirements(&dto.ImageRequest{Model: "gpt-image-2.6", Size: tc.size})
+		require.NoError(t, err)
+		assert.Equal(t, tc.allowed, ChannelSupportsImageRequest(channel, "gpt-image-2.6", *requirements), tc.size)
+	}
+}
+
 func TestValidateImageCapabilitySettings(t *testing.T) {
 	require.NoError(t, ValidateImageCapabilitySettings(dto.ChannelOtherSettings{ImageDimensionSupport: "any"}))
 	require.NoError(t, ValidateImageCapabilitySettings(dto.ChannelOtherSettings{ImageDimensionSupport: "pending"}))

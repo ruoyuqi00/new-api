@@ -48,11 +48,11 @@ import {
 } from '@/components/ui/sidebar'
 
 import { checkIsActive } from '../lib/url-utils'
-import {
-  type NavCollapsible,
-  type NavChatPresets,
-  type NavLink,
-  type NavGroup as NavGroupProps,
+import type {
+  NavCollapsible,
+  NavChatPresets,
+  NavLink,
+  NavGroup as NavGroupProps,
 } from '../types'
 import { ChatPresetsItem } from './chat-presets-item'
 
@@ -122,17 +122,33 @@ function NavBadge({ children }: { children: ReactNode }) {
  */
 function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
   const { setOpenMobile } = useSidebar()
+  const badgeLabel = [item.badgeLabel, item.badge].filter(Boolean).join(' ')
+  const label = item.badge ? `${item.title} (${badgeLabel})` : item.title
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={checkIsActive(href, item)}
-        tooltip={item.title}
+        tooltip={label}
+        aria-label={label}
         render={<Link to={item.url} onClick={() => setOpenMobile(false)} />}
       >
         {item.icon && <item.icon className='shrink-0' />}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
-        {item.badge && <NavBadge>{item.badge}</NavBadge>}
+        {item.badge && (
+          <Badge
+            variant='destructive'
+            className='shrink-0 px-1 py-0 text-xs tabular-nums group-data-[collapsible=icon]:hidden'
+          >
+            {item.badge}
+          </Badge>
+        )}
       </SidebarMenuButton>
+      {item.badge && (
+        <span
+          aria-hidden='true'
+          className='bg-destructive pointer-events-none absolute right-0 top-0 hidden size-2.5 rounded-full group-data-[collapsible=icon]:block'
+        />
+      )}
     </SidebarMenuItem>
   )
 }

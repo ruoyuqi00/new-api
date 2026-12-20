@@ -1,4 +1,4 @@
-import { formatCurrencyFromUSD } from '@/lib/currency'
+import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 
 /*
 Copyright (C) 2023-2026 QuantumNous
@@ -110,9 +110,20 @@ export function formatVideoTierPrice(
     ? (priceInUSD * priceRate) / usdExchangeRate
     : priceInUSD
 
-  return formatCurrencyFromUSD(displayPrice, {
+  return formatBillingCurrencyFromUSD(displayPrice, {
     digitsLarge: 4,
     digitsSmall: 6,
     abbreviate: false,
   })
+}
+
+export function getVideoPriceUnitLabelKey(unit: VideoBillingUnit): string {
+  switch (unit) {
+    case 'per_second':
+      return 's'
+    case 'per_successful_task':
+      return 'successful task'
+    case 'per_1m_video_tokens':
+      return '1M video tokens'
+  }
 }

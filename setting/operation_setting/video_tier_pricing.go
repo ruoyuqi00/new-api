@@ -33,10 +33,11 @@ type VideoTierPriceQuote struct {
 }
 
 type VideoTierPricingMetadata struct {
-	BillingUnit VideoBillingUnit               `json:"billing_unit"`
-	Inherited   bool                           `json:"inherited"`
-	Tiers       []string                       `json:"tiers"`
-	Prices      map[string]VideoTierPricePoint `json:"prices"`
+	IncludesReferenceVideoSeconds bool                           `json:"includes_reference_video_seconds,omitempty"`
+	BillingUnit                   VideoBillingUnit               `json:"billing_unit"`
+	Inherited                     bool                           `json:"inherited"`
+	Tiers                         []string                       `json:"tiers"`
+	Prices                        map[string]VideoTierPricePoint `json:"prices"`
 }
 
 type VideoTierPriceSetting struct {

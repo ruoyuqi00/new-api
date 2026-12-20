@@ -69,18 +69,36 @@ import {
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
 import { getAvailableGroups, isTokenBasedModel } from '../lib/model-helpers'
+import { musicUnitLabel } from '../lib/music-model'
 import { formatFixedPrice, formatGroupPrice } from '../lib/price'
+import {
+  getVideoModelCapabilities,
+  getVideoPricingLabelKey,
+  getVideoTierPricing,
+  isVideoModel,
+} from '../lib/video-model'
 import type {
   ModelCapability,
   PriceType,
   PricingModel,
   TokenUnit,
 } from '../types'
+import {
+  AudioHistoryProvider,
+  AudioPerformanceCell,
+} from './audio-recent-performance'
 import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { ImageResolutionPricingBreakdown } from './image-resolution-pricing-breakdown'
 import { ModelDetailsApi } from './model-details-api'
 import { ModelDetailsPerformance } from './model-details-performance'
+import { MusicPrice } from './music-model'
+import { VideoPriceSummary } from './video-price-summary'
+import {
+  VideoHistoryProvider,
+  VideoPerformanceCell,
+} from './video-recent-performance'
 import { VideoTierPricingBreakdown } from './video-tier-pricing-breakdown'
+import { VideoUsageGuide } from './video-usage-guide'
 
 // ----------------------------------------------------------------------------
 // Local UI helpers
@@ -118,7 +136,7 @@ const MODALITY_LABEL_KEYS: Record<string, string> = {
 }
 
 const TOKEN_FORMAT = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 1,
+  maximumFractionDigits: 2,
 })
 
 function formatCatalogTokenCount(tokens: number): string {
@@ -304,7 +322,16 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
       icon: Layers,
       label: t('Context'),
       value: formatCatalogTokenCount(contextLength),
-      hint: t('Maximum input window'),
+      hint: model.max_input_tokens ? undefined : t('Maximum input window'),
+    })
+  }
+
+  if (model.max_input_tokens) {
+    stats.push({
+      key: 'max-input',
+      icon: Layers,
+      label: t('Max input'),
+      value: formatCatalogTokenCount(model.max_input_tokens),
     })
   }
 
@@ -462,11 +489,7 @@ function ModelBackendProviderSection(props: { model: PricingModel }) {
 
   cells.push(
     <CatalogInfoCell key='type' label={t('Type')}>
-      <CatalogTextValue>
-        {model.quota_type === QUOTA_TYPE_VALUES.TOKEN
-          ? t('Token-based')
-          : t('Per Request')}
-      </CatalogTextValue>
+      <CatalogTextValue>{t(modelBillingLabel(model))}</CatalogTextValue>
     </CatalogInfoCell>
   )
 
@@ -534,6 +557,7 @@ function ModelHeader(props: { model: PricingModel }) {
   const modelIconKey = model.icon || model.vendor_icon
   const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 20) : null
   const description = model.description || model.vendor_description || null
+  const videoCapabilities = getVideoModelCapabilities(model)
   const isDynamic = isDynamicPricingModel(model)
   const isPerCallExpression = model.billing_mode === 'per_call_expr'
   const isSpecialExpression =
@@ -561,9 +585,7 @@ function ModelHeader(props: { model: PricingModel }) {
         )}
         <span className='text-muted-foreground/30'>·</span>
         <span className='text-muted-foreground/70'>
-          {model.quota_type === QUOTA_TYPE_VALUES.TOKEN && !isPerCallExpression
-            ? t('Token-based')
-            : t('Per Request')}
+          {t(modelBillingLabel(model, isPerCallExpression))}
         </span>
         {isDynamic && (
           <>
@@ -576,10 +598,16 @@ function ModelHeader(props: { model: PricingModel }) {
           </>
         )}
       </div>
-      {description && (
-        <p className='text-muted-foreground mt-2 text-sm leading-relaxed'>
-          {description}
-        </p>
+      {videoCapabilities ? (
+        <div className='mt-3'>
+          <VideoUsageGuide model={model} />
+        </div>
+      ) : (
+        description && (
+          <p className='text-muted-foreground mt-2 text-sm leading-relaxed'>
+            {description}
+          </p>
+        )
       )}
     </header>
   )
@@ -1262,13 +1290,24 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
 
   const isDynamic = isDynamicPricingModel(props.model)
   const imageResolutionPricing = props.model.image_resolution_pricing
-  const videoTierPricing = props.model.video_tier_pricing
+  const videoTierPricing = getVideoTierPricing(props.model)
   const tierPriceGroups =
     imageResolutionPricing || videoTierPricing
       ? getAvailableGroups(props.model, props.usableGroup)
       : []
   let pricingContent: React.ReactNode
-  if (imageResolutionPricing) {
+  if (props.model.music_pricing) {
+    pricingContent = (
+      <MusicPrice
+        model={props.model}
+        allTiers
+        groupRatio={props.groupRatio.MUSIC}
+        priceRate={props.priceRate}
+        usdExchangeRate={props.usdExchangeRate}
+        showRechargePrice={showRechargePrice}
+      />
+    )
+  } else if (imageResolutionPricing) {
     pricingContent = (
       <ImageResolutionPricingBreakdown
         metadata={imageResolutionPricing}
@@ -1285,6 +1324,15 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
         metadata={videoTierPricing}
         groups={tierPriceGroups}
         groupRatios={props.groupRatio}
+        priceRate={props.priceRate}
+        usdExchangeRate={props.usdExchangeRate}
+        showRechargePrice={showRechargePrice}
+      />
+    )
+  } else if (isVideoModel(props.model)) {
+    pricingContent = (
+      <VideoPriceSummary
+        model={props.model}
         priceRate={props.priceRate}
         usdExchangeRate={props.usdExchangeRate}
         showRechargePrice={showRechargePrice}
@@ -1317,6 +1365,29 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
     )
   }
 
+  let mediaPerformance: React.ReactNode = null
+  if (isVideoModel(props.model)) {
+    mediaPerformance = (
+      <VideoHistoryProvider enabled>
+        <VideoPerformanceCell modelName={props.model.model_name} />
+      </VideoHistoryProvider>
+    )
+  } else if (props.model.music_pricing) {
+    mediaPerformance = (
+      <AudioHistoryProvider enabled>
+        <AudioPerformanceCell modelName={props.model.model_name} />
+      </AudioHistoryProvider>
+    )
+  }
+  if (mediaPerformance) {
+    mediaPerformance = (
+      <section className='bg-card space-y-2 rounded-[1.25rem] border p-4 sm:p-6'>
+        <SectionTitle>{t('Recent performance')}</SectionTitle>
+        {mediaPerformance}
+      </section>
+    )
+  }
+
   return (
     <div className='@container/details space-y-4'>
       <ModelHeader model={props.model} />
@@ -1339,18 +1410,21 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
         </TabsList>
 
         <TabsContent value='overview' className='space-y-6 outline-none'>
-          <OverviewSummaryGrid model={props.model} />
+          {!isVideoModel(props.model) && (
+            <OverviewSummaryGrid model={props.model} />
+          )}
 
-          <section className='bg-card/60 space-y-5 rounded-xl border p-4 shadow-sm'>
+          <section className='bg-card space-y-5 rounded-[1.25rem] border border-t-2 border-t-emerald-600/50 p-4 sm:p-6'>
             <SectionTitle>{t('Pricing')}</SectionTitle>
             {pricingContent}
           </section>
 
+          {mediaPerformance}
           <ModelBackendDetailsSection model={props.model} />
         </TabsContent>
 
         <TabsContent value='performance' className='outline-none'>
-          <ModelDetailsPerformance model={props.model} />
+          {mediaPerformance ?? <ModelDetailsPerformance model={props.model} />}
         </TabsContent>
 
         <TabsContent value='api' className='outline-none'>
@@ -1509,4 +1583,13 @@ export function ModelDetails() {
       </YucorePageShell>
     </PublicLayout>
   )
+}
+
+function modelBillingLabel(model: PricingModel, perCall = false): string {
+  if (model.music_pricing) return musicUnitLabel(model.music_pricing)
+  if (isVideoModel(model)) return getVideoPricingLabelKey(model)
+  if (model.quota_type === QUOTA_TYPE_VALUES.TOKEN && !perCall) {
+    return 'Token-based'
+  }
+  return 'Per Request'
 }

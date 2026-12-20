@@ -14,12 +14,15 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/cangyuanvideo"
 	"github.com/QuantumNous/new-api/relay/channel"
+	"github.com/QuantumNous/new-api/relay/channel/task/music"
 	"github.com/QuantumNous/new-api/relay/channel/task/taskcommon"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -198,8 +201,56 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		info.PublicTaskID = model.GenerateTaskID()
 	}
 
-	// 4. 价格计算：基础模型价格
-	if !info.TaskPricingResolved {
+	// 4. Capture the selected video channel's tariff before reserving quota.
+	cangyuan := common.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)
+	if platform == constant.TaskPlatformMusic {
+		quote, taskErr := adaptor.(*music.TaskAdaptor).Quote(c, info)
+		if taskErr != nil {
+			return nil, taskErr.WithSubmissionState(dto.TaskSubmissionNotSent)
+		}
+		group := helper.HandleGroupRatio(c, info)
+		quota, err := common.QuotaRoundStrict(quote.Amount * common.QuotaPerUnit * group.GroupRatio)
+		if err != nil || quota <= 0 {
+			return nil, service.TaskErrorWrapperLocal(errors.New("audio price is out of range"), "music_price_unavailable", http.StatusBadRequest).WithSubmissionState(dto.TaskSubmissionNotSent)
+		}
+		info.PriceData = types.PriceData{UsePrice: true, ModelPrice: quote.Amount, Quota: quota, QuotaToPreConsume: quota, GroupRatioInfo: group}
+		info.TaskPricingResolved, info.TaskPerCallBilling = true, true
+	}
+	if cangyuan && info.TaskPricingResolved {
+		return nil, service.TaskErrorWrapperLocal(errors.New("video price was already resolved for a different channel"), "video_price_unavailable", http.StatusBadRequest).WithSubmissionState(dto.TaskSubmissionNotSent)
+	}
+	if cangyuan {
+		pricer, ok := adaptor.(interface {
+			CangyuanQuote(*gin.Context, *relaycommon.RelayInfo) (cangyuanvideo.VideoQuote, *dto.TaskError)
+		})
+		if !ok {
+			return nil, service.TaskErrorWrapperLocal(errors.New("video pricing is unavailable"), "video_price_unavailable", http.StatusBadRequest).WithSubmissionState(dto.TaskSubmissionNotSent)
+		}
+		quote, priceErr := pricer.CangyuanQuote(c, info)
+		if priceErr != nil {
+			return nil, priceErr.WithSubmissionState(dto.TaskSubmissionNotSent)
+		}
+		group := helper.HandleGroupRatio(c, info)
+		unitPrice, unitErr := common.QuotaRoundStrict(quote.UnitPrice * common.QuotaPerUnit * group.GroupRatio)
+		quota, quotaErr := common.QuotaRoundStrict(quote.Amount * common.QuotaPerUnit * group.GroupRatio)
+		if unitErr != nil || quotaErr != nil {
+			return nil, service.TaskErrorWrapperLocal(errors.New("video price is out of range"), "video_price_unavailable", http.StatusBadRequest).WithSubmissionState(dto.TaskSubmissionNotSent)
+		}
+		quote.Rate.UnitPriceQuota = int64(unitPrice)
+		info.VideoRate = &quote.Rate
+		if !quote.Estimate {
+			info.CangyuanQuotedQuota = &quota
+		}
+		if quote.IncludesReferenceVideoSeconds && quote.HasReferenceVideo {
+			meterUnitPrice := quote.UnitPrice * group.GroupRatio
+			info.CangyuanMeterUnitPrice = &meterUnitPrice
+		}
+		info.PriceData = types.PriceData{
+			UsePrice: true, ModelPrice: quote.Amount, Quota: quota, QuotaToPreConsume: quota, GroupRatioInfo: group,
+		}
+		info.TaskPricingResolved = true
+		info.TaskPerCallBilling = true
+	} else if !info.TaskPricingResolved {
 		info.OriginModelName = modelName
 		priceData, err := helper.ModelPriceHelperPerCall(c, info)
 		if err != nil {
@@ -231,15 +282,18 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		info.PriceData.Quota = quota
 	}
 
+	if constant.IsVideoTaskAction(info.Action) && info.VideoParameters == nil {
+		info.VideoParameters = relaycommon.VideoTaskParametersFromContext(c)
+	}
 	// 7. 预扣费（仅首次 — 重试时 info.Billing 已存在，跳过）
 	service.MarkMoonVideoIdempotencyIntentStarted(c)
 	if _, err := service.PersistTaskSubmissionIntent(info, platform); err != nil {
 		return nil, service.TaskErrorWrapperLocal(errors.New("task submission state could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
 			WithSubmissionState(dto.TaskSubmissionNotSent)
 	}
-	if info.Billing == nil && (service.IsMoonTaskSubmission(info) || !info.PriceData.FreeModel) {
+	if info.Billing == nil && (service.UsesDurableTaskBilling(info) || !info.PriceData.FreeModel) {
 		info.ForcePreConsume = true
-		if service.IsMoonTaskSubmission(info) {
+		if service.UsesDurableTaskBilling(info) {
 			if apiErr := service.ReserveMoonTaskBilling(c, info, info.PriceData.Quota); apiErr != nil {
 				return nil, service.TaskErrorFromAPIError(apiErr).WithSubmissionState(dto.TaskSubmissionNotSent)
 			}
@@ -278,6 +332,9 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 				return nil, service.TaskErrorWrapperLocal(errors.New("task submission state could not be persisted"), "task_persistence_failed", http.StatusInternalServerError).
 					WithSubmissionState(dto.TaskSubmissionAmbiguous)
 			}
+		}
+		if cangyuan {
+			err = errors.New("video service is unavailable")
 		}
 		return nil, service.TaskErrorWrapper(err, "do_request_failed", http.StatusInternalServerError).WithSubmissionState(state)
 	}
@@ -394,7 +451,7 @@ func doValidatedTaskResponse(c *gin.Context, adaptor channel.TaskAdaptor, resp *
 }
 
 func classifyTaskSubmissionResponse(info *relaycommon.RelayInfo, statusCode int) dto.TaskSubmissionState {
-	if service.IsMoonTaskSubmission(info) {
+	if service.UsesDurableTaskBilling(info) {
 		switch statusCode {
 		case http.StatusPaymentRequired, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType:
 			return dto.TaskSubmissionRejected
@@ -784,6 +841,9 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 func TaskModel2UserDto(task *model.Task) *dto.TaskDto {
 	taskDto := TaskModel2Dto(task)
 	taskDto.ChannelId = 0
+	if task.PrivateData.CangyuanVideo {
+		taskDto.ResultURL = task.ToOpenAIVideo().VideoURL
+	}
 	taskDto.FailReason = common.SanitizeTaskFailureReason(taskDto.FailReason)
 	taskDto.Properties = model.Properties{
 		Input:           task.Properties.Input,

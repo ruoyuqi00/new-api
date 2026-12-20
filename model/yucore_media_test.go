@@ -14,6 +14,29 @@ import (
 	"gorm.io/gorm/utils/tests"
 )
 
+func TestYucoreMediaConfiguredCountLimitUsesRuntimeOptions(t *testing.T) {
+	common.OptionMapRWMutex.Lock()
+	originalOptions := common.OptionMap
+	common.OptionMap = map[string]string{
+		"yucore_media.max_image_count": "12",
+		"yucore_media.max_video_count": "3",
+	}
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = originalOptions
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	assert.Equal(t, 12, YucoreMediaCountLimit("image"))
+	assert.Equal(t, 3, YucoreMediaCountLimit("video"))
+	assert.Equal(t, 12, YucoreMediaConfiguredCount("image"))
+	assert.Equal(t, 3, YucoreMediaConfiguredCount("video"))
+	assert.NoError(t, validateYucoreMediaTaskCount(&YucoreMediaTask{Kind: "image", Count: 12}))
+	assert.ErrorContains(t, validateYucoreMediaTaskCount(&YucoreMediaTask{Kind: "image", Count: 13}), "configured maximum 12")
+	assert.ErrorContains(t, validateYucoreMediaTaskCount(&YucoreMediaTask{Kind: "video", Count: 4}), "configured maximum 3")
+}
+
 func TestYucoreMediaTaskPersistsBillingGroup(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:yucore_media_billing_group?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	common2 "github.com/QuantumNous/new-api/common"
+	globalconstant "github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/pkg/groupavailability"
 	"github.com/QuantumNous/new-api/relay/common"
@@ -632,6 +633,11 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 		requestClient = &clientCopy
 	}
+	if info != nil && (info.TaskRelayInfo != nil && info.Action == globalconstant.TaskActionMusic || common2.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)) {
+		scopedClient := *requestClient
+		scopedClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+		requestClient = &scopedClient
+	}
 	resp, err := requestClient.Do(req)
 	if err != nil {
 		switch req.Method {
@@ -684,6 +690,9 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 		return nil, fmt.Errorf("new request failed: %w", err)
 	}
 	ApplyUpstreamBodyMetadata(req, requestBody)
+	if info != nil && info.TaskRelayInfo != nil && info.Action == globalconstant.TaskActionMusic {
+		req.GetBody = nil
+	}
 	var taskAttempt *common.UpstreamRequestAttempt
 	if info != nil && info.TaskRelayInfo != nil {
 		taskAttempt = info.TaskRelayInfo.CurrentRequestAttempt()

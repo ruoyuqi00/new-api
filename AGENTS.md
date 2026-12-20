@@ -124,6 +124,8 @@ Do NOT directly import or call `encoding/json` in business code. `json.RawMessag
 
 ### Project Governance
 
+**Production log retention:** Always exclude user ID `49` from age-based log and usage-statistics cleanup, including direct SQL and one-off maintenance scripts. Preserve their log rows, dashboard usage buckets, and cumulative usage and request counters. Exclude their retained consumption when calculating reductions to token and channel totals.
+
 **Protected project information:** The following project-related information is strictly protected and MUST NOT be modified, deleted, replaced, or removed under any circumstances:
 
 - Any references, mentions, branding, metadata, or attributions related to **nеw-аρi** (the project name/identity)

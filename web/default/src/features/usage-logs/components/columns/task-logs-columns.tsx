@@ -25,17 +25,20 @@ import { useTranslation } from 'react-i18next'
 import { StatusBadge } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
-import { formatTimestampToDate } from '@/lib/format'
+import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { TASK_ACTIONS, TASK_STATUS } from '../../constants'
 import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
+import { getVideoTaskCharge } from '../../lib/video-task-billing'
 import type { TaskLog } from '../../types'
 import {
   AudioPreviewDialog,
   type AudioClip,
 } from '../dialogs/audio-preview-dialog'
 import { FailReasonDialog } from '../dialogs/fail-reason-dialog'
+import { MusicTaskPreview } from '../dialogs/music-task-preview'
+import { VideoTaskDetailsDialog } from '../dialogs/video-task-details-dialog'
 import { useUsageLogsContext } from '../usage-logs-provider'
 import {
   createDurationColumn,
@@ -172,6 +175,19 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
         if (!taskId) {
           return <span className='text-muted-foreground/60 text-xs'>-</span>
         }
+        const parameters = log.video?.output ?? log.video?.parameters
+        const duration = parameters?.duration ?? 0
+        let length: string | undefined
+        if (duration === -1) length = t('Auto')
+        if (duration > 0) length = `${duration}s`
+        const specs = [
+          parameters?.resolution ||
+            parameters?.size ||
+            parameters?.aspect_ratio,
+          length,
+        ]
+          .filter(Boolean)
+          .join(' · ')
         return (
           <div className='flex max-w-[170px] flex-col gap-0.5'>
             <StatusBadge
@@ -182,8 +198,19 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
               className='border-border/60 bg-muted/30 !text-foreground max-w-full truncate rounded-md border px-1.5 py-0.5 font-mono'
             />
             <span className='text-muted-foreground/60 truncate text-[11px]'>
-              {t(log.platform)} · {t(taskActionMapper.getLabel(log.action))}
+              {(!log.video || isAdmin) && `${t(log.platform)} · `}
+              {t(taskActionMapper.getLabel(log.action))}
             </span>
+            {(log.video?.model || log.music?.model) && (
+              <span className='text-muted-foreground/70 truncate text-[11px]'>
+                {log.video?.model || log.music?.model}
+              </span>
+            )}
+            {specs && (
+              <span className='text-muted-foreground truncate text-[11px]'>
+                {log.video?.output ? t('Output') : t('Request')} · {specs}
+              </span>
+            )}
           </div>
         )
       },
@@ -193,9 +220,41 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
       submitTimeKey: 'submit_time',
       finishTimeKey: 'finish_time',
       unit: 'seconds',
-      headerLabel: t('Duration'),
+      headerLabel: t('Generation time'),
       warningThresholdSec: 300,
     }),
+    {
+      id: 'cost',
+      header: t('Cost'),
+      cell: ({ row }) => {
+        const music = row.original.music
+        const musicQuota = music?.final_quota ?? music?.reserved_quota
+        if (musicQuota != null) {
+          return (
+            <div className='flex flex-col items-start gap-0.5'>
+              <span>{formatLogQuota(musicQuota)}</span>
+              <span className='text-muted-foreground text-xs'>
+                {music?.final_quota != null ? t('Final charge') : t('Reserved')}
+              </span>
+            </div>
+          )
+        }
+        const video = row.original.video
+        if (!video) return <span className='text-muted-foreground/50'>-</span>
+        const charge = getVideoTaskCharge(video.billing)
+        if (!charge) return <span className='text-muted-foreground/50'>-</span>
+        return (
+          <div className='flex flex-col gap-0.5'>
+            <span className='text-foreground text-xs tabular-nums'>
+              {formatLogQuota(charge.quota)}
+            </span>
+            <span className='text-muted-foreground text-[11px]'>
+              {t(charge.label)}
+            </span>
+          </div>
+        )
+      },
+    },
     {
       accessorKey: 'status',
       header: t('Status'),
@@ -222,6 +281,14 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
         const status = log.status
         const [dialogOpen, setDialogOpen] = useState(false)
 
+        if (log.music?.asset_count) {
+          return (
+            <MusicTaskPreview
+              taskId={log.task_id}
+              count={log.music.asset_count}
+            />
+          )
+        }
         const isSunoSuccess =
           log.platform === 'suno' && status === TASK_STATUS.SUCCESS
         if (isSunoSuccess) {
@@ -244,6 +311,15 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
           log.action === TASK_ACTIONS.FIRST_TAIL_GENERATE ||
           log.action === TASK_ACTIONS.REFERENCE_GENERATE ||
           log.action === TASK_ACTIONS.REMIX_GENERATE
+        if (log.video) {
+          return (
+            <VideoTaskDetailsDialog
+              log={log}
+              video={log.video}
+              previewUrl={log.result_url}
+            />
+          )
+        }
         const isSuccess = status === TASK_STATUS.SUCCESS
         const isUrl = failReason?.startsWith('http')
 

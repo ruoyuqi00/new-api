@@ -416,7 +416,11 @@ export const getTaskLogsColumns = ({
           record.action === TASK_ACTION_REMIX_GENERATE;
         const isSuccess = record.status === 'SUCCESS';
         const resultUrl = record.result_url;
-        const hasResultUrl = typeof resultUrl === 'string' && /^https?:\/\//.test(resultUrl);
+        const hasResultUrl =
+          typeof resultUrl === 'string' &&
+          (/^https?:\/\//.test(resultUrl) ||
+            resultUrl ===
+              `/v1/videos/${encodeURIComponent(record.task_id)}/content`);
         if (isSuccess && isVideoTask && hasResultUrl) {
           return (
             <a

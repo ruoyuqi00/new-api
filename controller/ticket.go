@@ -2,7 +2,7 @@ package controller
 
 import (
 	"errors"
-	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,10 +14,11 @@ import (
 )
 
 type ticketCreateRequest struct {
-	Subject  string `json:"subject"`
-	Category string `json:"category"`
-	Priority string `json:"priority"`
-	Body     string `json:"body"`
+	Subject         string   `json:"subject"`
+	Category        string   `json:"category"`
+	Priority        string   `json:"priority"`
+	Body            string   `json:"body"`
+	UsageRequestIDs []string `json:"usage_request_ids,omitempty"`
 }
 
 type ticketReplyRequest struct {
@@ -32,6 +33,7 @@ type ticketUpdateRequest struct {
 type ticketSummaryResponse struct {
 	ID             int64  `json:"id"`
 	UserID         int    `json:"user_id,omitempty"`
+	Username       string `json:"username,omitempty"`
 	Subject        string `json:"subject"`
 	Category       string `json:"category"`
 	Status         string `json:"status"`
@@ -61,9 +63,19 @@ type ticketMessageResponse struct {
 }
 
 type ticketDetailResponse struct {
-	Ticket      ticketSummaryResponse      `json:"ticket"`
-	Messages    []ticketMessageResponse    `json:"messages"`
-	Attachments []ticketAttachmentResponse `json:"attachments,omitempty"`
+	Ticket       ticketSummaryResponse        `json:"ticket"`
+	Messages     []ticketMessageResponse      `json:"messages"`
+	Attachments  []ticketAttachmentResponse   `json:"attachments,omitempty"`
+	RelatedUsage []model.TicketUsageReference `json:"related_usage,omitempty"`
+}
+
+func ListTicketUsageReferences(c *gin.Context) {
+	records, err := ticketservice.ListTicketUsageReferences(c.Request.Context(), c.GetInt("id"), c.Query("request_id"))
+	if err != nil {
+		ticketAPIError(c, err)
+		return
+	}
+	common.ApiSuccess(c, records)
 }
 
 func ListTickets(c *gin.Context) {
@@ -82,7 +94,7 @@ func CreateTicket(c *gin.Context) {
 		return
 	}
 	ticket, err := ticketservice.CreateTicket(c.Request.Context(), c.GetInt("id"), ticketservice.CreateTicketInput{
-		Subject: request.Subject, Category: request.Category, Priority: request.Priority, Body: request.Body,
+		Subject: request.Subject, Category: request.Category, Priority: request.Priority, Body: request.Body, UsageRequestIDs: request.UsageRequestIDs,
 	})
 	if err != nil {
 		ticketAPIError(c, err)
@@ -174,6 +186,14 @@ func AdminUpdateTicket(c *gin.Context) {
 }
 
 func UploadTicketAttachment(c *gin.Context) {
+	uploadTicketAttachmentForRole(c, false)
+}
+
+func AdminUploadTicketAttachment(c *gin.Context) {
+	uploadTicketAttachmentForRole(c, true)
+}
+
+func uploadTicketAttachmentForRole(c *gin.Context, isAdmin bool) {
 	ticketID, err := ticketIDFromParam(c)
 	if err != nil {
 		ticketAPIError(c, ErrInvalidTicketID)
@@ -195,9 +215,8 @@ func UploadTicketAttachment(c *gin.Context) {
 		return
 	}
 	defer file.Close()
-	isAdmin := c.GetInt("role") >= common.RoleAdminUser
 	attachment, err := ticketservice.StoreTicketAttachment(c.Request.Context(), ticketID, messageID, c.GetInt("id"), isAdmin, ticketservice.TicketAttachmentInput{
-		FileName: fileHeader.Filename, MIMEType: fileHeader.Header.Get("Content-Type"), Reader: file, Size: fileHeader.Size,
+		FileName: fileHeader.Filename, MIMEType: fileHeader.Header.Get("Content-Type"), Reader: file, Size: fileHeader.Size, UploadID: c.PostForm("upload_id"),
 	})
 	if err != nil {
 		ticketAPIError(c, err)
@@ -224,7 +243,8 @@ func DownloadTicketAttachment(c *gin.Context) {
 	}
 	defer file.Close()
 	c.DataFromReader(http.StatusOK, attachment.Size, attachment.MIMEType, file, map[string]string{
-		"Content-Disposition": fmt.Sprintf(`attachment; filename="%s"`, attachment.DisplayName),
+		"Content-Disposition":    mime.FormatMediaType("attachment", map[string]string{"filename": attachment.DisplayName}),
+		"X-Content-Type-Options": "nosniff",
 	})
 }
 
@@ -260,10 +280,12 @@ func ticketPageSize(c *gin.Context) int {
 	return pageSize
 }
 
-func ticketSummaryResponses(items []model.Ticket) []ticketSummaryResponse {
+func ticketSummaryResponses(items []ticketservice.TicketListRow) []ticketSummaryResponse {
 	responses := make([]ticketSummaryResponse, 0, len(items))
 	for _, item := range items {
-		responses = append(responses, ticketSummaryResponseFromModel(item))
+		response := ticketSummaryResponseFromModel(item.Ticket)
+		response.Username = item.Username
+		responses = append(responses, response)
 	}
 	return responses
 }
@@ -274,6 +296,8 @@ func ticketSummaryResponseFromModel(ticket model.Ticket) ticketSummaryResponse {
 
 func ticketDetailResponseFromService(detail ticketservice.TicketDetail) ticketDetailResponse {
 	response := ticketDetailResponse{Ticket: ticketSummaryResponseFromModel(detail.Ticket), Messages: make([]ticketMessageResponse, 0, len(detail.Messages)), Attachments: make([]ticketAttachmentResponse, 0, len(detail.Attachments))}
+	response.Ticket.Username = detail.Username
+	response.RelatedUsage = detail.RelatedUsage
 	for _, message := range detail.Messages {
 		response.Messages = append(response.Messages, ticketMessageResponseFromModel(message))
 	}

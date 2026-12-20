@@ -260,6 +260,9 @@ func updateVideoSingleTask(ctx context.Context, adaptor channel.TaskAdaptor, cha
 	if taskResult.Progress != "" {
 		task.Progress = taskResult.Progress
 	}
+	if task.Status == model.TaskStatusSuccess && constant.IsVideoTaskAction(task.Action) {
+		task.PrivateData.VideoOutput = relaycommon.VideoTaskOutputFromJSON(responseBody)
+	}
 	if err := task.Update(); err != nil {
 		common.SysLog("UpdateVideoTask task error: " + err.Error())
 		shouldRefund = false

@@ -10,7 +10,7 @@ import (
 
 // selectPromptRoutedChannel narrows the existing authorized group/model route;
 // matching a prompt never grants access to a different group or model.
-func selectPromptRoutedChannel(c *gin.Context, modelName, usingGroup string) (*model.Channel, string) {
+func selectPromptRoutedChannel(c *gin.Context, modelName, usingGroup string, imageRequirements *model.ImageSelectionRequirements) (*model.Channel, string) {
 	groups := []string{usingGroup}
 	if usingGroup == "auto" {
 		groups = service.GetUserAutoGroup(common.GetContextKeyString(c, constant.ContextKeyUserGroup))
@@ -20,7 +20,7 @@ func selectPromptRoutedChannel(c *gin.Context, modelName, usingGroup string) (*m
 		return nil, ""
 	}
 	service.SetPromptRoutingMatch(c, match)
-	param := &service.RetryParam{Ctx: c, ModelName: modelName, TokenGroup: usingGroup, RequestPath: c.Request.URL.Path}
+	param := &service.RetryParam{Ctx: c, ModelName: modelName, TokenGroup: usingGroup, RequestPath: c.Request.URL.Path, ImageRequirements: imageRequirements}
 	for range match.Rule.ChannelIDs {
 		channel, group := service.NextPromptRoutingChannel(param)
 		if channel == nil {

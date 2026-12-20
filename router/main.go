@@ -18,6 +18,7 @@ func SetRouter(router *gin.Engine, assets ThemeAssets, capture ...*interactionca
 	SetDashboardRouter(router)
 	SetRelayRouter(router, capture...)
 	SetVideoRouter(router)
+	SetMusicRouter(router)
 	frontendBaseUrl := os.Getenv("FRONTEND_BASE_URL")
 	if common.IsMasterNode && frontendBaseUrl != "" {
 		frontendBaseUrl = ""

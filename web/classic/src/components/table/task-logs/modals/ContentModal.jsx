@@ -21,6 +21,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal, Button, Typography, Spin } from '@douyinfe/semi-ui';
 import { IconExternalOpen, IconCopy } from '@douyinfe/semi-icons';
 import { useTranslation } from 'react-i18next';
+import { API } from '../../../../helpers/api';
 
 const { Text } = Typography;
 
@@ -33,13 +34,40 @@ const ContentModal = ({
   const { t } = useTranslation();
   const [videoError, setVideoError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [videoSource, setVideoSource] = useState('');
+  const localVideo = /^\/v1\/videos\/[^/]+\/content$/.test(modalContent);
 
   useEffect(() => {
-    if (isModalOpen && isVideo) {
-      setVideoError(false);
-      setIsLoading(true);
-    }
-  }, [isModalOpen, isVideo]);
+    if (!isModalOpen || !isVideo || !modalContent) return;
+    setVideoError(false);
+    setIsLoading(true);
+    setVideoSource('');
+    if (!localVideo) return;
+
+    const controller = new AbortController();
+    let objectUrl;
+    API.get(modalContent, {
+      responseType: 'blob',
+      signal: controller.signal,
+      disableDuplicate: true,
+      skipErrorHandler: true,
+    })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(data);
+        setVideoSource(objectUrl);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setVideoError(true);
+        setIsLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [isModalOpen, isVideo, localVideo, modalContent]);
 
   const handleVideoError = () => {
     setVideoError(true);
@@ -59,6 +87,9 @@ const ContentModal = ({
   };
 
   const renderVideoContent = () => {
+    if (videoError && localVideo) {
+      return <Text type='tertiary'>{t('加载失败')}</Text>;
+    }
     if (videoError) {
       return (
         <div style={{ textAlign: 'center', padding: '40px' }}>
@@ -134,9 +165,10 @@ const ContentModal = ({
             <Spin size='large' />
           </div>
         )}
-        <video
-          src={modalContent}
+        {(localVideo ? videoSource : modalContent) && <video
+          src={localVideo ? videoSource : modalContent}
           controls
+          playsInline
           style={{
             width: '100%',
             height: '100%',
@@ -147,7 +179,7 @@ const ContentModal = ({
           onError={handleVideoError}
           onLoadedData={handleVideoLoaded}
           onLoadStart={() => setIsLoading(true)}
-        />
+        />}
       </div>
     );
   };

@@ -230,7 +230,9 @@ const PROFILE_BY_NAME = (name: string) => {
   const n = name.toLowerCase()
   if (/embed|rerank/.test(n)) return 'embedding'
   if (/image|sora|veo|kling|pika|jimeng|dalle|imagen/.test(n)) return 'image'
-  if (/whisper|tts|voice|audio/.test(n)) return 'audio'
+  if (/whisper|tts|voice|audio|lyria|suno|sound-effects|music/.test(n)) {
+    return 'audio'
+  }
   if (/o1|o3|o4|reasoning|thinking|deepseek-r/.test(n)) return 'reasoning'
   if (/flash|haiku|mini|small|nano|fast/.test(n)) return 'fast'
   if (/gpt-5|opus|ultra|405|70b/.test(n)) return 'large'
@@ -316,7 +318,6 @@ export function buildGroupPerformance(model: PricingModel): GroupPerformance[] {
   const baseSeed = hashStringToSeed(model.model_name)
 
   return targets
-    .slice()
     .sort((a, b) => a.localeCompare(b))
     .map<GroupPerformance>((group) => {
       const rand = seededRandom(baseSeed ^ hashStringToSeed(group))
@@ -790,6 +791,41 @@ function apiCategoryOf(model: PricingModel): ApiCategory {
 export function buildSupportedParameters(
   model: PricingModel
 ): SupportedParameter[] {
+  if (model.reasoning_efforts?.length) {
+    const endpoints = model.supported_endpoint_types ?? []
+    const parameters: SupportedParameter[] = [
+      {
+        name: 'stream',
+        type: 'boolean',
+        defaultValue: false,
+        descriptionKey: 'Stream tokens via Server-Sent Events',
+      },
+      {
+        name: 'tools',
+        type: 'array',
+        descriptionKey: 'Tool / function declarations the model may call',
+      },
+    ]
+    for (const endpoint of endpoints) {
+      if (endpoint !== 'openai' && endpoint !== 'openai-response') continue
+      const isResponses = endpoint === 'openai-response'
+      parameters.push(
+        {
+          name: isResponses ? 'reasoning.effort' : 'reasoning_effort',
+          type: 'enum',
+          enumValues: model.reasoning_efforts,
+          descriptionKey: 'Controls how much the model thinks before answering',
+        },
+        {
+          name: isResponses ? 'max_output_tokens' : 'max_completion_tokens',
+          type: 'integer',
+          range: model.max_output_tokens?.toLocaleString(),
+          descriptionKey: 'Maximum tokens including hidden reasoning tokens',
+        }
+      )
+    }
+    return parameters
+  }
   const cat = apiCategoryOf(model)
   if (cat === 'reasoning') return REASONING_PARAMS
   if (cat === 'embedding') return EMBEDDING_PARAMS
@@ -813,12 +849,14 @@ export function buildRateLimits(model: PricingModel): RateLimit[] {
   const baseSeed = hashStringToSeed(`${model.model_name}:rl`)
   const isHeavy = cat === 'image' || cat === 'video'
   const isLight = cat === 'embedding'
-  const baseRpm = isHeavy ? 60 : isLight ? 5_000 : 500
-  const baseTpm = isHeavy ? 0 : isLight ? 1_000_000 : 200_000
-  const baseRpd = isHeavy ? 1_000 : isLight ? 100_000 : 10_000
+  let [baseRpm, baseTpm, baseRpd] = [500, 200_000, 10_000]
+  if (isHeavy) {
+    ;[baseRpm, baseTpm, baseRpd] = [60, 0, 1_000]
+  } else if (isLight) {
+    ;[baseRpm, baseTpm, baseRpd] = [5_000, 1_000_000, 100_000]
+  }
 
   return targets
-    .slice()
     .sort((a, b) => a.localeCompare(b))
     .map((group) => {
       const rand = seededRandom(baseSeed ^ hashStringToSeed(group))
@@ -836,7 +874,8 @@ export function buildRateLimits(model: PricingModel): RateLimit[] {
 export function formatRateLimit(value: number): string {
   if (value <= 0) return '—'
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000)
+  if (value >= 1_000) {
     return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}K`
+  }
   return value.toLocaleString()
 }

@@ -63,6 +63,22 @@ func TestChatCompletionsRequestToResponsesRequestRejectsMultipleChoices(t *testi
 	assert.Contains(t, err.Error(), "n>1")
 }
 
+func TestAstraChatToResponsesPrefersCompletionLimitAndOmitsSampling(t *testing.T) {
+	got, err := ChatCompletionsRequestToResponsesRequest(&dto.GeneralOpenAIRequest{
+		Model:               "gpt-6.3-astra-max",
+		Messages:            []dto.Message{{Role: "user", Content: "Hello"}},
+		MaxTokens:           lo.ToPtr(uint(2048)),
+		MaxCompletionTokens: lo.ToPtr(uint(512)),
+		Temperature:         lo.ToPtr(0.7),
+		TopP:                lo.ToPtr(0.7),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, got.MaxOutputTokens)
+	assert.Equal(t, uint(512), *got.MaxOutputTokens)
+	assert.Nil(t, got.Temperature)
+	assert.Nil(t, got.TopP)
+}
+
 func TestResponsesResponseToChatCompletionsPreservesTextAndToolCalls(t *testing.T) {
 	resp := &dto.OpenAIResponsesResponse{
 		ID:        "resp_1",

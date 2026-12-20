@@ -13,6 +13,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/types"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -68,6 +69,24 @@ func TestOaiResponsesStreamHandlerParsesResponseDoneUsage(t *testing.T) {
 	require.True(t, info.StreamTerminalMarkersRequired)
 	require.True(t, info.StreamTerminalSuccess)
 	require.True(t, info.StreamTerminalUsageSeen)
+}
+
+func TestAstraResponsesPreservesConfirmedAudioUsage(t *testing.T) {
+	ctx, _ := clientResponseTestContext()
+	ctx.Request.URL.Path = "/v1/responses"
+	info := mappedResponsesClientResponseInfo()
+	info.UpstreamModelName = "gpt-6.3-astra"
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(`{"id":"resp_audio","output":[],"usage":{"input_tokens":100,"output_tokens":10,"total_tokens":110,"input_tokens_details":{"audio_tokens":80}}}`)),
+	}
+
+	usage, relayErr := OaiResponsesHandler(ctx, info, resp)
+	require.Nil(t, relayErr)
+	require.NotNil(t, usage)
+	assert.Equal(t, "upstream", usage.UsageSource)
+	assert.Equal(t, 100, usage.PromptTokens)
+	assert.Equal(t, 80, usage.PromptTokensDetails.AudioTokens)
 }
 
 func TestOaiResponsesStreamHandlerPreservesPublicIncompleteUsageAndReason(t *testing.T) {

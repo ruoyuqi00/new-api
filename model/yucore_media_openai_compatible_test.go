@@ -296,6 +296,135 @@ func TestRunOpenAICompatibleYucoreImageTaskPreservesCustomDimensions(t *testing.
 	assert.NotContains(t, received, "aspect_ratio")
 }
 
+func TestRunOpenAICompatibleYucoreImageTaskSplitsLargeCountWithoutNativeN(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&YucoreMediaTask{}))
+	requestCount := 0
+	requestedCounts := make([]int, 0, 6)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		var payload map[string]any
+		require.NoError(t, common.Unmarshal(body, &payload))
+		if value, ok := payload["n"].(float64); ok {
+			requestedCounts = append(requestedCounts, int(value))
+		} else {
+			requestedCounts = append(requestedCounts, 1)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"b64_json":"iVBORw0KGgo="}]}`))
+	}))
+	t.Cleanup(server.Close)
+
+	task := &YucoreMediaTask{
+		TaskId:  "image-large-count",
+		Kind:    "image",
+		ModelId: "image-model",
+		Prompt:  "batch",
+		Count:   6,
+		Format:  "url",
+		Status:  YucoreMediaTaskStatusProcessing,
+	}
+	require.NoError(t, DB.Create(task).Error)
+	capability := YucoreMediaModelCapability{
+		Transport:         yucoreMediaTransportSyncImage,
+		CreatePath:        "/v1/images/generations",
+		AllowedParameters: []string{"response_format"},
+	}
+	config := yucoreMediaAdapterConfig{BaseURL: server.URL, APIKey: "test-key", TimeoutSeconds: 5}
+
+	require.NoError(t, runOpenAICompatibleYucoreImageTask(task, config, capability))
+	assert.Equal(t, 6, requestCount)
+	assert.Equal(t, []int{1, 1, 1, 1, 1, 1}, requestedCounts)
+	assert.Equal(t, YucoreMediaTaskStatusCompleted, task.Status)
+	assert.Len(t, YucoreMediaTaskAssets(task), 6)
+}
+
+func TestRunOpenAICompatibleYucoreImageTaskSplitsLargeCountIntoNativeBatches(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&YucoreMediaTask{}))
+	requestedCounts := make([]int, 0, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		var payload map[string]any
+		require.NoError(t, common.Unmarshal(body, &payload))
+		count := int(payload["n"].(float64))
+		requestedCounts = append(requestedCounts, count)
+		data := make([]map[string]string, count)
+		for index := range data {
+			data[index] = map[string]string{"b64_json": "iVBORw0KGgo="}
+		}
+		response, marshalErr := common.Marshal(map[string]any{"data": data})
+		require.NoError(t, marshalErr)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(response)
+	}))
+	t.Cleanup(server.Close)
+
+	task := &YucoreMediaTask{
+		TaskId:  "image-native-batches",
+		Kind:    "image",
+		ModelId: "image-model",
+		Prompt:  "batch",
+		Count:   6,
+		Format:  "url",
+		Status:  YucoreMediaTaskStatusProcessing,
+	}
+	require.NoError(t, DB.Create(task).Error)
+	capability := YucoreMediaModelCapability{
+		Transport:         yucoreMediaTransportSyncImage,
+		CreatePath:        "/v1/images/generations",
+		AllowedParameters: []string{"n", "response_format"},
+	}
+	config := yucoreMediaAdapterConfig{BaseURL: server.URL, APIKey: "test-key", TimeoutSeconds: 5}
+
+	require.NoError(t, runOpenAICompatibleYucoreImageTask(task, config, capability))
+	assert.Equal(t, []int{4, 2}, requestedCounts)
+	assert.Equal(t, YucoreMediaTaskStatusCompleted, task.Status)
+	assert.Len(t, YucoreMediaTaskAssets(task), 6)
+}
+
+func TestRunOpenAICompatibleYucoreImageEditTaskSplitsLargeCount(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&YucoreMediaTask{}))
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/v1/images/edits", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}]}`))
+	}))
+	t.Cleanup(server.Close)
+
+	task := &YucoreMediaTask{
+		TaskId:  "image-edit-large-count",
+		Kind:    "image",
+		Mode:    "image-to-image",
+		ModelId: "image-model",
+		Prompt:  "edit",
+		Count:   3,
+		Inputs:  `[{"url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}]`,
+		Format:  "url",
+		Status:  YucoreMediaTaskStatusProcessing,
+	}
+	require.NoError(t, DB.Create(task).Error)
+	capability := YucoreMediaModelCapability{
+		Transport:          yucoreMediaTransportSyncImage,
+		EditPath:           "/v1/images/edits",
+		MaxReferenceImages: 1,
+		AllowedParameters:  []string{"response_format"},
+	}
+	config := yucoreMediaAdapterConfig{BaseURL: server.URL, APIKey: "test-key", TimeoutSeconds: 5}
+
+	require.NoError(t, runOpenAICompatibleYucoreImageEditTask(task, config, capability))
+	assert.Equal(t, 3, requestCount)
+	assert.Equal(t, YucoreMediaTaskStatusCompleted, task.Status)
+	assert.Len(t, YucoreMediaTaskAssets(task), 3)
+}
+
 func TestAppendOpenAICompatibleImageAssetUsesRequestedDimensions(t *testing.T) {
 	task := &YucoreMediaTask{
 		TaskId:      "asset-dimensions",
@@ -1010,6 +1139,61 @@ func TestOpenAICompatibleTaskPollsAcceptedIDOnly(t *testing.T) {
 	for _, requestedPath := range getPaths {
 		assert.False(t, strings.Contains(requestedPath, "noisy"))
 	}
+}
+
+func TestOpenAICompatibleVideoTaskBatchesConfiguredCount(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&YucoreMediaTask{}))
+	postCount := 0
+	getCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			postCount++
+			_, _ = fmt.Fprintf(w, `{"data":{"task":{"task_id":"video-%d","status":"queued"}}}`, postCount)
+			return
+		}
+		getCount++
+		_, _ = fmt.Fprintf(w, `{"data":{"task":{"task_id":"video-%d","status":"succeeded","result":{"url":"https://cdn.example.com/video-%d.mp4"}}}}`, getCount, getCount)
+	}))
+	t.Cleanup(server.Close)
+
+	task := &YucoreMediaTask{
+		TaskId:      "video-batch",
+		UserId:      42,
+		Kind:        "video",
+		Mode:        "text-to-video",
+		ModelId:     "video-model",
+		Prompt:      "animate",
+		Count:       2,
+		Status:      YucoreMediaTaskStatusProcessing,
+		Metadata:    `{"adapter":"openai-compatible"}`,
+		CreatedTime: common.GetTimestamp(),
+		UpdatedTime: common.GetTimestamp(),
+	}
+	require.NoError(t, DB.Create(task).Error)
+	t.Cleanup(func() { DB.Unscoped().Delete(task) })
+
+	config := yucoreMediaAdapterConfig{BaseURL: server.URL, APIKey: "test-key", TimeoutSeconds: 5}
+	capability := YucoreMediaModelCapability{
+		Transport:           yucoreMediaTransportAsyncTask,
+		CreatePath:          "/v1/videos",
+		StatusPath:          "/v1/videos/{task_id}",
+		PollIntervalSeconds: 1,
+	}
+
+	require.NoError(t, runOpenAICompatibleAsyncTask(task, config, capability))
+	assert.Equal(t, 2, postCount)
+	assert.Equal(t, YucoreMediaTaskStatusProcessing, task.Status)
+	assert.Len(t, yucoreMediaMetadataStringList(yucoreMediaMetadataMap(task.Metadata), "upstream_task_ids"), 2)
+
+	task.Metadata = mergeYucoreMediaMetadata(task.Metadata, map[string]any{"last_status_at": 0})
+	require.NoError(t, DB.Model(task).Select("metadata").Updates(task).Error)
+	require.NoError(t, refreshOpenAICompatibleYucoreTask(task, config))
+
+	assert.Equal(t, 2, getCount)
+	assert.Equal(t, YucoreMediaTaskStatusCompleted, task.Status)
+	assert.Len(t, YucoreMediaTaskAssets(task), 2)
 }
 
 func TestApplyOpenAICompatibleTaskPayloadClearsStaleErrorFromMalformedMetadata(t *testing.T) {

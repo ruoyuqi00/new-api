@@ -145,6 +145,7 @@ export interface YucoreMediaModel {
   formats?: string[]
   output_formats?: string[]
   counts?: number[]
+  max_count?: number
   durations?: number[]
   resolutions?: string[]
   reference_modes?: string[]

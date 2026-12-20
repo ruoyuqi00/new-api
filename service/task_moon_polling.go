@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/cangyuanmusic"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 )
 
@@ -43,7 +44,7 @@ func runMoonTaskPollingOnce(ctx context.Context) int {
 			// Moon documents task-ID lookup only. Never substitute our public ID
 			// or submit a second generation to try to recover an ambiguous write.
 			if task.SubmitTime > 0 && time.Now().Unix()-task.SubmitTime >= 86400 && !task.PrivateData.MoonResultAvailable {
-				task.FailReason = "video_result_unavailable_24h: upstream task identity could not be recovered"
+				task.FailReason = "task_result_unavailable_24h: task identity could not be recovered"
 				if err := settleMoonTaskBilling(ctx, task, 0, false); err != nil {
 					logger.LogError(ctx, "Moon unknown refund pending: "+err.Error())
 				}
@@ -55,11 +56,15 @@ func runMoonTaskPollingOnce(ctx context.Context) int {
 			logger.LogError(ctx, "Moon task channel unavailable: "+err.Error())
 			continue
 		}
+		if (task.PrivateData.CangyuanVideo && !common.IsCangyuanVideoChannel(ch.Type, ch.GetBaseURL())) || (task.IsMusicTask() && !cangyuanmusic.IsChannel(ch.Type, ch.GetBaseURL())) {
+			logger.LogError(ctx, "Video task channel configuration no longer matches its provider")
+			continue
+		}
 		adaptor := GetTaskAdaptorFunc(task.Platform)
 		if adaptor == nil {
 			continue
 		}
-		adaptor.Init(&relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelBaseUrl: ch.GetBaseURL(), ApiKey: ch.Key}})
+		adaptor.Init(&relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: ch.Type, ChannelBaseUrl: ch.GetBaseURL(), ApiKey: ch.Key}})
 		if err := updateMoonVideoTask(ctx, adaptor, ch, task); err != nil {
 			logger.LogError(ctx, fmt.Sprintf("Moon task %s pending: %v", task.TaskID, err))
 		}
@@ -96,7 +101,11 @@ func updateMoonVideoTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *mo
 		return errors.New("empty Moon task response")
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	var reader io.Reader = resp.Body
+	if task.IsMusicTask() {
+		reader = io.LimitReader(reader, 1<<20)
+	}
+	body, err := io.ReadAll(reader)
 	if err != nil {
 		return err
 	}
@@ -104,10 +113,14 @@ func updateMoonVideoTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *mo
 		// A missing result must be confirmed by a final lookup at expiry;
 		// transient upstream errors never turn into an automatic failure.
 		if resp.StatusCode == http.StatusNotFound && task.SubmitTime > 0 && time.Now().Unix()-task.SubmitTime >= 86400 && !task.PrivateData.MoonResultAvailable {
-			task.FailReason = "video_result_unavailable_24h"
+			task.FailReason = "task_result_unavailable_24h"
 			return settleMoonTaskBilling(ctx, task, 0, false)
 		}
 		return fmt.Errorf("Moon task lookup returned %d", resp.StatusCode)
+	}
+	var musicReport cangyuanmusic.UpstreamTask
+	if task.IsMusicTask() && (common.Unmarshal(body, &musicReport) != nil || musicReport.ID != upstreamID) {
+		return errors.New("unexpected audio task identity")
 	}
 	var result *relaycommon.TaskInfo
 	if parser, ok := adaptor.(interface {
@@ -149,17 +162,40 @@ func updateMoonVideoTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *mo
 	}
 	if result.Status == model.TaskStatusSuccess {
 		actual, authoritative := task.Quota, false
-		if billing, ok := adaptor.(interface {
+		if task.IsMusicTask() {
+			assets, err := musicReport.Assets()
+			if err != nil {
+				return err
+			}
+			task.PrivateData.MusicAssets = &assets
+			authoritative = true
+		} else if task.PrivateData.CangyuanVideo {
+			if finalQuota := task.PrivateData.CangyuanFinalQuota; finalQuota != nil {
+				actual, authoritative = *finalQuota, true
+			} else if billing, ok := adaptor.(interface {
+				CangyuanActualQuota(context.Context, string, string, *model.Task) (int, bool)
+			}); ok {
+				actual, authoritative = billing.CangyuanActualQuota(ctx, key, ch.GetSetting().Proxy, task)
+				if authoritative {
+					task.PrivateData.CangyuanFinalQuota = &actual
+				}
+			}
+		} else if billing, ok := adaptor.(interface {
 			MoonActualQuota(*model.Task, *relaycommon.TaskInfo) (int, bool)
 		}); ok {
 			actual, authoritative = billing.MoonActualQuota(task, result)
 		}
 		if authoritative {
+			if !task.IsMusicTask() {
+				task.PrivateData.VideoOutput = relaycommon.VideoTaskOutputFromJSON(body)
+			}
 			task.PrivateData.MoonTotalTokens = result.TotalTokens
 			task.Status = model.TaskStatusSuccess
 			task.Progress = "100%"
 			task.FailReason = ""
-			task.PrivateData.ResultURL = result.Url
+			if !task.IsMusicTask() {
+				task.PrivateData.ResultURL = result.Url
+			}
 			task.Data = moonPublicTaskData(task)
 			if err := settleMoonTaskBilling(ctx, task, actual, true); err == nil {
 				return nil
@@ -204,8 +240,12 @@ func updateMoonVideoTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *mo
 }
 
 func moonPublicTaskData(task *model.Task) []byte {
+	if task.IsMusicTask() {
+		body, _ := common.Marshal(task.PublicMusicTask())
+		return body
+	}
 	video := task.ToOpenAIVideo()
-	if task.Status == model.TaskStatusFailure {
+	if task.Status == model.TaskStatusFailure && !task.PrivateData.CangyuanVideo {
 		video.Error = &dto.OpenAIVideoError{Message: common.SanitizeTaskFailureReason(task.FailReason), Code: "moon_video_failed"}
 	}
 	body, _ := common.Marshal(video)

@@ -32,7 +32,7 @@ func GetAllTask(c *gin.Context) {
 	items := model.TaskGetAllTasks(pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	total := model.TaskCountAllTasks(queryParams)
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(tasksToDto(items, true))
+	pageInfo.SetItems(tasksToDto(items, true, c.GetInt("id")))
 	common.ApiSuccess(c, pageInfo)
 }
 
@@ -56,11 +56,11 @@ func GetUserTask(c *gin.Context) {
 	items := model.TaskGetAllUserTask(userId, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	total := model.TaskCountAllUserTask(userId, queryParams)
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(tasksToDto(items, false))
+	pageInfo.SetItems(tasksToDto(items, false, userId))
 	common.ApiSuccess(c, pageInfo)
 }
 
-func tasksToDto(tasks []*model.Task, fillUser bool) []*dto.TaskDto {
+func tasksToDto(tasks []*model.Task, fillUser bool, viewerID int) []*dto.TaskDto {
 	var userIdMap map[int]*model.UserBase
 	if fillUser {
 		userIdMap = make(map[int]*model.UserBase)
@@ -81,10 +81,14 @@ func tasksToDto(tasks []*model.Task, fillUser bool) []*dto.TaskDto {
 			if user, ok := userIdMap[task.UserId]; ok {
 				task.Username = user.Username
 			}
-			result[i] = relay.TaskModel2Dto(task)
-			continue
 		}
-		result[i] = relay.TaskModel2UserDto(task)
+		result[i] = relay.TaskHistoryDto(task, fillUser)
+		if result[i].Music != nil && task.UserId != viewerID {
+			result[i].Music.AssetCount = 0
+		}
+		if result[i].Video != nil && task.UserId != viewerID {
+			result[i].ResultURL = ""
+		}
 	}
 	return result
 }

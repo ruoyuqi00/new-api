@@ -316,29 +316,36 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 	}
 	isOModel := dto.IsOpenAIReasoningOModel(info.UpstreamModelName)
 	isGPT5Model := dto.IsOpenAIGPT5Model(info.UpstreamModelName)
-	if isOModel || isGPT5Model {
-		if lo.FromPtrOr(request.MaxCompletionTokens, uint(0)) == 0 && lo.FromPtrOr(request.MaxTokens, uint(0)) != 0 {
+	effort, baseModel := reasoning.ParseOpenAIReasoningEffortFromModelSuffix(info.UpstreamModelName)
+	isGPT63Astra := common.IsOpenAIGPT63AstraModel(baseModel)
+	if isGPT63Astra {
+		if request.MaxCompletionTokens == nil {
+			request.MaxCompletionTokens = request.MaxTokens
+		}
+		request.MaxTokens = nil
+		request.TopLogProbs = nil
+		if common.JsonRawMessageToString(request.ServiceTier) == "ultrafast" {
+			request.ServiceTier = nil
+		}
+	}
+	if isOModel || isGPT5Model || isGPT63Astra {
+		if !isGPT63Astra && lo.FromPtrOr(request.MaxCompletionTokens, uint(0)) == 0 && lo.FromPtrOr(request.MaxTokens, uint(0)) != 0 {
 			request.MaxCompletionTokens = request.MaxTokens
 			request.MaxTokens = nil
 		}
 
-		if isOModel {
-			request.Temperature = nil
-		}
+		request.Temperature = nil
 
-		// gpt-5系列模型适配 归零不再支持的参数
-		if isGPT5Model {
-			request.Temperature = nil
+		if isGPT5Model || isGPT63Astra {
 			request.TopP = nil
 			request.LogProbs = nil
 		}
 
 		// 转换模型推理力度后缀
-		effort, originModel := reasoning.ParseOpenAIReasoningEffortFromModelSuffix(info.UpstreamModelName)
 		if effort != "" {
 			request.ReasoningEffort = effort
-			info.UpstreamModelName = originModel
-			request.Model = originModel
+			info.UpstreamModelName = baseModel
+			request.Model = baseModel
 		}
 
 		info.ReasoningEffort = request.ReasoningEffort
@@ -597,15 +604,28 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 
 	//  转换模型推理力度后缀
 	effort, originModel := reasoning.ParseOpenAIReasoningEffortFromModelSuffix(request.Model)
+	isGPT63Astra := common.IsOpenAIGPT63AstraModel(originModel)
+	if request.Reasoning != nil && (effort != "" || (isGPT63Astra && len(request.Reasoning.Mode) > 0)) {
+		reasoningConfig := *request.Reasoning
+		request.Reasoning = &reasoningConfig
+	}
 	if effort != "" {
 		if request.Reasoning == nil {
-			request.Reasoning = &dto.Reasoning{
-				Effort: effort,
-			}
-		} else {
-			request.Reasoning.Effort = effort
+			request.Reasoning = &dto.Reasoning{}
 		}
+		request.Reasoning.Effort = effort
 		request.Model = originModel
+	}
+	if isGPT63Astra {
+		if info != nil && info.ChannelMeta != nil && effort != "" {
+			info.UpstreamModelName = request.Model
+		}
+		if request.Reasoning != nil && len(request.Reasoning.Mode) > 0 {
+			request.Reasoning.Mode = nil
+		}
+		if request.ServiceTier == "ultrafast" {
+			request.ServiceTier = ""
+		}
 	}
 	if info != nil && request.Reasoning != nil && request.Reasoning.Effort != "" {
 		info.ReasoningEffort = request.Reasoning.Effort
