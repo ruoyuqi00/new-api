@@ -49,6 +49,259 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
+/* Signal rail system surfaces for authenticated workspaces. */
+.yucore-app-shell {
+  --yucore-surface: rgb(8 16 22 / 0.7);
+  --yucore-surface-strong: rgb(7 14 20 / 0.86);
+  --yucore-hairline: rgb(190 242 255 / 0.12);
+  --yucore-signal: rgb(103 232 249);
+}
+
+.light .yucore-app-shell {
+  --yucore-surface: rgb(248 252 251 / 0.82);
+  --yucore-surface-strong: rgb(255 255 255 / 0.94);
+  --yucore-hairline: rgb(20 93 99 / 0.16);
+  --yucore-signal: rgb(8 145 178);
+}
+
+.yucore-app-shell [data-slot='card'],
+.yucore-app-shell .yucore-section-page [class*='rounded-2xl'][class*='border'] {
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.025) 48%, rgb(103 232 249 / 0.025)),
+    var(--yucore-surface) !important;
+  border-color: var(--yucore-hairline);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 18px 56px rgb(0 0 0 / 0.12);
+}
+
+.yucore-app-shell [data-slot='card-header'] {
+  border-bottom: 1px solid rgb(190 242 255 / 0.08);
+}
+
+.yucore-app-shell [data-slot='card-title'],
+.yucore-app-shell [data-slot='dialog-title'],
+.yucore-app-shell [data-slot='drawer-title'],
+.yucore-app-shell [data-slot='sheet-title'] {
+  letter-spacing: -0.025em;
+}
+
+.yucore-app-shell [data-slot='table-container'] {
+  overflow: hidden;
+  border: 1px solid rgb(190 242 255 / 0.12);
+  border-radius: 1rem;
+  background: rgb(4 10 15 / 0.58);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 20px 64px rgb(0 0 0 / 0.16);
+}
+
+.yucore-app-shell [data-slot='table'] {
+  --table-row: transparent;
+}
+
+.yucore-app-shell [data-slot='table-header'] {
+  background: linear-gradient(90deg, rgb(103 232 249 / 0.06), transparent 42%, rgb(250 204 21 / 0.04));
+}
+
+.yucore-app-shell [data-slot='table-head'] {
+  color: rgb(216 251 255 / 0.62);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.yucore-app-shell [data-slot='table-row'] {
+  border-color: rgb(255 255 255 / 0.07);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.yucore-app-shell [data-slot='table-row']:hover {
+  background: linear-gradient(90deg, rgb(103 232 249 / 0.07), rgb(255 255 255 / 0.025));
+  box-shadow: inset 2px 0 rgb(103 232 249 / 0.52);
+}
+
+.yucore-app-shell [data-slot='tabs-list'] {
+  gap: 0.3rem;
+  border: 1px solid rgb(190 242 255 / 0.12);
+  border-radius: 0.9rem;
+  padding: 0.25rem;
+  background: rgb(4 10 15 / 0.54);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+.yucore-app-shell [data-slot='tabs-trigger'] {
+  border-radius: 0.7rem;
+  color: rgb(241 245 249 / 0.54);
+  transition: color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.yucore-app-shell [data-slot='tabs-trigger'][data-state='active'] {
+  color: rgb(241 245 249 / 0.96);
+  background: linear-gradient(135deg, rgb(103 232 249 / 0.16), rgb(250 204 21 / 0.08));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 8px 20px rgb(0 0 0 / 0.18);
+}
+
+.yucore-app-shell [data-slot='dialog-content'],
+.yucore-app-shell [data-slot='drawer-content'],
+.yucore-app-shell [data-slot='sheet-content'] {
+  border-color: rgb(190 242 255 / 0.16);
+  background:
+    radial-gradient(circle at 72% 0%, rgb(103 232 249 / 0.1), transparent 36%),
+    linear-gradient(180deg, rgb(12 25 31 / 0.96), rgb(4 9 14 / 0.98));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 28px 90px rgb(0 0 0 / 0.44);
+}
+
+.yucore-app-shell [data-slot='dialog-header'],
+.yucore-app-shell [data-slot='drawer-header'],
+.yucore-app-shell [data-slot='sheet-header'] {
+  position: relative;
+}
+
+.yucore-app-shell [data-slot='dialog-header']::after,
+.yucore-app-shell [data-slot='drawer-header']::after,
+.yucore-app-shell [data-slot='sheet-header']::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  content: '';
+  background: linear-gradient(90deg, rgb(103 232 249 / 0.52), transparent 58%, rgb(250 204 21 / 0.38));
+}
+
+.yucore-app-shell [data-slot='sidebar-inner'] {
+  background:
+    linear-gradient(180deg, rgb(7 17 23 / 0.88), rgb(4 9 14 / 0.76)),
+    var(--sidebar) !important;
+}
+
+.light .yucore-app-shell [data-slot='sidebar-inner'] {
+  background: linear-gradient(180deg, rgb(246 252 251 / 0.96), rgb(235 247 246 / 0.94)) !important;
+}
+
+.light .yucore-app-shell [data-slot='table-container'] {
+  background: rgb(255 255 255 / 0.82);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.82), 0 18px 50px rgb(20 64 70 / 0.08);
+}
+
+.light .yucore-app-shell [data-slot='table-header'] {
+  background: linear-gradient(90deg, rgb(8 145 178 / 0.08), transparent 42%, rgb(202 138 4 / 0.06));
+}
+
+.light .yucore-app-shell [data-slot='dialog-content'],
+.light .yucore-app-shell [data-slot='drawer-content'],
+.light .yucore-app-shell [data-slot='sheet-content'] {
+  background: linear-gradient(180deg, rgb(250 254 253 / 0.98), rgb(239 248 247 / 0.98));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.88), 0 24px 76px rgb(20 64 70 / 0.16);
+}
+
+.yucore-app-shell [data-slot='sidebar-header'] {
+  border-bottom: 1px solid rgb(190 242 255 / 0.1);
+  background: linear-gradient(90deg, rgb(103 232 249 / 0.07), transparent 70%);
+}
+
+.yucore-app-shell [data-slot='sidebar-menu-button'] {
+  border: 1px solid transparent;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease, border-color 180ms ease;
+}
+
+.yucore-app-shell [data-slot='sidebar-menu-button']:hover {
+  transform: translateX(2px);
+  border-color: rgb(103 232 249 / 0.16);
+  background: rgb(103 232 249 / 0.08);
+}
+
+.yucore-section-page {
+  position: relative;
+  isolation: isolate;
+}
+
+.yucore-section-page::before {
+  position: absolute;
+  top: 0;
+  right: 7%;
+  left: 7%;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.42), rgb(250 204 21 / 0.24), transparent);
+  opacity: 0.82;
+}
+
+.yucore-section-page > div:first-child {
+  position: relative;
+  margin-inline: 0.75rem;
+  border-bottom: 1px solid rgb(190 242 255 / 0.1);
+  background: linear-gradient(90deg, rgb(7 16 22 / 0.58), transparent 65%);
+}
+
+.yucore-section-page > div:first-child h2 {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  color: rgb(241 245 249 / 0.94);
+}
+
+.yucore-section-page > div:first-child h2::before {
+  width: 0.35rem;
+  height: 1.45rem;
+  margin-right: 0.65rem;
+  content: '';
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(103 232 249), rgb(250 204 21));
+  box-shadow: 0 0 18px rgb(103 232 249 / 0.35);
+}
+
+.yucore-section-page > div:nth-child(2) {
+  position: relative;
+}
+
+.yucore-section-page > div:last-child {
+  border-color: rgb(190 242 255 / 0.08);
+  background: rgb(4 10 15 / 0.46);
+}
+
+.yucore-model-radar {
+  background:
+    radial-gradient(circle at 50% 38%, rgb(103 232 249 / 0.14), transparent 30%),
+    linear-gradient(145deg, rgb(13 30 36 / 0.8), rgb(4 9 14 / 0.9) 55%, rgb(27 19 22 / 0.8)) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 24px 72px rgb(0 0 0 / 0.28);
+}
+
+.yucore-model-radar-card {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.yucore-model-radar-card:hover {
+  transform: translateY(-5px) rotateX(2deg);
+  border-color: rgb(103 232 249 / 0.34);
+  box-shadow: 0 18px 46px rgb(0 0 0 / 0.38), 0 0 26px rgb(34 211 238 / 0.1);
+}
+
+@media (max-width: 639px) {
+  .yucore-section-page > div:first-child {
+    margin-inline: 0.5rem;
+  }
+
+  .yucore-app-shell [data-slot='table-container'] {
+    border-radius: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yucore-app-shell [data-slot='table-row'],
+  .yucore-app-shell [data-slot='tabs-trigger'],
+  .yucore-app-shell [data-slot='sidebar-menu-button'],
+  .yucore-model-radar-card {
+    transition: none;
+  }
+
+  .yucore-app-shell [data-slot='sidebar-menu-button']:hover,
+  .yucore-model-radar-card:hover {
+    transform: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -1472,6 +1725,95 @@ For commercial licensing, please contact support@quantumnous.com
   opacity: 0.7;
 }
 
+.yucore-auth-network-panel {
+  isolation: isolate;
+  border: 1px solid rgb(190 242 255 / 0.08);
+  border-radius: 2rem;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(103 232 249 / 0.1), transparent 24%),
+    linear-gradient(135deg, transparent 0 24%, rgb(103 232 249 / 0.035) 24.1% 24.2%, transparent 24.3% 75.7%, rgb(250 204 21 / 0.03) 75.8% 75.9%, transparent 76%);
+  opacity: 0.58;
+  transform: perspective(1000px) rotateX(56deg) rotateZ(-7deg) scale(1.08);
+}
+
+.yucore-auth-network-panel::before,
+.yucore-auth-network-panel::after {
+  position: absolute;
+  inset: 12%;
+  content: '';
+  border: 1px solid rgb(103 232 249 / 0.13);
+  border-radius: 50%;
+  box-shadow: 0 0 40px rgb(103 232 249 / 0.08);
+}
+
+.yucore-auth-network-panel::after {
+  inset: 28%;
+  border-color: rgb(250 204 21 / 0.16);
+  box-shadow: 0 0 34px rgb(250 204 21 / 0.08);
+}
+
+.yucore-auth-network-orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 1px dashed rgb(190 242 255 / 0.16);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.yucore-auth-network-orbit-a {
+  width: 44%;
+  height: 70%;
+}
+
+.yucore-auth-network-orbit-b {
+  width: 70%;
+  height: 44%;
+  border-color: rgb(250 204 21 / 0.13);
+}
+
+.yucore-auth-network-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid rgb(190 242 255 / 0.38);
+  border-radius: 0.9rem;
+  background: linear-gradient(145deg, rgb(103 232 249 / 0.2), rgb(250 204 21 / 0.1));
+  box-shadow: 0 0 0 8px rgb(103 232 249 / 0.04), 0 0 42px rgb(103 232 249 / 0.2);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.yucore-auth-network-core::after {
+  position: absolute;
+  inset: 35%;
+  content: '';
+  border-radius: 50%;
+  background: rgb(216 251 255 / 0.9);
+  box-shadow: 0 0 18px rgb(103 232 249 / 0.9);
+}
+
+.yucore-auth-network-rail {
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgb(103 232 249 / 0.46), transparent);
+  transform-origin: center;
+}
+
+.yucore-auth-network-rail-a {
+  left: 2%;
+  transform: rotate(24deg);
+}
+
+.yucore-auth-network-rail-b {
+  right: 2%;
+  background: linear-gradient(90deg, transparent, rgb(250 204 21 / 0.4), transparent);
+  transform: rotate(-24deg);
+}
+
 .yucore-auth-signal {
   min-width: 9.25rem;
   contain: paint;
@@ -1481,6 +1823,28 @@ For commercial licensing, please contact support@quantumnous.com
     inset 0 1px 0 rgb(255 255 255 / 0.09),
     0 18px 50px rgb(0 0 0 / 0.24),
     0 0 34px rgb(103 232 249 / 0.08);
+}
+
+.yucore-auth-signal::before {
+  position: absolute;
+  top: 0.75rem;
+  left: -0.35rem;
+  width: 0.35rem;
+  height: 0.35rem;
+  content: '';
+  border-radius: 50%;
+  background: rgb(103 232 249 / 0.86);
+  box-shadow: 0 0 14px rgb(103 232 249 / 0.76);
+}
+
+.yucore-auth-signal::after {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.45rem;
+  width: 1.75rem;
+  height: 1px;
+  content: '';
+  background: linear-gradient(90deg, transparent, rgb(250 204 21 / 0.48));
 }
 
 .yucore-auth-signal-field {

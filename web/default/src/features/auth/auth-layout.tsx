@@ -140,6 +140,17 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             </div>
           </div>
 
+          <div
+            className='yucore-auth-network-panel pointer-events-none absolute inset-[10%_-8%_16%] z-0'
+            aria-hidden='true'
+          >
+            <span className='yucore-auth-network-orbit yucore-auth-network-orbit-a' />
+            <span className='yucore-auth-network-orbit yucore-auth-network-orbit-b' />
+            <span className='yucore-auth-network-core' />
+            <span className='yucore-auth-network-rail yucore-auth-network-rail-a' />
+            <span className='yucore-auth-network-rail yucore-auth-network-rail-b' />
+          </div>
+
           <div className='yucore-auth-signal-field pointer-events-none absolute inset-0'>
             {authMotionNodes.map(([title, detail, className]) => (
               <div
