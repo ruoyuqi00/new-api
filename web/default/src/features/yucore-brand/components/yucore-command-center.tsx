@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '@/context/theme-provider'
 import { useVisualEffects } from '@/hooks/use-visual-effects'
 
+import { yucoreStudioPreviewImage } from '../data/content'
 import { YucoreInkRoute } from './yucore-ink-route'
 
 const scenes = [
@@ -45,11 +46,7 @@ const scenes = [
 
 const mediaScenes = {
   image: { src: '/yucore/jade-horizon.webp', width: 1672, height: 941 },
-  video: {
-    src: '/yucore/prompt-library/image-to-video-motion.webp',
-    width: 1024,
-    height: 1024,
-  },
+  video: yucoreStudioPreviewImage,
 }
 
 export function YucoreCommandCenter(props: { active: boolean }) {

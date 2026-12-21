@@ -220,7 +220,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-studio-reference { transform: rotate(-4deg); }
-.yucore-studio-reference img { width: 100%; aspect-ratio: 0.86; object-fit: cover; object-position: 54% center; }
+.yucore-studio-reference img { width: 100%; aspect-ratio: 0.86; object-fit: cover; object-position: 58% center; }
 .yucore-studio-frames span { display: block; margin-top: 0.5rem; color: var(--paper-muted); font-size: clamp(0.67rem, 1vw, 0.83rem); }
 .yucore-studio-thread { color: var(--paper-red); animation: yucore-scroll-thread 9s ease-in-out infinite alternate; }
 .yucore-studio-film { position: relative; overflow: hidden; width: 100%; aspect-ratio: 1.47; background: var(--paper-panel-edge); }

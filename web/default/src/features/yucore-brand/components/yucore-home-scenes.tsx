@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { ArrowRight, Check, FilePlus2, Network, Waves } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { yucoreStudioPreviewImage } from '../data/content'
+
 const gatewayStages = [
   { label: 'Request', icon: FilePlus2 },
   { label: 'Model routing', icon: Network },
@@ -76,8 +78,6 @@ export function YucoreGatewayScene() {
   )
 }
 
-const keyframe = '/yucore/prompt-library/image-to-video-motion.webp'
-
 export function YucoreStudioScene() {
   const { t } = useTranslation()
 
@@ -89,9 +89,7 @@ export function YucoreStudioScene() {
       <div className='yucore-studio-frames' aria-hidden='true'>
         <div className='yucore-studio-reference'>
           <img
-            src={keyframe}
-            width={1024}
-            height={1024}
+            {...yucoreStudioPreviewImage}
             loading='lazy'
             decoding='async'
             alt=''
@@ -102,9 +100,7 @@ export function YucoreStudioScene() {
         <div className='yucore-studio-result'>
           <div className='yucore-studio-film'>
             <img
-              src={keyframe}
-              width={1024}
-              height={1024}
+              {...yucoreStudioPreviewImage}
               loading='lazy'
               decoding='async'
               alt=''

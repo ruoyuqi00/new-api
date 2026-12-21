@@ -349,6 +349,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-paper-media[data-medium='video'] .yucore-paper-media-picture {
+  object-position: center 72%;
   animation: yucore-paper-camera 9s ease-in-out infinite alternate;
 }
 

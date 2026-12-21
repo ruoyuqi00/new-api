@@ -37,6 +37,14 @@ import type { TopNavLink } from '@/components/layout/types'
 export const YUCORE_BRAND_NAME = 'YuCore'
 export const YUCORE_STUDIO_NAME = 'YuCore Studio'
 
+// Li River photograph by Sergio Li, color graded for YuCore.
+// https://unsplash.com/photos/aQlWS8hsyPI
+export const yucoreStudioPreviewImage = {
+  src: '/yucore/li-river-studio-preview.webp',
+  width: 1320,
+  height: 880,
+}
+
 export const yucoreBrandPrompt =
   'Operate model gateway, media studio, billing, quota visibility, and production routing from one YuCore account foundation.'
 
