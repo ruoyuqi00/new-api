@@ -35,11 +35,6 @@ For commercial licensing, please contact support@quantumnous.com
     );
 }
 
-.dark .yucore-public-header-home nav {
-  border-color: rgb(255 255 255 / 0.1);
-  background-color: rgb(0 0 0 / 0.35);
-}
-
 .light,
 .light .yucore-app-shell {
   --background: oklch(0.982 0.009 196);

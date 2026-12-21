@@ -20,6 +20,7 @@ import { ArrowDown, Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useTheme } from '@/context/theme-provider'
 import { useVisualEffects } from '@/hooks/use-visual-effects'
 
 import { YucoreInkRoute } from './yucore-ink-route'
@@ -53,6 +54,11 @@ const mediaScenes = {
 
 export function YucoreCommandCenter(props: { active: boolean }) {
   const { t } = useTranslation()
+  const { resolvedTheme } = useTheme()
+  const landscape =
+    resolvedTheme === 'dark'
+      ? 'ink-river-landscape-dark'
+      : 'ink-river-landscape'
   const effects = useVisualEffects()
   const stageRef = useRef<HTMLDivElement>(null)
   const [sceneIndex, setSceneIndex] = useState(0)
@@ -96,11 +102,11 @@ export function YucoreCommandCenter(props: { active: boolean }) {
       >
         <picture className='yucore-paper-landscape'>
           <source
-            srcSet='/yucore/ink-river-landscape-small.webp'
+            srcSet={`/yucore/${landscape}-small.webp`}
             media='(max-width: 720px)'
           />
           <img
-            src='/yucore/ink-river-landscape.webp'
+            src={`/yucore/${landscape}.webp`}
             width={1280}
             height={780}
             alt=''

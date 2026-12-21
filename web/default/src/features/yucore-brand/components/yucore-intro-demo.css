@@ -19,13 +19,59 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-home,
 .yucore-public-shell .yucore-public-header-home {
   --paper: #f4f0e2;
+  --paper-highlight: #f6f3e8;
   --paper-shadow: #ece5d2;
   --paper-ink: #243c33;
   --paper-muted: #4e6256;
   --paper-red: #963e2d;
   --paper-rule: #cecab7;
+  --paper-border: #a8aa96;
+  --paper-surface: #f8f5e9;
+  --paper-panel: #eae8d9;
+  --paper-panel-edge: #e3e7d7;
+  --paper-hover: #e9e5d5;
+  --paper-button: #963e2d;
+  --paper-button-hover: #783225;
+  --paper-sign-in: #354b3e;
+  --paper-sign-in-hover: #243c33;
+  --paper-sign-in-text: #fff8e9;
+  --paper-route: #a44232;
+  --paper-route-guide: #59695a;
+  --paper-route-station: #f2e8d5;
+  --paper-route-label: #503b32;
+  --paper-route-halo: #eee8d6;
+  --paper-media-ink: grayscale(1) sepia(0.28) contrast(0.82) brightness(1.26);
+  --paper-shadow-color: rgb(52 61 43 / 0.16);
   --paper-content: 90rem;
   --paper-gutter: clamp(1.25rem, 5.4vw, 5.4rem);
+}
+
+.dark .yucore-home,
+.dark .yucore-public-shell .yucore-public-header-home {
+  --paper: #13211e;
+  --paper-highlight: #1a2a25;
+  --paper-shadow: #111c1a;
+  --paper-ink: #f1ead8;
+  --paper-muted: #bcc8bc;
+  --paper-red: #eea58b;
+  --paper-rule: #384941;
+  --paper-border: #667d70;
+  --paper-surface: #1c2b26;
+  --paper-panel: #1b2c27;
+  --paper-panel-edge: #25392f;
+  --paper-hover: #293b32;
+  --paper-button: #a14332;
+  --paper-button-hover: #ab4a36;
+  --paper-sign-in: #314a3e;
+  --paper-sign-in-hover: #405c4d;
+  --paper-sign-in-text: #fff8e9;
+  --paper-route: #ee9275;
+  --paper-route-guide: #879e8e;
+  --paper-route-station: #1b2a25;
+  --paper-route-label: #f1ead8;
+  --paper-route-halo: #182721;
+  --paper-media-ink: grayscale(1) sepia(0.22) contrast(0.9) brightness(0.8);
+  --paper-shadow-color: rgb(4 12 9 / 0.4);
 }
 
 .yucore-public-shell .yucore-public-header-home {
@@ -93,16 +139,25 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-public-shell .yucore-public-header-home nav button:hover {
   color: var(--paper-red);
-  background: #e9e5d5;
+  background: var(--paper-hover);
 }
 
 .yucore-public-shell .yucore-public-header-home nav a[href='/sign-in'] {
   border-color: transparent;
-  color: #fff8e9;
-  background: #354b3e;
+  color: var(--paper-sign-in-text);
+  background: var(--paper-sign-in);
+}
+
+.yucore-public-shell .yucore-public-header-home nav a[href='/sign-in']:is(:hover, :focus-visible) {
+  color: var(--paper-sign-in-text);
+  background: var(--paper-sign-in-hover);
 }
 
 .yucore-public-shell .yucore-public-header-home nav a[href='/sign-in']::after { display: none; }
+.yucore-public-shell .yucore-public-header-home nav :is(a, button):focus-visible {
+  outline: 2px solid var(--paper-red);
+  outline-offset: 3px;
+}
 
 .yucore-home .yucore-home-intro {
   isolation: isolate;
@@ -112,7 +167,7 @@ For commercial licensing, please contact support@quantumnous.com
   grid-template-rows: minmax(31rem, 1fr) auto;
   padding: 4.75rem var(--paper-gutter) clamp(2rem, 5.9svh, 3.6rem);
   color: var(--paper-ink);
-  background: linear-gradient(153deg, #f6f3e8, var(--paper) 49%, var(--paper-shadow));
+  background: linear-gradient(153deg, var(--paper-highlight), var(--paper) 49%, var(--paper-shadow));
 }
 
 .yucore-paper-copy,
@@ -168,18 +223,18 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-paper-copy .yucore-paper-primary[data-slot='button'] {
   color: #fff7e7;
-  background: var(--paper-red);
+  background: var(--paper-button);
 }
 
-.yucore-paper-copy .yucore-paper-primary[data-slot='button']:hover { background: #783225; }
+.yucore-paper-copy .yucore-paper-primary[data-slot='button']:hover { background: var(--paper-button-hover); }
 
 .yucore-paper-copy .yucore-paper-secondary[data-slot='button'] {
-  border-color: #a8aa96;
+  border-color: var(--paper-border);
   color: var(--paper-ink);
-  background: rgb(246 243 232 / 0.55);
+  background: color-mix(in srgb, var(--paper-highlight) 68%, transparent);
 }
 
-.yucore-paper-copy .yucore-paper-secondary[data-slot='button']:hover { background: #e5e8d9; }
+.yucore-paper-copy .yucore-paper-secondary[data-slot='button']:hover { background: var(--paper-hover); }
 
 .yucore-paper-stage {
   isolation: isolate;
@@ -215,56 +270,56 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-ink-route-guide {
   fill: none;
-  stroke: #59695a;
+  stroke: var(--paper-route-guide);
   stroke-width: 1.5;
   stroke-opacity: 0.72;
 }
 
 .yucore-ink-route-drawn {
-  stroke: #a44232;
+  stroke: var(--paper-route);
   stroke-width: 3.8;
-  filter: drop-shadow(0 0 2px #f9e9c9);
+  filter: drop-shadow(0 0 2px var(--paper-route-halo));
 }
 
 .yucore-ink-route-branch { stroke-width: 2; }
 
 .yucore-ink-route-station path {
   fill: none;
-  stroke: #724438;
+  stroke: var(--paper-route);
   stroke-width: 1.15;
 }
 
 .yucore-ink-route-station circle {
-  fill: #f2e8d5;
-  stroke: #934a38;
+  fill: var(--paper-route-station);
+  stroke: var(--paper-route);
   stroke-width: 1.6;
 }
 
 .yucore-ink-route-station circle:nth-of-type(2) { fill: var(--paper-red); }
-.yucore-ink-route-station .yucore-ink-route-ripple { fill: none; stroke: #a74c34; }
+.yucore-ink-route-station .yucore-ink-route-ripple { fill: none; stroke: var(--paper-route); }
 
 .yucore-ink-route-station text {
   paint-order: stroke fill;
-  stroke: #eee8d6;
+  stroke: var(--paper-route-halo);
   stroke-width: 4.5;
   stroke-linejoin: round;
-  fill: #503b32;
+  fill: var(--paper-route-label);
   font-size: 19px;
   font-weight: 650;
 }
 
 .yucore-ink-route-tracer circle:first-of-type { fill: #efb775; opacity: 0.38; }
-.yucore-ink-route-tracer circle:last-of-type { fill: #edb574; stroke: #a44232; stroke-width: 2; }
+.yucore-ink-route-tracer circle:last-of-type { fill: #edb574; stroke: var(--paper-route); stroke-width: 2; }
 
 .yucore-paper-media {
   position: absolute;
   inset: 16% 9% 13% 12%;
   overflow: hidden;
-  border: 1px solid #8e9280;
+  border: 1px solid var(--paper-border);
   border-radius: 0.2rem;
   mask-image: linear-gradient(90deg, transparent, #000 15%, #000 97%, transparent);
-  background: #e9e5d7;
-  box-shadow: 0 12px 48px rgb(52 61 43 / 0.18);
+  background: var(--paper-hover);
+  box-shadow: 0 12px 48px var(--paper-shadow-color);
 }
 
 .yucore-paper-media[data-ready='false'] { visibility: hidden; }
@@ -280,7 +335,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-paper-media-ink {
-  filter: grayscale(1) sepia(0.28) contrast(0.82) brightness(1.26);
+  filter: var(--paper-media-ink);
   animation: yucore-paper-develop 8s ease-in-out infinite;
 }
 
@@ -325,7 +380,7 @@ For commercial licensing, please contact support@quantumnous.com
   display: flex;
   align-items: center;
   gap: clamp(0.35rem, 1.5vw, 1rem);
-  border-top: 1px solid #bfc0ab;
+  border-top: 1px solid var(--paper-rule);
 }
 
 .yucore-paper-scenes { display: flex; min-width: 0; margin-right: auto; }
@@ -368,9 +423,9 @@ For commercial licensing, please contact support@quantumnous.com
   min-height: 2.55rem;
   flex-shrink: 0;
   place-items: center;
-  border: 1px solid #a4aa98;
+  border: 1px solid var(--paper-border);
   border-radius: 50%;
-  background: rgb(244 240 226 / 0.45);
+  background: color-mix(in srgb, var(--paper) 60%, transparent);
 }
 
 .yucore-paper-down { border-color: transparent; }
@@ -389,7 +444,7 @@ For commercial licensing, please contact support@quantumnous.com
   position: relative;
   min-height: 100svh;
   color: var(--paper-ink);
-  background: linear-gradient(159deg, var(--paper-shadow), #f4f0e3 23%, #f4f0e3 74%, #e9e5d5);
+  background: linear-gradient(159deg, var(--paper-shadow), var(--paper) 23% 74%, var(--paper-hover));
 }
 
 @keyframes yucore-paper-develop {

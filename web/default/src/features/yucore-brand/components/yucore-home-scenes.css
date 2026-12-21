@@ -47,7 +47,7 @@ For commercial licensing, please contact support@quantumnous.com
   align-items: center;
   gap: 0.5rem;
   padding: 0 0.8rem;
-  border: 1px solid #a8aa96;
+  border: 1px solid var(--paper-border);
   border-radius: 0.3rem;
   color: var(--paper-ink);
   font-size: 0.83rem;
@@ -109,10 +109,10 @@ For commercial licensing, please contact support@quantumnous.com
   --scene-cycle: 8s;
   --rail-y: 43%;
   min-height: clamp(13.5rem, 24vw, 22rem);
-  border-block: 1px solid #c4c2ad;
+  border-block: 1px solid var(--paper-rule);
   background:
-    repeating-linear-gradient(0deg, transparent 0 35px, rgb(99 117 97 / 0.09) 35px 36px),
-    linear-gradient(126deg, #eae8d9, #f0ecdf 55%, #e3e7d7);
+    repeating-linear-gradient(0deg, transparent 0 35px, color-mix(in srgb, var(--paper-muted) 12%, transparent) 35px 36px),
+    linear-gradient(126deg, var(--paper-panel), var(--paper) 55%, var(--paper-panel-edge));
 }
 
 .yucore-gateway-rail {
@@ -121,7 +121,7 @@ For commercial licensing, please contact support@quantumnous.com
   width: 66.67%;
   height: 5.3rem;
   fill: none;
-  stroke: #aab09c;
+  stroke: var(--paper-border);
 }
 
 .yucore-gateway-ink {
@@ -153,10 +153,10 @@ For commercial licensing, please contact support@quantumnous.com
   height: 3rem;
   margin: 0 auto 0.65rem;
   place-items: center;
-  border: 1px solid #9ba289;
+  border: 1px solid var(--paper-border);
   border-radius: 50%;
-  color: #40584b;
-  background: #f1eddf;
+  color: var(--paper-ink);
+  background: var(--paper);
 }
 
 .yucore-gateway-emblem::after {
@@ -177,7 +177,7 @@ For commercial licensing, please contact support@quantumnous.com
   display: flex;
   gap: 0.5rem;
   white-space: nowrap;
-  color: #354a3d;
+  color: var(--paper-ink);
   font-family: ui-monospace, monospace;
   font-size: clamp(0.65rem, 1vw, 0.84rem);
   animation: yucore-scroll-request var(--scene-cycle) ease-in-out infinite;
@@ -195,7 +195,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-gateway-stream span {
   height: 2px;
-  background: #507260;
+  background: var(--paper-muted);
   transform-origin: left;
   animation: yucore-scroll-stream var(--scene-cycle) ease-in-out infinite;
 }
@@ -214,30 +214,30 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-studio-reference, .yucore-studio-result {
   min-width: 0;
   padding: clamp(4px, 1vw, 11px);
-  border: 1px solid #bbb9a4;
-  background: #f8f5e8;
-  box-shadow: 0 11px 21px rgb(69 75 52 / 0.10);
+  border: 1px solid var(--paper-rule);
+  background: var(--paper-surface);
+  box-shadow: 0 11px 21px var(--paper-shadow-color);
 }
 
 .yucore-studio-reference { transform: rotate(-4deg); }
 .yucore-studio-reference img { width: 100%; aspect-ratio: 0.86; object-fit: cover; object-position: 54% center; }
 .yucore-studio-frames span { display: block; margin-top: 0.5rem; color: var(--paper-muted); font-size: clamp(0.67rem, 1vw, 0.83rem); }
 .yucore-studio-thread { color: var(--paper-red); animation: yucore-scroll-thread 9s ease-in-out infinite alternate; }
-.yucore-studio-film { position: relative; overflow: hidden; width: 100%; aspect-ratio: 1.47; background: #d5d8c7; }
+.yucore-studio-film { position: relative; overflow: hidden; width: 100%; aspect-ratio: 1.47; background: var(--paper-panel-edge); }
 .yucore-studio-film img { width: 100%; height: 100%; object-fit: cover; object-position: 53% 43%; animation: yucore-scroll-camera 9s ease-in-out infinite alternate; }
 .yucore-studio-timeline { position: absolute; inset: auto 0 0; height: 3px; background: rgb(243 238 220 / 0.65); }
 .yucore-studio-timeline i { display: block; height: 100%; transform-origin: left; background: #edbb84; animation: yucore-scroll-timeline 9s ease-in-out infinite alternate; }
 
 .yucore-scroll-usage {
   padding: clamp(0.75rem, 2.3vw, 1.8rem);
-  border: 1px solid #c7c6ad;
-  background: #f8f5e9;
-  box-shadow: 0 12px 30px rgb(79 73 44 / 0.07);
+  border: 1px solid var(--paper-rule);
+  background: var(--paper-surface);
+  box-shadow: 0 12px 30px var(--paper-shadow-color);
 }
 
 .yucore-scroll-usage figcaption { margin-bottom: 0.8rem; color: var(--paper-muted); font-size: 0.88rem; }
 .yucore-scroll-usage table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.yucore-scroll-usage :is(th, td) { padding: clamp(0.42rem, 1.1vw, 0.74rem) 0.32rem; border-top: 1px solid #d4d2be; text-align: left; font-size: clamp(0.72rem, 1.15vw, 0.93rem); overflow-wrap: anywhere; }
+.yucore-scroll-usage :is(th, td) { padding: clamp(0.42rem, 1.1vw, 0.74rem) 0.32rem; border-top: 1px solid var(--paper-rule); text-align: left; font-size: clamp(0.72rem, 1.15vw, 0.93rem); overflow-wrap: anywhere; }
 .yucore-scroll-usage thead { color: var(--paper-muted); }
 .yucore-scroll-usage tbody { font-variant-numeric: tabular-nums; }
 .yucore-scroll-usage tr:nth-child(2) { --stamp-delay: 1.55s; }
@@ -247,7 +247,7 @@ For commercial licensing, please contact support@quantumnous.com
   align-items: center;
   gap: 0.24rem;
   padding: 0.11rem 0.3rem;
-  border: 1px solid #b16f5c;
+  border: 1px solid color-mix(in srgb, var(--paper-red) 78%, var(--paper-surface));
   border-radius: 0.15rem;
   color: var(--paper-red);
   animation: yucore-scroll-ledger-stamp 9s ease-in-out var(--stamp-delay, 0.4s) infinite backwards;
@@ -255,7 +255,7 @@ For commercial licensing, please contact support@quantumnous.com
 .yucore-usage-stamp svg { flex-shrink: 0; }
 
 .yucore-scroll-footer { justify-content: start; flex-wrap: wrap; padding-block: 1.2rem 2rem; border: 0; gap: clamp(1rem, 3vw, 2.5rem); }
-.yucore-scroll-to-top { display: grid; width: 2.7rem; height: 2.7rem; margin-inline-start: auto; place-items: center; border: 1px solid #a8aa96; border-radius: 50%; transform: rotate(180deg); }
+.yucore-scroll-to-top { display: grid; width: 2.7rem; height: 2.7rem; margin-inline-start: auto; place-items: center; border: 1px solid var(--paper-border); border-radius: 50%; transform: rotate(180deg); }
 .yucore-scroll-to-top:hover { color: var(--paper-red); border-color: var(--paper-red); }
 
 .yucore-scroll-showcase .yucore-scroll-scene *,

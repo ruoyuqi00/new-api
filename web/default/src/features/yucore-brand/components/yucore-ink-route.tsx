@@ -92,7 +92,12 @@ export function YucoreInkRoute(props: { animated: boolean; playing: boolean }) {
       {branches.map(({ path, endX, endY }) => (
         <g key={path} className='yucore-ink-route-guide'>
           <path d={path} />
-          <circle cx={endX} cy={endY} r='3.5' fill='#f2e8d5' />
+          <circle
+            cx={endX}
+            cy={endY}
+            r='3.5'
+            fill='var(--paper-route-station)'
+          />
         </g>
       ))}
       <g className='yucore-ink-route-drawn' fill='none' strokeLinecap='round'>
