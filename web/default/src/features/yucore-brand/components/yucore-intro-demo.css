@@ -16,268 +16,443 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-
-.yucore-home-intro .yucore-home-title {
-  color: #edf1e9;
-  font-size: clamp(2.9rem, 6.1vw, 5.9rem);
-  line-height: 0.97;
-  max-width: 9ch;
+.yucore-home .yucore-home-intro,
+.yucore-public-shell .yucore-public-header-home {
+  --paper: #f4f0e2;
+  --paper-shadow: #ece5d2;
+  --paper-ink: #243c33;
+  --paper-muted: #4e6256;
+  --paper-red: #963e2d;
+  --paper-rule: #cecab7;
+  --paper-content: 90rem;
+  --paper-gutter: clamp(1.25rem, 5.4vw, 5.4rem);
 }
 
-.yucore-home-intro .yucore-home-primary {
-  background: #dde6d8;
-  color: #192f26;
+.yucore-public-shell .yucore-public-header-home {
+  color: var(--paper-ink);
+  background: var(--paper);
 }
 
-.yucore-home-intro .yucore-home-secondary,
-.yucore-home-scroll {
-  border: 1px solid rgb(201 219 195 / 0.38);
-  background: rgb(16 37 32 / 0.85);
-  color: #f1f3ec;
+.yucore-public-shell .yucore-public-header-home > div {
+  max-width: calc(var(--paper-content) + 2 * var(--paper-gutter)) !important;
+  padding: 0 var(--paper-gutter);
 }
 
-.yucore-home-scroll:hover,
-.yucore-home-intro .yucore-home-secondary:hover {
-  background: #2b4539;
+.yucore-public-shell .yucore-public-header-home nav {
+  height: 4.75rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--paper-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  transition: height 200ms ease;
 }
 
-.light .yucore-home-intro .yucore-home-title {
-  color: #112820;
+.yucore-public-shell .yucore-public-header-home[data-scrolled='true'] nav {
+  height: 3.65rem;
+  background: transparent;
+  box-shadow: none;
 }
 
-.yucore-intro-demo {
-  --showcase-accent: #d1b889;
-  --demo-border: rgb(207 220 195 / 0.26);
-  --demo-frame: #142720;
-  border: 1px solid var(--demo-border);
-  background: #1a3028;
-  color: #e9efe3;
-  box-shadow: 0 20px 54px rgb(0 17 12 / 0.25);
+.yucore-public-shell .yucore-public-header-home nav::after { display: none; }
+
+.yucore-public-shell .yucore-public-header-home nav a {
+  color: var(--paper-muted);
 }
 
-.yucore-demo-toolbar {
-  display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid var(--demo-border);
+.yucore-public-shell .yucore-public-header-home nav > a:first-child {
+  color: var(--paper-ink);
 }
 
-.yucore-demo-play {
+.yucore-public-shell .yucore-public-header-home nav > a:first-child > span {
+  font-size: 1.13rem;
+}
+
+.yucore-public-shell .yucore-public-header-home nav a:is(:hover, :focus-visible) {
+  color: var(--paper-red);
+}
+
+.yucore-public-shell .yucore-public-header-home nav a::after {
+  height: 1px;
+  background: var(--paper-red);
+  mask: none;
+}
+
+.yucore-public-shell .yucore-public-header-home nav :is(a[href='/sign-in'], button) {
+  border-radius: 0.3rem;
+}
+
+.yucore-public-shell .yucore-public-header-home nav button {
+  color: var(--paper-ink);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.yucore-public-shell .yucore-public-header-home nav button:hover {
+  color: var(--paper-red);
+  background: #e9e5d5;
+}
+
+.yucore-public-shell .yucore-public-header-home nav a[href='/sign-in'] {
+  border-color: transparent;
+  color: #fff8e9;
+  background: #354b3e;
+}
+
+.yucore-public-shell .yucore-public-header-home nav a[href='/sign-in']::after { display: none; }
+
+.yucore-home .yucore-home-intro {
+  isolation: isolate;
   display: grid;
-  place-items: center;
-  width: 3rem;
-  flex-shrink: 0;
-  border-inline-start: 1px solid var(--demo-border);
-  color: var(--showcase-accent);
+  min-height: 100svh;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(31rem, 1fr) auto;
+  padding: 4.75rem var(--paper-gutter) clamp(2rem, 5.9svh, 3.6rem);
+  color: var(--paper-ink);
+  background: linear-gradient(153deg, #f6f3e8, var(--paper) 49%, var(--paper-shadow));
 }
 
-.yucore-demo-play:hover:not(:disabled) {
-  background: rgb(234 217 178 / 0.11);
-  cursor: pointer;
+.yucore-paper-copy,
+.yucore-paper-controls {
+  width: 100%;
+  max-width: var(--paper-content);
+  margin-inline: auto;
 }
 
-.yucore-demo-play:focus-visible,
-.yucore-home-scroll:focus-visible {
-  outline: 2px solid #d1b889;
-  outline-offset: -3px;
-}
-
-.yucore-demo-play:disabled { opacity: 0.42; }
-
-.yucore-demo-stage {
-  display: grid;
-  min-width: 0;
-  aspect-ratio: 1.92;
-  overflow: hidden;
-  background: var(--demo-frame);
-}
-
-.yucore-demo-caption {
-  display: grid;
-  align-items: center;
-  min-height: 3rem;
-  margin: 0;
-  padding: 0.55rem 1rem;
-  color: #d5e1d4;
-  font-size: clamp(0.8rem, 1.4vw, 0.95rem);
-}
-
-.yucore-demo-route {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  align-content: center;
-  gap: 0.4rem;
-  min-width: 0;
-  padding: 0 5%;
-  background: radial-gradient(ellipse at 50% 53%, #2d493d, transparent 72%);
-}
-
-.yucore-demo-route-track {
-  position: absolute;
-  inset: 46% 19% auto;
-  height: 3px;
-  overflow: clip;
-  color: var(--showcase-accent);
-  background: linear-gradient(90deg, rgb(174 199 174 / 0.24), currentColor, rgb(174 199 174 / 0.24));
-}
-
-.yucore-demo-route-track i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 25%;
-  background: linear-gradient(90deg, transparent, #ead5a4 43%, transparent);
-}
-
-.yucore-demo-station {
-  position: relative;
+.yucore-paper-copy {
   z-index: 1;
-  display: grid;
-  justify-items: center;
-  gap: clamp(0.42rem, 1.2vw, 0.9rem);
-  font-size: clamp(0.68rem, 1.5vw, 0.94rem);
-  text-align: center;
+  grid-area: 1 / 1;
+  padding-block: clamp(3.5rem, 11svh, 6.4rem) 8rem;
+  pointer-events: none;
 }
 
-.yucore-demo-station > span:first-child {
-  display: grid;
-  width: clamp(2.45rem, 7.2vw, 4.5rem);
-  aspect-ratio: 1;
-  place-items: center;
-  border: 1px solid #819887;
-  border-radius: 32%;
-  background: #234138;
-  color: #ebdfbb;
+.yucore-paper-copy a { pointer-events: auto; }
+
+.yucore-paper-brand {
+  color: var(--paper-red);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.02rem, 1.5vw, 1.3rem);
+  font-weight: 700;
 }
 
-.yucore-demo-station svg { width: 43%; height: 43%; }
+.yucore-paper-title {
+  max-width: min(57vw, 39rem);
+  margin-top: clamp(0.9rem, 2svh, 1.45rem);
+  color: var(--paper-ink);
+  font-family: 'Songti SC', 'Noto Serif SC', 'SimSun', Georgia, serif;
+  font-size: clamp(2.7rem, 5.15vw, 5.3rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
 
-.yucore-demo-station[data-step='1'] { --route-delay: 1.2s; }
-.yucore-demo-station[data-step='2'] { --route-delay: 2.4s; }
+.yucore-paper-title span { display: block; }
 
-.yucore-demo-media { position: relative; min-width: 0; }
+.yucore-paper-description {
+  max-width: 24rem;
+  margin-top: clamp(1.2rem, 4svh, 2.4rem);
+  color: var(--paper-muted);
+  font-size: clamp(0.92rem, 1.3vw, 1.13rem);
+  line-height: 1.65;
+}
 
-.yucore-demo-frame {
+.yucore-paper-copy :is(.yucore-paper-primary, .yucore-paper-secondary)[data-slot='button'] {
+  border-radius: 0.3rem;
+  box-shadow: none;
+  font-weight: 550;
+}
+
+.yucore-paper-copy .yucore-paper-primary[data-slot='button'] {
+  color: #fff7e7;
+  background: var(--paper-red);
+}
+
+.yucore-paper-copy .yucore-paper-primary[data-slot='button']:hover { background: #783225; }
+
+.yucore-paper-copy .yucore-paper-secondary[data-slot='button'] {
+  border-color: #a8aa96;
+  color: var(--paper-ink);
+  background: rgb(246 243 232 / 0.55);
+}
+
+.yucore-paper-copy .yucore-paper-secondary[data-slot='button']:hover { background: #e5e8d9; }
+
+.yucore-paper-stage {
+  isolation: isolate;
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: stretch;
+  margin-inline: clamp(12rem, 24vw, 36rem) calc(-1 * var(--paper-gutter));
+  pointer-events: none;
+}
+
+.yucore-paper-landscape {
   position: absolute;
-  inset: 8% 6%;
-  overflow: hidden;
-  border: 1px solid rgb(239 223 185 / 0.26);
-  border-radius: 0.5rem;
-  background: #172d26;
+  inset: clamp(14px, 4svh, 48px) 0 -1.5rem -11rem;
+  display: block;
+  mask-image: linear-gradient(90deg, transparent, #000 14% 87%, transparent),
+    linear-gradient(180deg, transparent, #000 14% 85%, transparent);
+  mask-composite: intersect;
 }
 
-.yucore-demo-media[data-media='image'] .yucore-demo-frame { inset-inline-start: 25%; }
-.yucore-demo-media[data-media='video'] .yucore-demo-frame { bottom: 28%; }
+.yucore-paper-landscape img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
 
-.yucore-demo-frame img,
-.yucore-demo-reference img {
-  display: block;
+.yucore-ink-route {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.yucore-ink-route-guide {
+  fill: none;
+  stroke: #59695a;
+  stroke-width: 1.5;
+  stroke-opacity: 0.72;
+}
+
+.yucore-ink-route-drawn {
+  stroke: #a44232;
+  stroke-width: 3.8;
+  filter: drop-shadow(0 0 2px #f9e9c9);
+}
+
+.yucore-ink-route-branch { stroke-width: 2; }
+
+.yucore-ink-route-station path {
+  fill: none;
+  stroke: #724438;
+  stroke-width: 1.15;
+}
+
+.yucore-ink-route-station circle {
+  fill: #f2e8d5;
+  stroke: #934a38;
+  stroke-width: 1.6;
+}
+
+.yucore-ink-route-station circle:nth-of-type(2) { fill: var(--paper-red); }
+.yucore-ink-route-station .yucore-ink-route-ripple { fill: none; stroke: #a74c34; }
+
+.yucore-ink-route-station text {
+  paint-order: stroke fill;
+  stroke: #eee8d6;
+  stroke-width: 4.5;
+  stroke-linejoin: round;
+  fill: #503b32;
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.yucore-ink-route-tracer circle:first-of-type { fill: #efb775; opacity: 0.38; }
+.yucore-ink-route-tracer circle:last-of-type { fill: #edb574; stroke: #a44232; stroke-width: 2; }
+
+.yucore-paper-media {
+  position: absolute;
+  inset: 16% 9% 13% 12%;
+  overflow: hidden;
+  border: 1px solid #8e9280;
+  border-radius: 0.2rem;
+  mask-image: linear-gradient(90deg, transparent, #000 15%, #000 97%, transparent);
+  background: #e9e5d7;
+  box-shadow: 0 12px 48px rgb(52 61 43 / 0.18);
+}
+
+.yucore-paper-media[data-ready='false'] { visibility: hidden; }
+
+.yucore-paper-media-picture,
+.yucore-paper-media-ink {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 56%;
 }
 
-.yucore-demo-reference {
+.yucore-paper-media-ink {
+  filter: grayscale(1) sepia(0.28) contrast(0.82) brightness(1.26);
+  animation: yucore-paper-develop 8s ease-in-out infinite;
+}
+
+.yucore-paper-media-sweep {
   position: absolute;
-  inset: 29% auto auto 5%;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: 25%;
-  color: #ead5a4;
+  inset-block: 0;
+  width: 2px;
+  background: #f1ce8d;
+  box-shadow: 0 0 14px 2px #f8d69d;
+  animation: yucore-paper-sweep 8s ease-in-out infinite;
 }
 
-.yucore-demo-reference img {
-  width: 72%;
-  aspect-ratio: 0.72;
-  border: 1px solid rgb(239 223 185 / 0.32);
-  border-radius: 0.4rem;
-  filter: saturate(0.38);
+.yucore-paper-media[data-medium='video'] .yucore-paper-media-picture {
+  animation: yucore-paper-camera 9s ease-in-out infinite alternate;
 }
 
-.yucore-demo-reference svg { flex-shrink: 0; }
+.yucore-paper-media-timeline {
+  position: absolute;
+  inset: auto 2% 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: 0.4rem;
+  gap: 2px;
+  background: #283c33;
+}
 
-.yucore-demo-frame::after {
+.yucore-paper-media-timeline span { background: rgb(241 235 215 / 0.44); }
+.yucore-paper-media-timeline i {
   position: absolute;
   inset: 0;
-  pointer-events: none;
+  transform-origin: left;
+  background: #f0d49b;
+  animation: yucore-paper-timeline 9s ease-in-out infinite alternate;
+}
+
+.yucore-paper-stage[data-playing='false'] .yucore-paper-media *,
+.yucore-paper-media[data-ready='false'] * { animation-play-state: paused; }
+
+.yucore-paper-controls {
+  z-index: 2;
+  grid-area: 2 / 1;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.35rem, 1.5vw, 1rem);
+  border-top: 1px solid #bfc0ab;
+}
+
+.yucore-paper-scenes { display: flex; min-width: 0; margin-right: auto; }
+.yucore-paper-scenes button {
+  position: relative;
+  min-height: 3.25rem;
+  min-width: 0;
+  padding: 0 clamp(0.5rem, 2vw, 1.4rem);
+  color: var(--paper-muted);
+  font-size: clamp(0.74rem, 1.05vw, 0.96rem);
+  text-align: left;
+}
+
+.yucore-paper-scenes button:first-child { padding-inline-start: 0; }
+.yucore-paper-scenes button::before {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--paper-red);
   content: '';
-  background: linear-gradient(105deg, transparent 35%, rgb(221 231 204 / 0.23), transparent 69%);
   opacity: 0;
+  transform: scaleX(0.4);
+  transform-origin: left;
+  transition: opacity 180ms ease, transform 250ms ease;
 }
 
-.yucore-demo-timeline {
-  position: absolute;
-  inset: 78% 6% 7%;
+.yucore-paper-scenes button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  color: var(--paper-red);
+}
+
+.yucore-paper-scenes button[aria-pressed='true']::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.yucore-paper-play,
+.yucore-paper-down {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.3rem;
+  min-width: 2.55rem;
+  min-height: 2.55rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid #a4aa98;
+  border-radius: 50%;
+  background: rgb(244 240 226 / 0.45);
 }
 
-.yucore-demo-timeline span {
-  border-radius: 0.2rem;
-  background: var(--demo-landscape) var(--frame-position, 20%) center / 175% auto no-repeat;
+.yucore-paper-down { border-color: transparent; }
+.yucore-paper-controls :is(a, button):focus-visible,
+.yucore-paper-copy a:focus-visible {
+  outline: 2px solid var(--paper-red);
+  outline-offset: 3px;
 }
 
-.yucore-demo-timeline [data-frame='1'] { --frame-position: 35%; }
-.yucore-demo-timeline [data-frame='2'] { --frame-position: 50%; }
-.yucore-demo-timeline [data-frame='3'] { --frame-position: 65%; }
-.yucore-demo-timeline [data-frame='4'] { --frame-position: 80%; }
-
-.yucore-demo-timeline i {
-  position: absolute;
-  inset: -0.22rem 0 -0.22rem 0;
+.yucore-paper-controls :is(.yucore-paper-down, .yucore-paper-play):hover {
+  border-color: var(--paper-red);
+  color: var(--paper-red);
 }
 
-.yucore-demo-timeline i::before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 2px;
-  border-radius: 2px;
-  content: '';
-  background: #eed5a0;
+.yucore-paper-details {
+  position: relative;
+  isolation: isolate;
+  min-height: 7rem;
+  padding-top: clamp(1.5rem, 4vw, 4rem);
+  border-top: 1px solid #bcb8a2;
+  background: #102420;
 }
 
-@media (max-width: 919px) {
-  .yucore-home-intro .yucore-home-title { max-width: none; }
+.yucore-paper-details > .yucore-landscape { position: absolute; }
+.yucore-paper-details > .yucore-landscape img { object-position: center top; }
+
+.light .yucore-paper-details > .yucore-landscape[data-tone='reading'] {
+  --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.68), rgb(9 23 23 / 0.97));
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-yucore-effects='reduced']) .yucore-intro-demo {
-    .yucore-demo-route-track i { animation: yucore-demo-route 3.8s linear infinite; }
-    .yucore-demo-station > span:first-child { animation: yucore-demo-station 3.8s var(--route-delay, 0s) ease-out infinite; }
-    .yucore-demo-media[data-media='image'] .yucore-demo-frame::after { animation: yucore-demo-develop 3.8s ease-in-out infinite; }
-    .yucore-demo-media[data-media='video'] .yucore-demo-frame img { animation: yucore-demo-pan 3.8s ease-in-out infinite alternate; }
-    .yucore-demo-timeline i { animation: yucore-demo-playhead 3.8s linear infinite alternate; }
+@keyframes yucore-paper-develop {
+  0%, 8%, 100% { clip-path: inset(0 0 0 0); }
+  56%, 77% { clip-path: inset(0 0 0 100%); }
+}
+
+@keyframes yucore-paper-sweep {
+  0%, 8%, 100% { left: 0; opacity: 0; }
+  16%, 48% { opacity: 1; }
+  56%, 77% { left: 100%; opacity: 0; }
+  87%, 94% { opacity: 1; }
+}
+
+@keyframes yucore-paper-camera {
+  from { transform: scale(1.01) translate(0, 0); }
+  to { transform: scale(1.13) translate(-1.5%, 1%); }
+}
+
+@keyframes yucore-paper-timeline { to { transform: scaleX(1); } from { transform: scaleX(0); } }
+
+@media (max-width: 720px) {
+  .yucore-public-shell .yucore-public-header-home nav { height: 3.85rem; }
+
+  .yucore-home .yucore-home-intro {
+    grid-template-rows: auto minmax(14.5rem, 1fr) auto;
+    padding-top: 3.85rem;
+    padding-bottom: max(1.1rem, env(safe-area-inset-bottom));
   }
 
-  .yucore-intro-demo[data-playing='false'] :is(.yucore-demo-stage *, .yucore-ink-tab-wash)::after,
-  .yucore-intro-demo[data-playing='false'] .yucore-demo-stage * {
-    animation-play-state: paused !important;
+  .yucore-paper-copy { padding-block: clamp(1.7rem, 5svh, 2.9rem) 0; }
+  .yucore-paper-title { max-width: 30rem; font-size: clamp(2.25rem, 9vw, 3.65rem); }
+  .yucore-paper-title span { display: inline; }
+  .yucore-paper-title span + span::before { content: ' '; }
+  .yucore-paper-description { margin-top: 0.95rem; }
+
+  .yucore-paper-stage {
+    grid-row: 2;
+    margin: -0.2rem calc(-0.74 * var(--paper-gutter)) 0;
   }
+
+  .yucore-paper-landscape { inset: -1rem -3% -0.5rem -9%; }
+  .yucore-paper-landscape img { object-fit: cover; }
+  .yucore-ink-route-station text { font-size: 29px; stroke-width: 7px; }
+  .yucore-paper-media { inset: 9% 7% 12%; }
+  .yucore-paper-controls { grid-row: 3; }
+  .yucore-paper-down { min-width: 1.8rem; }
+  .yucore-paper-play { min-width: 2.1rem; min-height: 2.1rem; }
 }
 
-@keyframes yucore-demo-route {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(400%); }
+@media (prefers-reduced-motion: reduce) {
+  .yucore-paper-media *, .yucore-paper-scenes button::before { animation: none; transition: none; }
+  .yucore-paper-media-ink, .yucore-paper-media-sweep { display: none; }
 }
 
-@keyframes yucore-demo-station {
-  0%, 32%, 100% { transform: translateY(0); }
-  15% { transform: translateY(-5px); background: #3c5c4d; }
-}
-
-@keyframes yucore-demo-develop {
-  0%, 100% { transform: translateX(-75%); opacity: 0; }
-  15% { opacity: 0.8; }
-  62%, 92% { transform: translateX(74%); opacity: 0; }
-}
-
-@keyframes yucore-demo-pan {
-  from { transform: scale(1.04) translateX(-1%); }
-  to { transform: scale(1.17) translateX(3%); }
-}
-
-@keyframes yucore-demo-playhead {
-  from { transform: translateX(0); }
-  to { transform: translateX(calc(100% - 2px)); }
-}
+html[data-yucore-effects='reduced'] .yucore-paper-media * { animation: none; }
+html[data-yucore-effects='reduced'] :is(.yucore-paper-media-ink, .yucore-paper-media-sweep) { display: none; }

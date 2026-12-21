@@ -45,7 +45,7 @@ export function Home() {
   const { t } = useTranslation()
   const { auth } = useAuthStore()
   const isAuthenticated = !!auth.user
-  const { content, isLoaded, isUrl } = useHomePageContent()
+  const { content, isUrl } = useHomePageContent()
 
   useEffect(() => {
     const previousTitle = document.title
@@ -55,23 +55,6 @@ export function Home() {
       document.title = previousTitle
     }
   }, [])
-
-  if (!isLoaded && !content) {
-    return (
-      <PublicLayout
-        showMainContainer={false}
-        logo={<YucoreBrandMark compact />}
-        siteName={YUCORE_BRAND_NAME}
-        showNotifications={false}
-        headerProps={{
-          className:
-            'yucore-public-header-home text-foreground opacity-0 transition-opacity duration-700 data-[scrolled=true]:opacity-100 data-[scrolled=false]:pointer-events-none [&_nav]:border [&_nav]:border-border/60 [&_nav]:bg-background/70 [&_nav]:backdrop-blur-2xl [&_nav_a]:text-muted-foreground [&_nav_a:hover]:text-foreground',
-        }}
-      >
-        <YucoreHome isAuthenticated={isAuthenticated} />
-      </PublicLayout>
-    )
-  }
 
   if (content) {
     if (isUrl) {
@@ -127,10 +110,7 @@ export function Home() {
       logo={<YucoreBrandMark compact />}
       siteName={YUCORE_BRAND_NAME}
       showNotifications={false}
-      headerProps={{
-        className:
-          'yucore-public-header-home text-foreground opacity-0 transition-opacity duration-700 data-[scrolled=true]:opacity-100 data-[scrolled=false]:pointer-events-none [&_nav]:border [&_nav]:border-border/60 [&_nav]:bg-background/70 [&_nav]:backdrop-blur-2xl [&_nav_a]:text-muted-foreground [&_nav_a:hover]:text-foreground',
-      }}
+      headerProps={{ className: 'yucore-public-header-home' }}
     >
       <YucoreHome isAuthenticated={isAuthenticated} />
     </PublicLayout>

@@ -16,67 +16,55 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  Activity,
-  ArrowRight,
-  Clapperboard,
-  ImagePlus,
-  KeyRound,
-  Layers3,
-  Pause,
-  Play,
-  Route,
-} from 'lucide-react'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { ArrowDown, Pause, Play } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useVisualEffects } from '@/hooks/use-visual-effects'
 
-import './yucore-intro-demo.css'
+import { YucoreInkRoute } from './yucore-ink-route'
 
 const scenes = [
   {
     id: 'api',
-    title: 'API',
+    title: 'API routing',
     caption: 'One request, routed to the right model',
-    icon: Route,
   },
   {
     id: 'image',
-    title: 'Image',
+    title: 'Image generation',
     caption: 'From a reference to a finished image',
-    icon: ImagePlus,
   },
   {
     id: 'video',
-    title: 'Video',
+    title: 'Video generation',
     caption: 'From one frame to a moving scene',
-    icon: Clapperboard,
   },
 ] as const
 
-const routeSteps = [
-  { label: 'API key', icon: KeyRound },
-  { label: 'Model', icon: Layers3 },
-  { label: 'Usage', icon: Activity },
-] as const
-
-const landscape = '/yucore/jade-horizon-mist.webp'
+const mediaScenes = {
+  image: { src: '/yucore/jade-horizon.webp', width: 1672, height: 941 },
+  video: {
+    src: '/yucore/prompt-library/image-to-video-motion.webp',
+    width: 1024,
+    height: 1024,
+  },
+}
 
 export function YucoreCommandCenter(props: { active: boolean }) {
   const { t } = useTranslation()
   const effects = useVisualEffects()
-  const demoRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const [sceneIndex, setSceneIndex] = useState(0)
   const [inView, setInView] = useState(false)
   const [visibleTab, setVisibleTab] = useState(true)
   const [paused, setPaused] = useState(false)
-  const [choosingScene, setChoosingScene] = useState(false)
+  const [loadedMedia, setLoadedMedia] = useState({ image: false, video: false })
   const scene = scenes[sceneIndex]
+  const media = scene.id === 'api' ? null : mediaScenes[scene.id]
   const motionEnabled = effects.quality !== 'reduced'
   const isPlaying =
     props.active && motionEnabled && inView && visibleTab && !paused
-  const autoAdvance = isPlaying && !choosingScene
 
   useEffect(() => {
     const updateVisibility = () => setVisibleTab(!document.hidden)
@@ -87,144 +75,127 @@ export function YucoreCommandCenter(props: { active: boolean }) {
   }, [])
 
   useEffect(() => {
-    const demo = demoRef.current
-    if (!demo) return
+    const stage = stageRef.current
+    if (!stage) return
     const observer = new IntersectionObserver(
       ([entry]) => setInView(entry.isIntersecting),
-      { threshold: 0.25 }
+      { threshold: 0.18 }
     )
-    observer.observe(demo)
+    observer.observe(stage)
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (!autoAdvance) return
-    const timer = window.setTimeout(
-      () => setSceneIndex((index) => (index + 1) % scenes.length),
-      7600
-    )
-    return () => window.clearTimeout(timer)
-  }, [autoAdvance, sceneIndex])
-
   return (
-    <div
-      ref={demoRef}
-      className='yucore-intro-demo min-w-0 overflow-hidden rounded-2xl'
-      data-playing={isPlaying}
-    >
+    <>
       <div
-        className='yucore-demo-toolbar'
+        className='yucore-paper-stage'
+        ref={stageRef}
+        data-scene={scene.id}
+        data-playing={isPlaying}
+        aria-hidden='true'
+      >
+        <picture className='yucore-paper-landscape'>
+          <source
+            srcSet='/yucore/ink-river-landscape-small.webp'
+            media='(max-width: 720px)'
+          />
+          <img
+            src='/yucore/ink-river-landscape.webp'
+            width={1280}
+            height={780}
+            alt=''
+            decoding='async'
+            fetchPriority='high'
+          />
+        </picture>
+        {scene.id === 'api' ? (
+          <YucoreInkRoute animated={motionEnabled} playing={isPlaying} />
+        ) : (
+          media && (
+            <div
+              key={scene.id}
+              className='yucore-paper-media'
+              data-medium={scene.id}
+              data-ready={loadedMedia[scene.id]}
+            >
+              <img
+                className='yucore-paper-media-picture'
+                src={media.src}
+                alt=''
+                width={media.width}
+                height={media.height}
+                decoding='async'
+                onLoad={() => {
+                  setLoadedMedia((loaded) => ({ ...loaded, [scene.id]: true }))
+                }}
+              />
+              {scene.id === 'image' ? (
+                <>
+                  <img
+                    className='yucore-paper-media-ink'
+                    src={media.src}
+                    alt=''
+                    width={media.width}
+                    height={media.height}
+                    decoding='async'
+                  />
+                  <i className='yucore-paper-media-sweep' />
+                </>
+              ) : (
+                <div className='yucore-paper-media-timeline'>
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <i />
+                </div>
+              )}
+            </div>
+          )
+        )}
+      </div>
+      <div
+        className='yucore-paper-controls'
         role='group'
         aria-label={t('Capability demo')}
       >
-        <div
-          className='yucore-ink-tabs grid min-w-0 flex-1 grid-cols-3'
-          data-layout='row'
-          data-active-index={sceneIndex}
-          onFocus={() => setChoosingScene(true)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) {
-              setChoosingScene(false)
-            }
-          }}
-        >
-          <span className='yucore-ink-tab-wash' aria-hidden='true' />
+        <div className='yucore-paper-scenes'>
           {scenes.map((item, index) => (
             <button
               key={item.id}
               type='button'
               aria-pressed={index === sceneIndex}
-              className='yucore-showcase-tab flex min-h-11 min-w-0 items-center justify-center gap-1.5 px-1.5 text-xs font-medium sm:text-sm'
               onClick={() => setSceneIndex(index)}
             >
-              <item.icon className='size-4 shrink-0' aria-hidden='true' />
               {t(item.title)}
             </button>
           ))}
         </div>
-        <button
-          type='button'
-          className='yucore-demo-play'
-          aria-label={
-            paused || !motionEnabled ? t('Play demo') : t('Pause demo')
-          }
-          disabled={!motionEnabled}
-          onClick={() => setPaused((value) => !value)}
+        <p className='sr-only' aria-live='polite'>
+          {t(scene.caption)}
+        </p>
+        <a
+          href='#yucore-home-details'
+          className='yucore-paper-down'
+          aria-label={t('Scroll to enter')}
         >
-          {paused || !motionEnabled ? (
-            <Play size={16} aria-hidden='true' />
-          ) : (
-            <Pause size={16} aria-hidden='true' />
-          )}
-        </button>
-      </div>
-      <div className='yucore-demo-stage' data-scene={scene.id} key={scene.id}>
-        {scene.id === 'api' ? (
-          <div className='yucore-demo-route' aria-hidden='true'>
-            <div className='yucore-demo-route-track'>
-              <i />
-            </div>
-            {routeSteps.map((step, index) => (
-              <div
-                className='yucore-demo-station'
-                data-step={index}
-                key={step.label}
-              >
-                <span>
-                  <step.icon aria-hidden='true' />
-                </span>
-                <span>{t(step.label)}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            className='yucore-demo-media'
-            data-media={scene.id}
-            aria-hidden='true'
+          <ArrowDown size={16} aria-hidden='true' />
+        </a>
+        {motionEnabled && (
+          <button
+            type='button'
+            className='yucore-paper-play'
+            aria-label={paused ? t('Play demo') : t('Pause demo')}
+            onClick={() => setPaused((value) => !value)}
           >
-            <div className='yucore-demo-frame'>
-              <img
-                src={landscape}
-                alt=''
-                width={1672}
-                height={941}
-                draggable={false}
-              />
-            </div>
-            {scene.id === 'image' ? (
-              <div className='yucore-demo-reference'>
-                <img
-                  src={landscape}
-                  alt=''
-                  width={1672}
-                  height={941}
-                  draggable={false}
-                />
-                <ArrowRight size={16} />
-              </div>
+            {paused ? (
+              <Play size={15} aria-hidden='true' />
             ) : (
-              <div
-                className='yucore-demo-timeline'
-                style={
-                  { '--demo-landscape': `url("${landscape}")` } as CSSProperties
-                }
-              >
-                {[0, 1, 2, 3, 4].map((frame) => (
-                  <span key={frame} data-frame={frame} />
-                ))}
-                <i />
-              </div>
+              <Pause size={15} aria-hidden='true' />
             )}
-          </div>
+          </button>
         )}
       </div>
-      <p
-        className='yucore-demo-caption'
-        aria-live={autoAdvance ? 'off' : 'polite'}
-      >
-        {t(scene.caption)}
-      </p>
-    </div>
+    </>
   )
 }

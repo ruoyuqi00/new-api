@@ -402,14 +402,6 @@ For commercial licensing, please contact support@quantumnous.com
     0 0 90px rgb(8 145 178 / 0.08);
 }
 
-.light .yucore-public-header-home nav {
-  border-color: rgb(24 78 87 / 0.14);
-  background-color: rgb(251 253 253 / 0.78);
-  box-shadow:
-    0 14px 42px rgb(27 72 80 / 0.1),
-    inset 0 1px 0 rgb(255 255 255 / 0.82);
-}
-
 /* The entrance sequence is rendered before the page shell is visible, so it
  * needs its own light-mode treatment instead of inheriting from
  * `.yucore-app-shell`. The 2D boot canvas keeps one render path and receives a
