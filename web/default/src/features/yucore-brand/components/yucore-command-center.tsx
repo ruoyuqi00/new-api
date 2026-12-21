@@ -16,104 +16,215 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowRight, Clapperboard, ImagePlus, Route } from 'lucide-react'
-import { useState } from 'react'
+import {
+  Activity,
+  ArrowRight,
+  Clapperboard,
+  ImagePlus,
+  KeyRound,
+  Layers3,
+  Pause,
+  Play,
+  Route,
+} from 'lucide-react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { cn } from '@/lib/utils'
+import { useVisualEffects } from '@/hooks/use-visual-effects'
 
-import { useYucoreTranslation } from '../i18n/use-yucore-translation'
+import './yucore-intro-demo.css'
 
-const commandModes = [
+const scenes = [
   {
-    title: 'API Core',
-    description: 'OpenAI-compatible route',
+    id: 'api',
+    title: 'API',
+    caption: 'One request, routed to the right model',
     icon: Route,
-    example: ['POST /v1/responses', '{ "model": "gpt-5.5", "input": "Hello" }'],
-    pipeline: ['key verified', 'pool selected', 'usage recorded'],
   },
   {
-    title: 'Image Lab',
-    description: 'Canvas and generation bridge',
+    id: 'image',
+    title: 'Image',
+    caption: 'From a reference to a finished image',
     icon: ImagePlus,
-    example: ['canvas.compose()', 'refs: 4 images', 'size: 1536 × 1024'],
-    pipeline: ['references locked', 'prompt weighted', 'result archived'],
   },
   {
-    title: 'Video Render',
-    description: 'Motion queue and media billing',
+    id: 'video',
+    title: 'Video',
+    caption: 'From one frame to a moving scene',
     icon: Clapperboard,
-    example: ['render.video()', 'duration: 8 sec', 'motion: camera drift'],
-    pipeline: ['storyboard parsed', 'frames queued', 'cost reserved'],
   },
-]
+] as const
 
-export function YucoreCommandCenter(props: { className?: string }) {
-  const { t } = useYucoreTranslation()
-  const { t: translate } = useTranslation()
-  const [activeIndex, setActiveIndex] = useState(0)
-  const mode = commandModes[activeIndex]
-  const Icon = mode.icon
+const routeSteps = [
+  { label: 'API key', icon: KeyRound },
+  { label: 'Model', icon: Layers3 },
+  { label: 'Usage', icon: Activity },
+] as const
+
+const landscape = '/yucore/jade-horizon-mist.webp'
+
+export function YucoreCommandCenter(props: { active: boolean }) {
+  const { t } = useTranslation()
+  const effects = useVisualEffects()
+  const demoRef = useRef<HTMLDivElement>(null)
+  const [sceneIndex, setSceneIndex] = useState(0)
+  const [inView, setInView] = useState(false)
+  const [visibleTab, setVisibleTab] = useState(true)
+  const [paused, setPaused] = useState(false)
+  const [choosingScene, setChoosingScene] = useState(false)
+  const scene = scenes[sceneIndex]
+  const motionEnabled = effects.quality !== 'reduced'
+  const isPlaying =
+    props.active && motionEnabled && inView && visibleTab && !paused
+  const autoAdvance = isPlaying && !choosingScene
+
+  useEffect(() => {
+    const updateVisibility = () => setVisibleTab(!document.hidden)
+    updateVisibility()
+    document.addEventListener('visibilitychange', updateVisibility)
+    return () =>
+      document.removeEventListener('visibilitychange', updateVisibility)
+  }, [])
+
+  useEffect(() => {
+    const demo = demoRef.current
+    if (!demo) return
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.25 }
+    )
+    observer.observe(demo)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!autoAdvance) return
+    const timer = window.setTimeout(
+      () => setSceneIndex((index) => (index + 1) % scenes.length),
+      7600
+    )
+    return () => window.clearTimeout(timer)
+  }, [autoAdvance, sceneIndex])
 
   return (
     <div
-      className={cn(
-        'yucore-showcase overflow-hidden rounded-2xl',
-        props.className
-      )}
+      ref={demoRef}
+      className='yucore-intro-demo min-w-0 overflow-hidden rounded-2xl'
+      data-playing={isPlaying}
     >
       <div
-        className='yucore-ink-tabs grid grid-cols-3 border-b border-current/15'
-        data-layout='row'
-        data-active-index={activeIndex}
+        className='yucore-demo-toolbar'
         role='group'
-        aria-label={t('command system')}
+        aria-label={t('Capability demo')}
       >
-        <span className='yucore-ink-tab-wash' aria-hidden='true' />
-        {commandModes.map((item, index) => (
-          <button
-            key={item.title}
-            type='button'
-            aria-pressed={index === activeIndex}
-            className='yucore-showcase-tab flex min-h-12 items-center justify-center gap-2 px-2 py-3 text-xs font-medium sm:text-sm'
-            onClick={() => setActiveIndex(index)}
-          >
-            <item.icon
-              className='hidden size-4 shrink-0 sm:block'
-              aria-hidden='true'
-            />
-            {t(item.title)}
-          </button>
-        ))}
-      </div>
-      <div
-        key={mode.title}
-        className='yucore-showcase-reveal p-4 sm:p-6'
-        aria-live='polite'
-      >
-        <div className='mb-5 flex items-center gap-3'>
-          <Icon className='size-5 shrink-0' aria-hidden='true' />
-          <h3 className='font-semibold'>{t(mode.description)}</h3>
-        </div>
-        <div className='yucore-showcase-inset rounded-xl p-4 sm:p-5'>
-          <p className='mb-3 text-xs font-medium opacity-65'>
-            {translate('Example')}
-          </p>
-          <pre className='overflow-x-auto font-mono text-xs leading-6 sm:text-sm'>
-            <code>{mode.example.join('\n')}</code>
-          </pre>
-        </div>
-        <ol className='mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs'>
-          {mode.pipeline.map((step, index) => (
-            <li key={step} className='flex items-center gap-3'>
-              {index > 0 && (
-                <ArrowRight className='size-3 opacity-50' aria-hidden='true' />
-              )}
-              {t(step)}
-            </li>
+        <div
+          className='yucore-ink-tabs grid min-w-0 flex-1 grid-cols-3'
+          data-layout='row'
+          data-active-index={sceneIndex}
+          onFocus={() => setChoosingScene(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setChoosingScene(false)
+            }
+          }}
+        >
+          <span className='yucore-ink-tab-wash' aria-hidden='true' />
+          {scenes.map((item, index) => (
+            <button
+              key={item.id}
+              type='button'
+              aria-pressed={index === sceneIndex}
+              className='yucore-showcase-tab flex min-h-11 min-w-0 items-center justify-center gap-1.5 px-1.5 text-xs font-medium sm:text-sm'
+              onClick={() => setSceneIndex(index)}
+            >
+              <item.icon className='size-4 shrink-0' aria-hidden='true' />
+              {t(item.title)}
+            </button>
           ))}
-        </ol>
+        </div>
+        <button
+          type='button'
+          className='yucore-demo-play'
+          aria-label={
+            paused || !motionEnabled ? t('Play demo') : t('Pause demo')
+          }
+          disabled={!motionEnabled}
+          onClick={() => setPaused((value) => !value)}
+        >
+          {paused || !motionEnabled ? (
+            <Play size={16} aria-hidden='true' />
+          ) : (
+            <Pause size={16} aria-hidden='true' />
+          )}
+        </button>
       </div>
+      <div className='yucore-demo-stage' data-scene={scene.id} key={scene.id}>
+        {scene.id === 'api' ? (
+          <div className='yucore-demo-route' aria-hidden='true'>
+            <div className='yucore-demo-route-track'>
+              <i />
+            </div>
+            {routeSteps.map((step, index) => (
+              <div
+                className='yucore-demo-station'
+                data-step={index}
+                key={step.label}
+              >
+                <span>
+                  <step.icon aria-hidden='true' />
+                </span>
+                <span>{t(step.label)}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div
+            className='yucore-demo-media'
+            data-media={scene.id}
+            aria-hidden='true'
+          >
+            <div className='yucore-demo-frame'>
+              <img
+                src={landscape}
+                alt=''
+                width={1672}
+                height={941}
+                draggable={false}
+              />
+            </div>
+            {scene.id === 'image' ? (
+              <div className='yucore-demo-reference'>
+                <img
+                  src={landscape}
+                  alt=''
+                  width={1672}
+                  height={941}
+                  draggable={false}
+                />
+                <ArrowRight size={16} />
+              </div>
+            ) : (
+              <div
+                className='yucore-demo-timeline'
+                style={
+                  { '--demo-landscape': `url("${landscape}")` } as CSSProperties
+                }
+              >
+                {[0, 1, 2, 3, 4].map((frame) => (
+                  <span key={frame} data-frame={frame} />
+                ))}
+                <i />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <p
+        className='yucore-demo-caption'
+        aria-live={autoAdvance ? 'off' : 'polite'}
+      >
+        {t(scene.caption)}
+      </p>
     </div>
   )
 }

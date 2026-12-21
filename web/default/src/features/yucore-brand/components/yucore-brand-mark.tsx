@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Sparkles } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
 
@@ -25,21 +25,31 @@ import { YUCORE_BRAND_NAME } from '../data/content'
 interface YucoreBrandMarkProps {
   className?: string
   compact?: boolean
+  emblemClassName?: string
 }
 
 export function YucoreBrandMark(props: YucoreBrandMarkProps) {
+  const { t } = useTranslation()
+
   return (
-    <span className={cn('inline-flex items-center gap-2', props.className)}>
-      <span className='yucore-ink-mark relative flex size-8 shrink-0 items-center justify-center rounded-full'>
-        <Sparkles className='size-3.5' aria-hidden='true' />
+    <span className={cn('inline-flex items-center gap-2.5', props.className)}>
+      <span className={cn('relative size-9 shrink-0', props.emblemClassName)}>
+        <img
+          src='/yucore/yucore-seal-192.png'
+          className='size-full'
+          width={36}
+          height={36}
+          alt=''
+          draggable={false}
+        />
       </span>
       {!props.compact && (
         <span className='flex min-w-0 flex-col leading-none'>
           <span className='text-foreground text-sm font-semibold tracking-tight'>
             {YUCORE_BRAND_NAME}
           </span>
-          <span className='text-primary/55 mt-1 text-[10px] font-medium tracking-[0.24em] uppercase'>
-            模型核心
+          <span className='text-muted-foreground mt-1 text-[10px] font-medium tracking-[0.18em] uppercase'>
+            {t('Model core')}
           </span>
         </span>
       )}

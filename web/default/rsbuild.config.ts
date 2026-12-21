@@ -64,6 +64,7 @@ export default defineConfig(({ envMode }) => {
     },
     html: {
       template: './index.html',
+      favicon: './public/yucore/yucore-seal-32.png',
     },
     server: {
       host: '0.0.0.0',

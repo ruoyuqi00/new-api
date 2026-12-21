@@ -30,6 +30,8 @@ import { cn } from '@/lib/utils'
 import { AppHeader } from './app-header'
 import { AppSidebar } from './app-sidebar'
 
+import './console-workspace.css'
+
 type AuthenticatedLayoutProps = {
   children?: React.ReactNode
 }
@@ -45,7 +47,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
       <SearchProvider>
         <SidebarProvider
           defaultOpen={defaultOpen}
-          className='yucore-app-shell bg-background text-foreground relative flex-col overflow-hidden'
+          className='yucore-app-shell yucore-console-shell bg-background text-foreground relative flex-col overflow-hidden'
         >
           <YucoreBackground tone='console' />
           <SkipToMain />
