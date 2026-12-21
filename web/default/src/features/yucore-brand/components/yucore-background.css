@@ -44,11 +44,6 @@ For commercial licensing, please contact support@quantumnous.com
   background: var(--landscape-veil);
 }
 
-.yucore-landscape[data-tone='auth'] {
-  --landscape-veil: linear-gradient(180deg, rgb(6 21 20 / 0.26), rgb(6 21 20 / 0.62) 59%, rgb(6 21 20 / 0.72));
-  --mist-opacity: 0.61;
-}
-
 .yucore-landscape[data-tone='reading'] {
   --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.68), rgb(9 23 23 / 0.97));
   --mist-opacity: 0.35;
@@ -163,7 +158,6 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-ink-tab-wash::after,
-.yucore-auth-form-card::before,
 .yucore-model-catalog-hero::after {
   position: absolute;
   pointer-events: none;
@@ -174,7 +168,6 @@ For commercial licensing, please contact support@quantumnous.com
   mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
 }
 
-.yucore-auth-form-card::before,
 .yucore-model-catalog-hero::after {
   inset: 0 15% auto;
 }
@@ -249,7 +242,6 @@ For commercial licensing, please contact support@quantumnous.com
   }
 
   html:not([data-yucore-effects='reduced']) .yucore-ink-tab-wash::after,
-  html:not([data-yucore-effects='reduced']) .yucore-auth-form-card::before,
   html:not([data-yucore-effects='reduced']) .yucore-model-catalog-hero::after,
   html:not([data-yucore-effects='reduced']) .yucore-studio-full-canvas .react-flow__node.selected:not(.dragging) .yucore-media-canvas-node::before {
     animation: yucore-ink-breathe 3.8s ease-in-out infinite alternate;
@@ -263,7 +255,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 html[data-yucore-hidden] .yucore-landscape::before,
 html[data-yucore-hidden] .yucore-ink-tab-wash::after,
-html[data-yucore-hidden] .yucore-auth-form-card::before,
 html[data-yucore-hidden] .yucore-model-catalog-hero::after,
 html[data-yucore-hidden] .yucore-studio-full-canvas .react-flow__node.selected .yucore-media-canvas-node::before,
 html[data-yucore-hidden] .yucore-home .yucore-scroll-cue {

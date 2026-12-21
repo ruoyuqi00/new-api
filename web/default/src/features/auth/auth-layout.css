@@ -1,0 +1,175 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.yucore-auth-page {
+  --background: var(--paper);
+  --foreground: var(--paper-ink);
+  --muted: var(--paper-hover);
+  --muted-foreground: var(--paper-muted);
+  --border: var(--paper-rule);
+  --ring: var(--paper-red);
+  --primary: var(--paper-button);
+  --primary-foreground: var(--paper-sign-in-text);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.yucore-auth-landscape {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: min(75%, 48rem);
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(180deg, transparent, #000 58%);
+}
+
+.yucore-auth-landscape img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 60%;
+  opacity: 0.45;
+}
+
+.dark .yucore-auth-landscape img {
+  opacity: 0.72;
+}
+
+.yucore-auth-header::after {
+  position: absolute;
+  inset: auto clamp(1.25rem, 4vw, 2.25rem) 0;
+  height: 1px;
+  background: var(--paper-rule);
+  content: '';
+}
+
+.yucore-auth-header [data-slot='button'] {
+  border: 1px solid var(--paper-rule);
+  background: var(--paper-surface);
+}
+
+.yucore-auth-header [data-slot='button']:is(:hover, [data-popup-open]) {
+  background: var(--paper-hover);
+}
+
+.yucore-auth-brand:focus-visible,
+.yucore-auth-page :is(a, [data-slot='button']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.yucore-auth-title {
+  letter-spacing: -0.045em;
+}
+
+.yucore-auth-intro {
+  border-color: var(--paper-red);
+}
+
+.yucore-auth-accent {
+  color: var(--paper-red);
+}
+
+a.yucore-auth-accent:hover {
+  color: var(--foreground);
+}
+
+.yucore-auth-form-card {
+  --background: var(--paper-surface);
+  --card: var(--paper-surface);
+  --input: color-mix(in srgb, var(--paper-border) 76%, var(--paper-ink));
+  border: 1px solid var(--paper-border);
+  border-radius: 0.875rem;
+  background: var(--paper-surface);
+  box-shadow: 0 1rem 2.5rem var(--paper-shadow-color);
+}
+
+.yucore-auth-form-card::before {
+  position: absolute;
+  inset: -1px auto auto 1.25rem;
+  width: 4.5rem;
+  height: 4px;
+  pointer-events: none;
+  background: var(--paper-red);
+  mask: var(--yucore-dry-brush) center / 100% 100% no-repeat;
+  content: '';
+}
+
+.yucore-auth-page .yucore-auth-form-card :is(.yucore-ui-input, [data-slot='textarea']) {
+  min-height: 2.75rem;
+  border-color: var(--input);
+  border-radius: 0.5rem;
+  background: var(--paper-highlight);
+  box-shadow: none;
+}
+
+.yucore-auth-page .yucore-auth-form-card :is(.yucore-ui-input, [data-slot='textarea']):hover:not(:disabled) {
+  border-color: var(--paper-ink);
+  background: var(--paper-surface);
+}
+
+.yucore-auth-page .yucore-auth-form-card :is(.yucore-ui-input, [data-slot='textarea']):focus-visible {
+  border-color: var(--ring);
+  background: var(--paper-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 32%, transparent);
+}
+
+.yucore-auth-page .yucore-auth-form-card :is(.yucore-ui-input, [data-slot='textarea'])[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+
+.yucore-auth-page [data-slot='button']:not(:focus-visible) {
+  background-image: none;
+  box-shadow: none;
+}
+
+.yucore-auth-form-card [data-slot='button'][data-variant='ghost'] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.yucore-auth-form-card [data-slot='button'][data-variant='ghost']:hover:not(:disabled) {
+  background: var(--paper-hover);
+}
+
+.yucore-auth-form-card [data-slot='button'][data-variant='outline'] {
+  border-color: var(--input);
+  background: var(--paper-highlight);
+}
+
+.yucore-auth-form-card [data-slot='button'][data-variant='outline']:hover:not(:disabled) {
+  border-color: var(--paper-ink);
+  background: var(--paper-hover);
+}
+
+.yucore-auth-form-card form [data-slot='button'][type='submit'] {
+  min-height: 2.75rem;
+  background: var(--paper-button);
+  color: var(--primary-foreground);
+}
+
+.yucore-auth-form-card form [data-slot='button'][type='submit']:hover:not(:disabled) {
+  background: var(--paper-button-hover);
+}
+
+.yucore-auth-header [data-slot='button']::before,
+.yucore-auth-form-card [data-slot='button']::before {
+  display: none;
+}

@@ -19,12 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import './yucore-background.css'
 
 type YucoreBackgroundProps = {
-  tone?: 'hero' | 'auth' | 'reading' | 'console'
+  tone?: 'hero' | 'reading' | 'console'
 }
 
 export function YucoreBackground({ tone = 'reading' }: YucoreBackgroundProps) {
-  const foregroundScene = tone === 'hero' || tone === 'auth'
-
   return (
     <picture className='yucore-landscape' data-tone={tone} aria-hidden='true'>
       <source
@@ -35,7 +33,7 @@ export function YucoreBackground({ tone = 'reading' }: YucoreBackgroundProps) {
         src='/yucore/jade-horizon-mist.webp'
         alt=''
         decoding='async'
-        fetchPriority={foregroundScene ? 'high' : 'auto'}
+        fetchPriority={tone === 'hero' ? 'high' : 'auto'}
       />
     </picture>
   )

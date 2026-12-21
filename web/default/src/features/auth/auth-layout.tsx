@@ -17,39 +17,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
  */
 import { Link } from '@tanstack/react-router'
-import { CheckCircle2 } from 'lucide-react'
 import { useEffect } from 'react'
 
-import { VisualEffectsSwitch } from '@/components/visual-effects-switch'
-import {
-  YUCORE_BRAND_NAME,
-  YucoreBackground,
-  YucoreBrandMark,
-} from '@/features/yucore-brand'
+import { ThemeSwitch } from '@/components/theme-switch'
+import { useTheme } from '@/context/theme-provider'
+import { YUCORE_BRAND_NAME, YucoreBrandMark } from '@/features/yucore-brand'
 import { useYucoreTranslation } from '@/features/yucore-brand/i18n/use-yucore-translation'
+
+import './auth-layout.css'
 
 type AuthLayoutProps = {
   children: React.ReactNode
 }
 
-const authModelTags = [
-  { label: 'ChatGPT', translate: false },
-  { label: 'Codex', translate: false },
-  { label: 'gpt-5.5-Fast', translate: false },
-  { label: 'Image route', translate: true },
-  { label: 'Video route', translate: true },
-  { label: 'Studio', translate: true },
-]
-
-const authTrustItems = [
-  'OpenAI-compatible API keys',
-  'Wallet and quota ledger',
-  'Request logs and token audit',
-  'Model hub and media studio',
-]
-
-export function AuthLayout({ children }: AuthLayoutProps) {
+export function AuthLayout(props: AuthLayoutProps) {
   const { t } = useYucoreTranslation()
+  const { resolvedTheme } = useTheme()
+  const landscape =
+    resolvedTheme === 'dark'
+      ? '/yucore/ink-river-landscape-dark'
+      : '/yucore/ink-river-landscape'
 
   useEffect(() => {
     const previousTitle = document.title
@@ -61,72 +48,45 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   }, [])
 
   return (
-    <div className='yucore-app-shell yucore-auth-page bg-background text-foreground relative min-h-svh overflow-hidden'>
-      <YucoreBackground tone='auth' />
-      <Link
-        to='/'
-        className='absolute top-4 left-4 z-10 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
-        aria-label={t('Back to Home')}
-      >
-        <YucoreBrandMark />
-      </Link>
+    <div className='yucore-auth-page relative isolate flex min-h-svh flex-col'>
+      <picture className='yucore-auth-landscape' aria-hidden='true'>
+        <source media='(max-width: 640px)' srcSet={`${landscape}-small.webp`} />
+        <img src={`${landscape}.webp`} alt='' decoding='async' />
+      </picture>
+      <header className='yucore-auth-header relative mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-9'>
+        <Link
+          to='/'
+          className='yucore-auth-brand inline-flex'
+          aria-label={t('Back to Home')}
+        >
+          <YucoreBrandMark />
+        </Link>
+        <div className='flex items-center gap-2'>
+          <ThemeSwitch />
+        </div>
+      </header>
 
-      <div className='absolute top-4 right-4 z-20 sm:top-8 sm:right-8'>
-        <VisualEffectsSwitch />
-      </div>
-
-      <div className='yucore-auth-stage relative z-10 mx-auto grid min-h-svh w-full max-w-7xl items-center gap-8 px-4 py-24 min-[920px]:grid-cols-[1.08fr_0.92fr] min-[920px]:py-16 sm:px-8 lg:px-10'>
-        <section className='yucore-auth-visual relative hidden min-h-[min(740px,calc(100svh-8rem))] min-[920px]:flex min-[920px]:flex-col min-[920px]:justify-end'>
-          <div className='yucore-auth-visual-copy relative z-10 max-w-2xl pb-10'>
-            <div className='mb-4 inline-flex rounded-full border border-cyan-300/20 bg-black/28 px-3 py-1 text-xs font-medium text-cyan-100 backdrop-blur-xl'>
-              {t('YuCore access station')}
-            </div>
-            <h1 className='max-w-2xl text-[clamp(2.8rem,4.8vw,4.85rem)] leading-[0.9] font-semibold tracking-tight text-white'>
-              YuCore AI Core
-            </h1>
-            <div className='mt-2 max-w-2xl text-[clamp(2.3rem,4vw,4.2rem)] leading-[0.9] font-semibold tracking-tight text-[#e5d3ab]'>
+      <main className='relative mx-auto grid w-full max-w-7xl flex-1 content-center gap-x-10 gap-y-6 px-5 pt-8 pb-16 min-[920px]:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] min-[920px]:items-center sm:px-9'>
+        <div className='mx-auto w-full max-w-[29rem] min-[920px]:max-w-none'>
+          <p className='yucore-auth-title text-[clamp(1.9rem,4.8vw,4.65rem)] leading-none font-semibold'>
+            YuCore AI Core
+          </p>
+          <div className='yucore-auth-intro mt-4 border-s-2 ps-3 min-[920px]:mt-6 min-[920px]:ps-4'>
+            <p className='yucore-auth-accent text-base font-semibold min-[920px]:text-xl'>
               {t('access gateway')}
-            </div>
-            <p className='mt-5 max-w-xl text-sm leading-7 text-white/80'>
+            </p>
+            <p className='text-muted-foreground mt-1 hidden text-sm leading-relaxed min-[920px]:block'>
               {t(
-                'Register once to connect API keys, model routing, wallet visibility, usage audit, Codex workflows, and creative studio production.'
+                'API keys, quota, logs, model routes, and studio workflows start from one account.'
               )}
             </p>
-
-            <div className='mt-6 flex flex-wrap gap-2'>
-              {authModelTags.map((tag) => (
-                <span
-                  key={tag.label}
-                  className='rounded-full border border-white/10 bg-black/25 px-3 py-1.5 text-xs font-medium text-white/80 backdrop-blur-md'
-                >
-                  {tag.translate ? t(tag.label) : tag.label}
-                </span>
-              ))}
-            </div>
-
-            <div className='mt-6 grid max-w-xl gap-2 sm:grid-cols-2'>
-              {authTrustItems.map((item) => (
-                <div
-                  key={item}
-                  className='flex items-center gap-2 text-sm text-white/80'
-                >
-                  <CheckCircle2
-                    className='size-4 shrink-0 text-emerald-300'
-                    aria-hidden='true'
-                  />
-                  {t(item)}
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <div className='mx-auto flex w-full max-w-[480px] flex-col justify-center'>
-          <div className='yucore-auth-form-card relative rounded-2xl p-5 sm:p-8'>
-            {children}
           </div>
         </div>
-      </div>
+
+        <div className='yucore-auth-form-card relative mx-auto w-full max-w-[29rem] p-5 sm:p-8'>
+          {props.children}
+        </div>
+      </main>
     </div>
   )
 }

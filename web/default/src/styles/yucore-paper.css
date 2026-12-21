@@ -1,0 +1,77 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.yucore-home,
+.yucore-auth-page,
+.yucore-public-shell .yucore-public-header-home {
+  --paper: #f4f0e2;
+  --paper-highlight: #f6f3e8;
+  --paper-shadow: #ece5d2;
+  --paper-ink: #243c33;
+  --paper-muted: #4e6256;
+  --paper-red: #963e2d;
+  --paper-rule: #cecab7;
+  --paper-border: #a8aa96;
+  --paper-surface: #f8f5e9;
+  --paper-panel: #eae8d9;
+  --paper-panel-edge: #e3e7d7;
+  --paper-hover: #e9e5d5;
+  --paper-button: #963e2d;
+  --paper-button-hover: #783225;
+  --paper-sign-in: #354b3e;
+  --paper-sign-in-hover: #243c33;
+  --paper-sign-in-text: #fff8e9;
+  --paper-route: #a44232;
+  --paper-route-guide: #59695a;
+  --paper-route-station: #f2e8d5;
+  --paper-route-label: #503b32;
+  --paper-route-halo: #eee8d6;
+  --paper-media-ink: grayscale(1) sepia(0.28) contrast(0.82) brightness(1.26);
+  --paper-shadow-color: rgb(52 61 43 / 0.16);
+  --paper-content: 90rem;
+  --paper-gutter: clamp(1.25rem, 5.4vw, 5.4rem);
+}
+
+.dark .yucore-home,
+.dark .yucore-auth-page,
+.dark .yucore-public-shell .yucore-public-header-home {
+  --paper: #13211e;
+  --paper-highlight: #1a2a25;
+  --paper-shadow: #111c1a;
+  --paper-ink: #f1ead8;
+  --paper-muted: #bcc8bc;
+  --paper-red: #eea58b;
+  --paper-rule: #384941;
+  --paper-border: #667d70;
+  --paper-surface: #1c2b26;
+  --paper-panel: #1b2c27;
+  --paper-panel-edge: #25392f;
+  --paper-hover: #293b32;
+  --paper-button: #a14332;
+  --paper-button-hover: #ab4a36;
+  --paper-sign-in: #314a3e;
+  --paper-sign-in-hover: #405c4d;
+  --paper-sign-in-text: #fff8e9;
+  --paper-route: #ee9275;
+  --paper-route-guide: #879e8e;
+  --paper-route-station: #1b2a25;
+  --paper-route-label: #f1ead8;
+  --paper-route-halo: #182721;
+  --paper-media-ink: grayscale(1) sepia(0.22) contrast(0.9) brightness(0.8);
+  --paper-shadow-color: rgb(4 12 9 / 0.4);
+}

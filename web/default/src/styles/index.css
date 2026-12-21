@@ -30,6 +30,7 @@ For commercial licensing, please contact support@quantumnous.com
 @import "./theme.css";
 @import "./theme-presets.css";
 @import "../features/yucore-brand/yucore-theme-modes.css";
+@import "./yucore-paper.css";
 @import "./visual-effects.css";
 
 :root {
@@ -1438,42 +1439,6 @@ For commercial licensing, please contact support@quantumnous.com
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 18%, transparent), 0 8px 24px rgb(0 0 0 / 0.08);
 }
 
-.yucore-auth-form-card {
-  border: 1px solid color-mix(in oklch, var(--border) 70%, #638d80);
-  background: color-mix(in oklch, var(--card) 94%, #237565);
-  box-shadow: 0 20px 60px rgb(0 10 9 / 0.22);
-}
-
-.yucore-auth-form-card form > button[type='submit'] {
-  min-height: 2.9rem;
-  background: #c2ddcf;
-  color: #10251f;
-}
-
-.yucore-auth-form-card form > button[type='submit']:hover:not(:disabled) {
-  background: #dbede1;
-  background-image: none;
-}
-
-.yucore-auth-form-card form {
-  position: relative;
-  z-index: 1;
-}
-
-.yucore-auth-form-card [data-slot='button'][data-variant='outline'] {
-  border-color: rgb(190 242 255 / 0.18);
-  background: rgb(255 255 255 / 0.045);
-}
-
-.yucore-auth-form-card [data-slot='button'][data-variant='outline']:hover {
-  border-color: rgb(103 232 249 / 0.38);
-  background: rgb(103 232 249 / 0.08);
-}
-
-.yucore-auth-page .yucore-auth-visual-copy {
-  text-shadow: 0 2px 18px rgb(0 0 0 / 0.44);
-}
-
 .yucore-app-shell [data-slot='sidebar-inner'] {
   border-color: color-mix(in oklch, var(--sidebar-border) 90%, var(--primary));
   box-shadow: inset -1px 0 color-mix(in oklch, var(--primary) 10%, transparent), 12px 0 42px rgb(0 0 0 / 0.08);
@@ -1499,40 +1464,9 @@ For commercial licensing, please contact support@quantumnous.com
 
 @media (prefers-reduced-motion: reduce) {
   .yucore-app-shell [data-slot='card'],
-  .yucore-public-shell [data-slot='card'],
-  .yucore-auth-form-card,
-  .yucore-auth-form-card form > button[type='submit'] {
+  .yucore-public-shell [data-slot='card'] {
     transition: none;
   }
-}
-
-.yucore-auth-form {
-  position: relative;
-}
-
-.yucore-auth-form-card form :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), textarea) {
-  min-height: 3rem;
-  border-color: var(--border);
-  background: color-mix(in oklch, var(--background) 94%, #237565);
-}
-
-.yucore-auth-form-card form :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), textarea):focus-visible {
-  border-color: #88b7a2;
-  box-shadow:
-    0 0 0 3px rgb(136 183 162 / 0.2),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
-.yucore-auth-form-card form [data-slot='form-label'],
-.yucore-auth-form-card form label {
-  color: var(--foreground);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.yucore-auth-secondary-action {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 12px 32px rgb(0 0 0 / 0.16);
 }
 
 .yucore-home-fixed-background canvas {
@@ -1660,14 +1594,6 @@ For commercial licensing, please contact support@quantumnous.com
   opacity: 0.13;
 }
 
-.yucore-auth-stage {
-  isolation: isolate;
-}
-
-.yucore-auth-page {
-  --yucore-loader-duration: 5800ms;
-}
-
 .yucore-background-motion-focused .yucore-grid {
   animation: none !important;
   will-change: auto !important;
@@ -1710,27 +1636,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 [data-yucore-home-phase="stable"] .yucore-home-fixed-background canvas {
   opacity: 0.96;
-}
-
-.yucore-auth-visual {
-  isolation: isolate;
-}
-
-.yucore-auth-visual::before {
-  pointer-events: none;
-  position: absolute;
-  inset: 8% -16% 6% -12%;
-  z-index: -1;
-  content: "";
-  background:
-    radial-gradient(circle at 42% 44%, rgb(103 232 249 / 0.14), transparent 27%),
-    radial-gradient(circle at 48% 48%, rgb(250 204 21 / 0.08), transparent 41%),
-    radial-gradient(circle at 30% 72%, rgb(251 113 133 / 0.08), transparent 34%);
-  filter: blur(8px);
-}
-
-.yucore-auth-visual-copy {
-  text-shadow: 0 0 30px rgb(0 0 0 / 0.34);
 }
 
 .yucore-workbench-header {

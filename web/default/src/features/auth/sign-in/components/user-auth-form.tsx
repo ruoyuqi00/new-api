@@ -313,7 +313,7 @@ export function UserAuthForm({
             variant='outline'
             disabled={passkeyButtonDisabled}
             onClick={handlePasskeyLogin}
-            className='yucore-auth-secondary-action h-11 w-full justify-center gap-2 rounded-xl'
+            className='h-11 w-full justify-center gap-2'
           >
             {isPasskeyLoading ? (
               <Loader2 className='h-4 w-4 animate-spin' />
@@ -357,7 +357,7 @@ export function UserAuthForm({
               control={form.control}
               name='username'
               render={({ field }) => (
-                <FormItem className='yucore-auth-field'>
+                <FormItem>
                   <FormLabel>{t('Username or Email')}</FormLabel>
                   <FormControl>
                     <Input
@@ -376,7 +376,7 @@ export function UserAuthForm({
               control={form.control}
               name='password'
               render={({ field }) => (
-                <FormItem className='yucore-auth-field relative'>
+                <FormItem>
                   <FormLabel>{t('Password')}</FormLabel>
                   <FormControl>
                     <PasswordInput
@@ -388,7 +388,7 @@ export function UserAuthForm({
                   <FormMessage />
                   <Link
                     to='/forgot-password'
-                    className='text-muted-foreground absolute end-0 -top-0.5 z-10 text-sm font-medium hover:opacity-75'
+                    className='yucore-auth-accent justify-self-end text-sm font-medium underline underline-offset-4'
                   >
                     {t('Forgot password?')}
                   </Link>
