@@ -77,3 +77,23 @@ export type SystemInstanceListResponse = {
   message: string
   data?: SystemInstance[]
 }
+
+export type HostAuditKind = 'ssh_success' | 'ssh_failure' | 'ban' | 'unban'
+
+export type HostAuditEvent = {
+  timestamp: number
+  kind: HostAuditKind
+  ip: string
+  username?: string
+  remote_port?: number
+  local_port?: number
+  jail?: string
+}
+
+export type HostAuditSnapshot = {
+  state: 'unconfigured' | 'unavailable' | 'ready'
+  collected_at?: number
+  ssh?: 'ok' | 'unavailable'
+  fail2ban?: 'ok' | 'unavailable'
+  events: HostAuditEvent[]
+}

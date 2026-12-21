@@ -18,11 +18,18 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { SystemInstanceListResponse } from './types'
+import type { HostAuditSnapshot, SystemInstanceListResponse } from './types'
 
 export async function listSystemInstances() {
   const res = await api.get<SystemInstanceListResponse>(
     '/api/system-info/instances'
   )
   return res.data
+}
+
+export async function getHostAuditSnapshot() {
+  const res = await api.get<{ success: true; data: HostAuditSnapshot }>(
+    '/api/system-info/host-audit'
+  )
+  return res.data.data
 }

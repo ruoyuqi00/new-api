@@ -62,6 +62,10 @@ export const STATIC_I18N_KEYS = [
   'Maintenance',
 
   // System info
+  'SSH login succeeded',
+  'SSH login failed',
+  'Fail2ban ban',
+  'Fail2ban unban',
   'online',
   'stale',
   'Master instances run scheduled background tasks.',
