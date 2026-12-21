@@ -16,10 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-.yucore-home,
-.yucore-auth-page,
-.yucore-paper-ui,
-.yucore-public-shell .yucore-public-header-home {
+:root {
   --paper: #f4f0e2;
   --paper-highlight: #f6f3e8;
   --paper-shadow: #ece5d2;
@@ -28,6 +25,8 @@ For commercial licensing, please contact support@quantumnous.com
   --paper-red: #963e2d;
   --paper-rule: #cecab7;
   --paper-border: #a8aa96;
+  --paper-control-border: #788272;
+  --paper-scrim: rgb(21 33 28 / 0.34);
   --paper-surface: #f8f5e9;
   --paper-panel: #eae8d9;
   --paper-panel-edge: #e3e7d7;
@@ -48,10 +47,7 @@ For commercial licensing, please contact support@quantumnous.com
   --paper-gutter: clamp(1.25rem, 5.4vw, 5.4rem);
 }
 
-.dark .yucore-home,
-.dark .yucore-auth-page,
-.dark .yucore-paper-ui,
-.dark .yucore-public-shell .yucore-public-header-home {
+:root.dark {
   --paper: #13211e;
   --paper-highlight: #1a2a25;
   --paper-shadow: #111c1a;
@@ -60,6 +56,8 @@ For commercial licensing, please contact support@quantumnous.com
   --paper-red: #eea58b;
   --paper-rule: #384941;
   --paper-border: #667d70;
+  --paper-control-border: #788d80;
+  --paper-scrim: rgb(4 12 9 / 0.62);
   --paper-surface: #1c2b26;
   --paper-panel: #1b2c27;
   --paper-panel-edge: #25392f;
@@ -79,19 +77,9 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .yucore-paper-ui {
-  --background: var(--paper-surface);
-  --foreground: var(--paper-ink);
-  --muted: var(--paper-hover);
-  --muted-foreground: var(--paper-muted);
-  --border: var(--paper-rule);
-  --input: var(--paper-border);
   --ring: var(--paper-red);
   --primary: var(--paper-button);
   --primary-foreground: var(--paper-sign-in-text);
-  --popover: var(--paper-surface);
-  --popover-foreground: var(--paper-ink);
-  --accent: var(--paper-hover);
-  --accent-foreground: var(--paper-ink);
   color: var(--paper-ink);
 }
 
@@ -106,10 +94,6 @@ For commercial licensing, please contact support@quantumnous.com
   border-color: var(--paper-button-hover);
   background: var(--paper-button-hover);
   color: var(--paper-sign-in-text);
-}
-
-.yucore-paper-ui .yucore-ui-button::before {
-  display: none;
 }
 
 .yucore-paper-ui :is(button, a, [role='switch']):focus-visible {

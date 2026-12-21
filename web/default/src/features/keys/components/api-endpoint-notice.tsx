@@ -31,27 +31,25 @@ export function ApiEndpointNotice() {
   return (
     <section
       aria-labelledby='api-base-url-title'
-      className='shrink-0 overflow-hidden rounded-lg border border-cyan-400/30 bg-cyan-400/5 shadow-sm'
+      className='yucore-paper-ui bg-card shrink-0 overflow-hidden rounded-xl border'
     >
-      <div className='flex flex-wrap items-center justify-between gap-2 border-b border-cyan-400/20 px-3 py-2.5 sm:px-4'>
+      <div className='flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4'>
         <div className='flex min-w-0 items-center gap-2'>
-          <Server className='size-4 shrink-0 text-cyan-500' />
+          <Server className='size-4 shrink-0 text-(--paper-red)' />
           <h3 id='api-base-url-title' className='text-base font-semibold'>
             {t('API Base URL')}
           </h3>
-          <Badge className='bg-cyan-500 text-cyan-950 hover:bg-cyan-500'>
-            {t('Recommended')}
-          </Badge>
+          <Badge variant='secondary'>{t('Recommended')}</Badge>
         </div>
-        <p className='flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400'>
+        <p className='flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300'>
           <AlertTriangle className='size-3.5 shrink-0' />
           <span>{t('Do not use global.yuaiapi.com as an API Base URL.')}</span>
         </p>
       </div>
 
-      <div className='grid divide-y divide-cyan-400/15 md:grid-cols-2 md:divide-x md:divide-y-0'>
+      <div className='divide-border grid divide-y md:grid-cols-2 md:divide-x md:divide-y-0'>
         <div className='flex min-w-0 items-center gap-3 px-3 py-3 sm:px-4'>
-          <Server className='size-4 shrink-0 text-cyan-600 dark:text-cyan-400' />
+          <Server className='size-4 shrink-0 text-(--paper-red)' />
           <div className='min-w-0 flex-1'>
             <div className='text-muted-foreground mb-0.5 text-xs font-medium'>
               {t('For standard API requests')}
@@ -64,13 +62,13 @@ export function ApiEndpointNotice() {
             value={STANDARD_API_BASE_URL}
             variant='outline'
             size='icon'
-            className='bg-background/70 size-8'
+            className='size-8'
             tooltip={t('Copy API Base URL')}
           />
         </div>
 
         <div className='flex min-w-0 items-center gap-3 px-3 py-3 sm:px-4'>
-          <Gauge className='size-4 shrink-0 text-rose-500' />
+          <Gauge className='size-4 shrink-0 text-(--paper-red)' />
           <div className='min-w-0 flex-1'>
             <div className='text-muted-foreground mb-0.5 text-xs font-medium'>
               {t('For high concurrency and long-running requests')}
@@ -83,7 +81,7 @@ export function ApiEndpointNotice() {
             value={VIP_API_BASE_URL}
             variant='outline'
             size='icon'
-            className='bg-background/70 size-8'
+            className='size-8'
             tooltip={t('Copy API Base URL')}
           />
         </div>

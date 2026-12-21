@@ -117,30 +117,6 @@
   background: transparent;
 }
 
-.yucore-app-shell.yucore-console-shell [data-slot='table-container'] {
-  border-color: var(--console-stroke);
-  background: var(--console-table);
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.yucore-app-shell.yucore-console-shell [data-slot='table-header'] {
-  background: var(--console-control);
-}
-
-.yucore-app-shell.yucore-console-shell [data-slot='table-row']:hover {
-  background: var(--console-control);
-}
-
-.yucore-app-shell.yucore-console-shell .yucore-section-page :is([data-slot='input'], [data-slot='textarea']) {
-  border-color: var(--console-stroke);
-  background: var(--console-table);
-}
-
-.yucore-app-shell.yucore-console-shell .yucore-section-page :is([data-slot='input'], [data-slot='textarea']):focus-visible {
-  border-color: var(--console-focus);
-}
-
 .yucore-workspace {
   color: var(--console-ink);
 }

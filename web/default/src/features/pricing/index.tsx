@@ -28,13 +28,13 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
+import { useTheme } from '@/context/theme-provider'
 import {
   YUCORE_BRAND_NAME,
   YucoreBrandMark,
   YucorePageShell,
 } from '@/features/yucore-brand'
 import { useYucoreTranslation } from '@/features/yucore-brand/i18n/use-yucore-translation'
-import { cn } from '@/lib/utils'
 
 import {
   LoadingSkeleton,
@@ -60,6 +60,11 @@ const modelShelves = [
 
 export function Pricing() {
   const { t } = useYucoreTranslation()
+  const { resolvedTheme } = useTheme()
+  const landscape =
+    resolvedTheme === 'dark'
+      ? '/yucore/ink-river-landscape-dark'
+      : '/yucore/ink-river-landscape'
   const [selectedModelName, setSelectedModelName] = useState<string | null>(
     null
   )
@@ -198,20 +203,26 @@ export function Pricing() {
     >
       <YucorePageShell>
         <PageTransition className='mx-auto max-w-[1440px]'>
-          <header className='yucore-model-catalog-hero relative overflow-hidden rounded-[2rem] border border-emerald-200/15 bg-[#12221e] px-5 pt-8 pb-6 text-[#f0f5ed] sm:px-10 sm:pt-12'>
-            <div
-              className='pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(150,190,130,.18),transparent_60%)]'
+          <header className='yucore-paper-ui yucore-model-catalog-hero relative overflow-hidden rounded-[2rem] border px-5 pt-8 pb-6 sm:px-10 sm:pt-12'>
+            <picture
+              className='yucore-model-catalog-landscape'
               aria-hidden='true'
-            />
+            >
+              <source
+                media='(max-width: 640px)'
+                srcSet={`${landscape}-small.webp`}
+              />
+              <img src={`${landscape}.webp`} alt='' decoding='async' />
+            </picture>
             <div className='relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)] lg:items-end'>
               <div>
-                <p className='mb-2 text-xs font-semibold tracking-[.2em] text-emerald-200/75'>
+                <p className='mb-2 text-xs font-semibold tracking-[.2em] text-(--paper-red)'>
                   {YUCORE_BRAND_NAME}
                 </p>
                 <h1 className='text-4xl font-semibold tracking-tight sm:text-6xl'>
                   {t('Model catalog')}
                 </h1>
-                <p className='mt-3 max-w-lg text-sm leading-6 text-emerald-50/70'>
+                <p className='text-muted-foreground mt-3 max-w-lg text-sm leading-6'>
                   {t(
                     'Compare model prices, supported inputs and API parameters.'
                   )}
@@ -224,12 +235,12 @@ export function Pricing() {
                 placeholder={t(
                   'Search model name, provider, endpoint, or tag...'
                 )}
-                className='min-w-0 [&_input]:bg-[#edf5ed]! [&_input]:text-[#172c23]! [&_input]:placeholder:text-[#435b51]!'
+                className='min-w-0'
               />
             </div>
             <nav
               aria-label={t('Model categories')}
-              className='yucore-model-catalog-shelves relative mt-7 flex flex-wrap gap-2 border-t border-white/12 pt-5'
+              className='yucore-model-catalog-shelves relative mt-7 flex flex-wrap gap-2 border-t pt-5'
             >
               {modelShelves.map(({ value, label, icon: Icon }) => (
                 <button
@@ -237,12 +248,7 @@ export function Pricing() {
                   key={value}
                   aria-pressed={endpointTypeFilter === value}
                   onClick={() => setEndpointTypeFilter(value)}
-                  className={cn(
-                    'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-                    endpointTypeFilter === value
-                      ? 'border-[#c9e5ac] bg-[#c9e5ac] text-[#162c21]'
-                      : 'border-white/12 text-white/85 hover:bg-white/10'
-                  )}
+                  className='inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors'
                 >
                   <Icon aria-hidden='true' className='size-4' />
                   {t(label)}
@@ -252,7 +258,7 @@ export function Pricing() {
           </header>
 
           <div className='mt-5'>
-            <main className='min-w-0 space-y-4'>
+            <main className='yucore-paper-ui min-w-0 space-y-4'>
               <PricingToolbar
                 filteredCount={filteredModels.length}
                 totalCount={models?.length}

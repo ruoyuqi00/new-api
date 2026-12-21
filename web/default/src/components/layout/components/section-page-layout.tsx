@@ -114,7 +114,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
 
         <div
           ref={setFooterContainer}
-          className='shrink-0 border-t border-white/10 bg-black/28 px-3 py-2.5 backdrop-blur-xl empty:hidden sm:px-4 sm:py-3'
+          className='yucore-paper-ui bg-card shrink-0 border-t px-3 py-2.5 empty:hidden sm:px-4 sm:py-3'
         />
       </Main>
     </PageFooterProvider>

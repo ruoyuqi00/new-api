@@ -69,7 +69,7 @@ export function DataTableViewModeToggle(props: DataTableViewModeToggleProps) {
       role='group'
       aria-label={t('View mode')}
       className={cn(
-        'bg-muted/60 inline-flex h-8 items-center rounded-lg border p-0.5',
+        'yucore-paper-ui bg-muted inline-flex h-8 items-center rounded-lg border p-0.5',
         props.className
       )}
     >
@@ -82,14 +82,11 @@ export function DataTableViewModeToggle(props: DataTableViewModeToggleProps) {
               render={
                 <button
                   type='button'
+                  data-slot='toggle-group-item'
+                  aria-label={segment.tooltip}
                   onClick={() => props.onChange(segment.value)}
                   aria-pressed={isActive}
-                  className={cn(
-                    'inline-flex h-full w-7 items-center justify-center rounded-md text-xs font-medium transition-all',
-                    isActive
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
+                  className='hover:bg-background inline-flex h-full w-7 items-center justify-center rounded-md text-xs font-medium transition-colors'
                 >
                   <Icon className='size-3.5' />
                 </button>

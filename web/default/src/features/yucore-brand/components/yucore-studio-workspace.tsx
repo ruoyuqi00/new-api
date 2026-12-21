@@ -58,7 +58,6 @@ import {
   LibraryBig,
   Loader2,
   Music2,
-  Moon,
   MousePointer2,
   Palette,
   PanelLeft,
@@ -94,6 +93,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ThemeSwitch } from '@/components/theme-switch'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
@@ -3818,7 +3818,7 @@ export function YucoreStudioWorkspace({
       />
       <div className='flex h-full min-h-0 flex-1 flex-col bg-black/10'>
         {view !== 'canvas' && (
-          <header className='z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-black/62 px-4 backdrop-blur-2xl'>
+          <header className='yucore-paper-ui yucore-studio-control-surface z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4'>
             <div className='flex min-w-0 items-center gap-3'>
               <button
                 type='button'
@@ -3829,12 +3829,12 @@ export function YucoreStudioWorkspace({
                 <PanelLeft className='size-4' />
               </button>
               <YucoreBrandMark />
-              <div className='hidden h-5 w-px bg-white/10 sm:block' />
+              <div className='bg-border hidden h-5 w-px sm:block' />
               <div className='hidden min-w-0 sm:block'>
-                <div className='truncate text-sm font-semibold text-white'>
+                <div className='text-foreground truncate text-sm font-semibold'>
                   YuCore Pixel
                 </div>
-                <div className='truncate text-[11px] text-white/38'>
+                <div className='text-muted-foreground truncate text-xs'>
                   {YUCORE_STUDIO_NAME} / 用户端创作工作区
                 </div>
               </div>
@@ -3848,12 +3848,8 @@ export function YucoreStudioWorkspace({
                     key={item.id}
                     type='button'
                     onClick={() => setView(item.id)}
-                    className={cn(
-                      'flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm whitespace-nowrap transition',
-                      view === item.id
-                        ? 'border-cyan-100/24 bg-cyan-300/14 text-white shadow-[0_0_24px_rgba(34,211,238,0.1)]'
-                        : 'border-transparent text-white/70 hover:bg-white/[0.07] hover:text-white'
-                    )}
+                    aria-pressed={view === item.id}
+                    className='yucore-studio-control flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap'
                   >
                     <Icon className='size-4' />
                     <span>{item.label}</span>
@@ -3878,20 +3874,13 @@ export function YucoreStudioWorkspace({
               >
                 <Settings2 className='size-4' />
               </button>
-              <button
-                type='button'
-                className='flex size-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.035] text-white/62 hover:bg-white/10'
-                aria-label='切换主题'
-                title='切换主题'
-              >
-                <Moon className='size-4' />
-              </button>
+              <ThemeSwitch />
             </div>
           </header>
         )}
 
         {view !== 'canvas' && (
-          <nav className='flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 bg-black/72 px-2 py-2 backdrop-blur-xl lg:hidden'>
+          <nav className='yucore-studio-control-surface flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-2 lg:hidden'>
             {studioNavItems.map((item) => {
               const Icon = item.icon
               return (
@@ -3899,12 +3888,8 @@ export function YucoreStudioWorkspace({
                   key={item.id}
                   type='button'
                   onClick={() => setView(item.id)}
-                  className={cn(
-                    'flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs whitespace-nowrap transition',
-                    view === item.id
-                      ? 'border-cyan-100/24 bg-cyan-300/14 text-white shadow-[0_0_24px_rgba(34,211,238,0.12)]'
-                      : 'border-white/10 bg-white/[0.035] text-white/70 hover:border-white/18 hover:bg-white/[0.075] hover:text-white'
-                  )}
+                  aria-pressed={view === item.id}
+                  className='yucore-studio-control flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-xs whitespace-nowrap'
                 >
                   <Icon className='size-4' />
                   <span>{item.label}</span>
@@ -3916,7 +3901,7 @@ export function YucoreStudioWorkspace({
 
         <div className='flex min-h-0 flex-1'>
           {view !== 'canvas' && (
-            <aside className='hidden w-14 shrink-0 border-r border-white/10 bg-black/46 px-2 py-3 backdrop-blur-xl md:block'>
+            <aside className='yucore-studio-control-surface hidden w-14 shrink-0 border-r px-2 py-3 md:block'>
               <div className='grid gap-2'>
                 {studioNavItems.map((item) => {
                   const Icon = item.icon
@@ -3925,12 +3910,8 @@ export function YucoreStudioWorkspace({
                       key={item.id}
                       type='button'
                       onClick={() => setView(item.id)}
-                      className={cn(
-                        'flex size-10 items-center justify-center rounded-xl border text-white/58 transition',
-                        view === item.id
-                          ? 'border-cyan-100/24 bg-cyan-300/14 text-white'
-                          : 'border-transparent hover:bg-white/[0.07] hover:text-white'
-                      )}
+                      aria-pressed={view === item.id}
+                      className='yucore-studio-control flex size-10 items-center justify-center rounded-lg'
                       aria-label={item.label}
                       title={item.label}
                     >
@@ -3947,7 +3928,7 @@ export function YucoreStudioWorkspace({
               <section className='yucore-pixel-grid relative h-full overflow-y-auto p-6 lg:p-8'>
                 <div className='mx-auto grid min-h-[calc(100svh-8rem)] max-w-7xl content-center gap-8'>
                   <div className='max-w-4xl'>
-                    <p className='mb-4 text-xs font-semibold tracking-[0.24em] text-cyan-100/55 uppercase'>
+                    <p className='mb-4 text-xs font-semibold tracking-[0.24em] text-(--paper-red) uppercase'>
                       YuCore Pixel Core
                     </p>
                     <h1 className='max-w-5xl text-6xl font-semibold tracking-normal text-white sm:text-7xl lg:text-8xl'>
@@ -4234,7 +4215,7 @@ export function YucoreStudioWorkspace({
                 )}
 
                 {isCanvasMenuOpen && (
-                  <div className='yucore-canvas-menu absolute top-16 left-4 z-30 w-64 rounded-2xl border border-white/10 bg-[#081216]/95 p-2 shadow-[0_28px_80px_rgb(0_0_0/0.42)] backdrop-blur-2xl'>
+                  <div className='yucore-paper-ui yucore-studio-control-surface yucore-canvas-menu absolute top-16 left-4 z-30 w-64 rounded-xl border p-2'>
                     {canvasMenuItems.map((item, index) => {
                       const Icon = item.icon
                       const hasDivider = item.separatorBefore || index === 6
@@ -4495,7 +4476,7 @@ export function YucoreStudioWorkspace({
                   </button>
                 </div>
 
-                <div className='yucore-studio-floating-toolbar absolute bottom-5 left-1/2 z-10 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-[#071116]/88 p-2 backdrop-blur-2xl'>
+                <div className='yucore-studio-control-surface yucore-studio-floating-toolbar absolute bottom-5 left-1/2 z-10 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl border p-2'>
                   {canvasToolbarItems.map(
                     ({ id, icon: Icon, label, action, disabled }) => (
                       <button
@@ -4507,12 +4488,8 @@ export function YucoreStudioWorkspace({
                           setSelectedCanvasTool(id)
                           action()
                         }}
-                        className={cn(
-                          'flex size-9 shrink-0 items-center justify-center rounded-xl text-white/58 transition hover:bg-white/10 hover:text-white',
-                          selectedCanvasTool === id && 'bg-white/12 text-white',
-                          disabled &&
-                            'cursor-not-allowed opacity-32 hover:bg-transparent hover:text-white/58'
-                        )}
+                        className='yucore-studio-control flex size-9 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40'
+                        aria-pressed={selectedCanvasTool === id}
                         aria-label={label}
                         title={label}
                       >
