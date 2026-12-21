@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 .yucore-home,
 .yucore-auth-page,
+.yucore-paper-ui,
 .yucore-public-shell .yucore-public-header-home {
   --paper: #f4f0e2;
   --paper-highlight: #f6f3e8;
@@ -49,6 +50,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 .dark .yucore-home,
 .dark .yucore-auth-page,
+.dark .yucore-paper-ui,
 .dark .yucore-public-shell .yucore-public-header-home {
   --paper: #13211e;
   --paper-highlight: #1a2a25;
@@ -74,4 +76,43 @@ For commercial licensing, please contact support@quantumnous.com
   --paper-route-halo: #182721;
   --paper-media-ink: grayscale(1) sepia(0.22) contrast(0.9) brightness(0.8);
   --paper-shadow-color: rgb(4 12 9 / 0.4);
+}
+
+.yucore-paper-ui {
+  --background: var(--paper-surface);
+  --foreground: var(--paper-ink);
+  --muted: var(--paper-hover);
+  --muted-foreground: var(--paper-muted);
+  --border: var(--paper-rule);
+  --input: var(--paper-border);
+  --ring: var(--paper-red);
+  --primary: var(--paper-button);
+  --primary-foreground: var(--paper-sign-in-text);
+  --popover: var(--paper-surface);
+  --popover-foreground: var(--paper-ink);
+  --accent: var(--paper-hover);
+  --accent-foreground: var(--paper-ink);
+  color: var(--paper-ink);
+}
+
+.yucore-paper-ui .yucore-paper-primary {
+  border-color: var(--paper-button);
+  background: var(--paper-button);
+  color: var(--paper-sign-in-text);
+  box-shadow: none;
+}
+
+.yucore-paper-ui .yucore-paper-primary:hover:not(:disabled) {
+  border-color: var(--paper-button-hover);
+  background: var(--paper-button-hover);
+  color: var(--paper-sign-in-text);
+}
+
+.yucore-paper-ui .yucore-ui-button::before {
+  display: none;
+}
+
+.yucore-paper-ui :is(button, a, [role='switch']):focus-visible {
+  outline: 2px solid var(--paper-red);
+  outline-offset: 2px;
 }

@@ -31,6 +31,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { useTheme } from '@/context/theme-provider'
 import { formatNumber, formatQuota } from '@/lib/format'
 import { isSidebarModuleEnabled } from '@/lib/nav-modules'
 
@@ -43,6 +44,11 @@ interface OverviewWorkspaceProps {
 
 export function OverviewWorkspace(props: OverviewWorkspaceProps) {
   const { t } = useTranslation()
+  const { resolvedTheme } = useTheme()
+  const landscape =
+    resolvedTheme === 'dark'
+      ? '/yucore/ink-river-landscape-dark.webp'
+      : '/yucore/ink-river-landscape.webp'
   const metrics = [
     {
       label: t('Requests'),
@@ -93,7 +99,7 @@ export function OverviewWorkspace(props: OverviewWorkspaceProps) {
         <div className='yucore-workspace-scene'>
           <img
             className='yucore-workspace-landscape'
-            src='/yucore/jade-horizon-mist.webp'
+            src={landscape}
             decoding='async'
             alt=''
           />

@@ -68,6 +68,8 @@ import {
 import { OverviewWorkspace } from './overview-workspace'
 import { TodayRechargeCard } from './today-recharge-card'
 
+import './overview-setup.css'
+
 const LazyOverviewSecondaryPanels = lazy(() =>
   import('./overview-secondary-panels').then((module) => ({
     default: module.OverviewSecondaryPanels,
@@ -189,25 +191,23 @@ function buildCurlCommand(args: {
 
 function ReadinessMeter(props: { completed: number; total: number }) {
   const { t } = useYucoreTranslation()
-  const progress = props.total > 0 ? (props.completed / props.total) * 100 : 0
-
   return (
-    <div className='rounded-lg border border-white/10 bg-black/35 p-3 backdrop-blur'>
+    <div className='yucore-setup-meter'>
       <div className='mb-2 flex items-center justify-between gap-3 text-xs'>
-        <span className='flex items-center gap-2 font-medium text-white/64'>
-          <Gauge className='size-3.5 text-amber-100' aria-hidden='true' />
+        <span className='flex items-center gap-2 font-medium'>
+          <Gauge className='yucore-setup-accent size-3.5' aria-hidden='true' />
           {t('Setup progress')}
         </span>
-        <span className='font-mono text-white/78'>
+        <span className='yucore-setup-meta font-mono tabular-nums'>
           {props.completed}/{props.total}
         </span>
       </div>
-      <div className='h-1.5 overflow-hidden rounded-full bg-white/10'>
-        <span
-          className='block h-full rounded-full bg-linear-to-r from-amber-200 via-amber-100 to-emerald-200'
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+      <progress
+        className='yucore-setup-progress'
+        value={props.completed}
+        max={props.total}
+        aria-label={t('Setup progress')}
+      />
     </div>
   )
 }
@@ -224,48 +224,41 @@ function StartStepItem(props: {
     <li className='relative flex gap-3 pb-2.5 last:pb-0'>
       {!props.isLast && (
         <span
-          className='absolute top-9 bottom-0 left-4 w-px bg-white/10'
+          className='yucore-setup-connector absolute top-9 bottom-0 left-4 w-px'
           aria-hidden='true'
         />
       )}
       <span
         className={cn(
-          'relative z-10 flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/50 shadow-xs',
-          props.step.completed && 'border-emerald-200/30 bg-emerald-300/10'
+          'yucore-setup-icon relative z-10 flex size-8 shrink-0 items-center justify-center rounded-lg border',
+          props.step.completed && 'yucore-setup-complete'
         )}
       >
-        <StatusIcon
-          className={
-            props.step.completed
-              ? 'size-4 text-emerald-200'
-              : 'size-4 text-white/65'
-          }
-          aria-hidden='true'
-        />
+        <StatusIcon className='size-4' aria-hidden='true' />
       </span>
 
       <Link
         to={props.step.to}
-        className='focus-visible:ring-ring group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/30 px-3 py-2.5 text-left text-white shadow-xs transition-colors outline-none hover:border-amber-100/25 hover:bg-amber-50/10 focus-visible:ring-2'
+        className='yucore-setup-action group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-start transition-colors'
       >
         <span className='flex min-w-0 items-start gap-2.5'>
-          <span className='mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-amber-100/15 bg-amber-50/8'>
+          <span className='yucore-setup-accent mt-0.5 flex size-7 shrink-0 items-center justify-center'>
             <Icon className='size-3.5' aria-hidden='true' />
           </span>
           <span className='flex min-w-0 flex-col gap-0.5'>
             <span className='flex items-center gap-2 text-sm font-medium'>
-              <span className='font-mono text-xs text-white/65 tabular-nums'>
+              <span className='yucore-setup-meta font-mono text-xs tabular-nums'>
                 {props.index + 1}.
               </span>
               <span className='truncate'>{props.step.title}</span>
             </span>
-            <span className='line-clamp-1 text-xs text-white/65'>
+            <span className='yucore-setup-meta block text-xs'>
               {props.step.description}
             </span>
           </span>
         </span>
         <ArrowRight
-          className='size-4 shrink-0 text-white/38 transition group-hover:translate-x-0.5 group-hover:text-[#ecd8a8]'
+          className='yucore-setup-accent size-4 shrink-0 transition-transform motion-safe:group-hover:translate-x-0.5'
           aria-hidden='true'
         />
       </Link>
@@ -285,7 +278,6 @@ function RequestPreview(props: {
     apiKey: props.example.displayKey,
     model: props.example.model,
   })
-  const previewLines = previewCurl.split('\n')
   const handleCopyRequest = async () => {
     if (!props.example.keyId || isCopying) return
 
@@ -309,6 +301,8 @@ function RequestPreview(props: {
       } else {
         toast.error(t('Failed to copy to clipboard'))
       }
+    } catch {
+      toast.error(t('Failed to copy to clipboard'))
     } finally {
       setIsCopying(false)
     }
@@ -316,16 +310,14 @@ function RequestPreview(props: {
 
   return (
     <div className='yucore-setup-request relative min-w-0 overflow-hidden rounded-xl border p-3'>
-      <div className='flex items-center justify-between gap-3 border-b border-white/10 pb-3'>
+      <div className='yucore-setup-rule flex flex-wrap items-center justify-between gap-3 border-b pb-3'>
         <div className='flex min-w-0 items-center gap-2'>
-          <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-amber-100/15 bg-amber-50/8 text-[#ecd8a8]'>
+          <span className='yucore-setup-icon flex size-8 shrink-0 items-center justify-center rounded-lg border'>
             <TerminalSquare className='size-4' aria-hidden='true' />
           </span>
           <div className='min-w-0'>
-            <div className='truncate text-sm font-medium text-white'>
-              {t('First API request')}
-            </div>
-            <div className='truncate text-xs text-white/65'>
+            <div className='text-sm font-medium'>{t('First API request')}</div>
+            <div className='yucore-setup-meta text-xs'>
               {props.example.ready
                 ? props.example.keyName
                 : t('Create an API key to unlock the real request')}
@@ -336,7 +328,7 @@ function RequestPreview(props: {
           <Button
             variant='outline'
             size='sm'
-            className='h-7 gap-1.5 rounded-lg border-white/15 bg-white/[0.035] px-2 text-xs text-white hover:bg-white/10'
+            className='yucore-setup-action gap-1.5 px-2 text-xs'
             disabled={isCopying}
             onClick={handleCopyRequest}
             aria-label={t('Copy ready-to-run curl')}
@@ -348,7 +340,7 @@ function RequestPreview(props: {
           <Button
             size='sm'
             variant='outline'
-            className='border-white/15 bg-white/[0.035] text-white hover:bg-white/10'
+            className='yucore-setup-action'
             render={<Link to='/keys' />}
           >
             {t('Create API Key')}
@@ -356,24 +348,9 @@ function RequestPreview(props: {
         )}
       </div>
 
-      <div className='my-3 rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-xs'>
-        <div className='mb-2 flex items-center gap-1.5'>
-          <span className='bg-destructive size-2 rounded-full' />
-          <span className='bg-warning size-2 rounded-full' />
-          <span className='bg-success size-2 rounded-full' />
-        </div>
-        <div className='flex flex-col gap-1 overflow-hidden'>
-          {previewLines.map((line) => (
-            <code
-              key={line || 'request-spacer'}
-              className='truncate text-[#e4dabb]'
-              title={line}
-            >
-              {line}
-            </code>
-          ))}
-        </div>
-      </div>
+      <pre className='yucore-setup-code my-3 rounded-lg border p-3 text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
+        <code>{previewCurl}</code>
+      </pre>
 
       <div className='grid gap-2'>
         {props.signals.map((signal) => {
@@ -382,19 +359,17 @@ function RequestPreview(props: {
           return (
             <div
               key={signal.label}
-              className='flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2'
+              className='yucore-setup-rule grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] items-start gap-2 border-t py-2'
             >
               <span className='flex min-w-0 items-center gap-2'>
                 <Icon
-                  className='size-3.5 shrink-0 text-[#ecd8a8]'
+                  className='yucore-setup-accent size-3.5 shrink-0'
                   aria-hidden='true'
                 />
-                <span className='truncate text-xs font-medium'>
-                  {signal.label}
-                </span>
+                <span className='text-xs font-medium'>{signal.label}</span>
               </span>
               <span
-                className='min-w-0 truncate text-xs text-white/65'
+                className='yucore-setup-meta min-w-0 text-end text-xs [overflow-wrap:anywhere]'
                 title={signal.value}
               >
                 {signal.value}
@@ -413,17 +388,17 @@ function QuickActionItem(props: { action: QuickAction }) {
   return (
     <Button
       variant='outline'
-      className='group h-auto justify-start rounded-lg border-white/10 bg-black/30 px-3 py-3 text-left text-white hover:border-amber-100/25 hover:bg-amber-50/10'
+      className='yucore-setup-action group h-auto min-w-0 justify-start gap-2 px-3 py-2.5 text-start whitespace-normal'
       render={<Link to={props.action.to} />}
     >
-      <span className='flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-100/15 bg-amber-50/8 text-[#ecd8a8]'>
+      <span className='yucore-setup-icon flex size-8 shrink-0 items-center justify-center rounded-lg border'>
         <Icon className='size-4' aria-hidden='true' />
       </span>
       <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
         <span className='truncate text-sm font-medium'>
           {props.action.title}
         </span>
-        <span className='line-clamp-2 text-xs leading-relaxed text-white/65'>
+        <span className='yucore-setup-meta text-xs leading-relaxed'>
           {props.action.description}
         </span>
       </span>
@@ -438,7 +413,7 @@ function CompactQuickAction(props: { action: QuickAction }) {
     <Button
       variant='outline'
       size='sm'
-      className='h-8 min-w-24 gap-1.5 rounded-xl border-white/10 bg-white/[0.035] px-2.5 text-white hover:border-amber-100/25 hover:bg-amber-50/10'
+      className='yucore-setup-action gap-1.5 px-2.5'
       render={<Link to={props.action.to} />}
     >
       <Icon data-icon='inline-start' />
@@ -473,6 +448,7 @@ export function OverviewDashboard() {
       return result.success ? (result.data?.items ?? []) : []
     },
     staleTime: 60 * 1000,
+    refetchOnMount: 'always',
   })
 
   const modelsQuery = useQuery({
@@ -640,20 +616,23 @@ export function OverviewDashboard() {
 
       {setupGuideExpanded ? (
         <CardStaggerContainer className='grid items-stretch gap-4 2xl:grid-cols-[minmax(0,1fr)_22rem]'>
-          <CardStaggerItem className='yucore-setup-panel h-full overflow-hidden rounded-2xl border text-white'>
+          <CardStaggerItem className='yucore-paper-ui yucore-setup-panel @container h-full min-w-0 border'>
             <div className='relative h-full overflow-hidden p-4 sm:p-5'>
-              <div className='relative grid gap-5 2xl:grid-cols-[minmax(0,1fr)_21rem]'>
+              <div className='relative grid gap-4 @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]'>
                 <div className='flex min-w-0 flex-col gap-5'>
                   <div className='flex flex-wrap items-start justify-between gap-3'>
-                    <h3 className='flex items-center gap-2 text-sm font-semibold text-[#e4cc99]'>
-                      <ListChecks className='size-3.5' aria-hidden='true' />
+                    <h3 className='flex items-center gap-2 text-sm font-semibold'>
+                      <ListChecks
+                        className='yucore-setup-accent size-4'
+                        aria-hidden='true'
+                      />
                       {t('Setup guide')}
                     </h3>
                     <div className='flex flex-wrap items-center gap-2'>
                       <Button
                         variant='outline'
                         size='sm'
-                        className='border-white/15 bg-white/[0.035] text-white hover:bg-white/10'
+                        className='yucore-setup-action'
                         onClick={handleSetupGuideToggle}
                       >
                         <ChevronUp data-icon='inline-start' />
@@ -661,7 +640,7 @@ export function OverviewDashboard() {
                       </Button>
                       <Button
                         size='sm'
-                        className='bg-white text-black hover:bg-amber-50'
+                        className='yucore-paper-primary'
                         render={<Link to='/keys' />}
                       >
                         <KeyRound data-icon='inline-start' />
@@ -670,8 +649,12 @@ export function OverviewDashboard() {
                     </div>
                   </div>
 
-                  <div className='grid gap-3 2xl:grid-cols-[minmax(0,1fr)_12rem]'>
-                    <ol className='rounded-lg border border-white/10 bg-black/35 p-2 backdrop-blur'>
+                  <div className='grid gap-3'>
+                    <ReadinessMeter
+                      completed={completedStepCount}
+                      total={startSteps.length}
+                    />
+                    <ol>
                       {startSteps.map((step, index) => (
                         <StartStepItem
                           key={step.title}
@@ -681,10 +664,6 @@ export function OverviewDashboard() {
                         />
                       ))}
                     </ol>
-                    <ReadinessMeter
-                      completed={completedStepCount}
-                      total={startSteps.length}
-                    />
                   </div>
                 </div>
 
@@ -696,10 +675,13 @@ export function OverviewDashboard() {
             </div>
           </CardStaggerItem>
 
-          <CardStaggerItem className='yucore-setup-panel h-full rounded-2xl border p-4 text-white sm:p-5'>
+          <CardStaggerItem className='yucore-paper-ui yucore-setup-panel h-full min-w-0 border p-4 sm:p-5'>
             <div className='flex h-full flex-col gap-4'>
-              <h3 className='flex items-center gap-2 text-sm font-semibold text-[#e4cc99]'>
-                <Sparkles className='size-3.5' aria-hidden='true' />
+              <h3 className='flex items-center gap-2 text-sm font-semibold'>
+                <Sparkles
+                  className='yucore-setup-accent size-4'
+                  aria-hidden='true'
+                />
                 {t('Recommended actions')}
               </h3>
               <div className='grid gap-2'>
@@ -712,31 +694,37 @@ export function OverviewDashboard() {
         </CardStaggerContainer>
       ) : (
         <CardStaggerContainer>
-          <CardStaggerItem className='yucore-setup-panel overflow-hidden rounded-2xl border text-white'>
+          <CardStaggerItem className='yucore-paper-ui yucore-setup-panel min-w-0 border'>
             <div className='relative overflow-hidden px-4 py-3 sm:px-5'>
               <div className='relative flex flex-wrap items-center justify-between gap-3'>
                 <div className='flex min-w-0 items-center gap-3'>
-                  <span className='flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200/25 bg-emerald-300/10 shadow-xs'>
-                    <Check
-                      className='size-4 text-emerald-200'
-                      aria-hidden='true'
-                    />
+                  <span
+                    className={cn(
+                      'yucore-setup-icon flex size-9 shrink-0 items-center justify-center rounded-lg border',
+                      setupComplete && 'yucore-setup-complete'
+                    )}
+                  >
+                    {setupComplete ? (
+                      <Check className='size-4' aria-hidden='true' />
+                    ) : (
+                      <ListChecks className='size-4' aria-hidden='true' />
+                    )}
                   </span>
                   <div className='min-w-0'>
                     <div className='flex items-center gap-2'>
-                      <h3 className='truncate text-sm font-semibold text-white'>
+                      <h3 className='text-sm font-semibold'>
                         {setupComplete
                           ? t('Setup guide complete')
                           : t('Setup guide')}
                       </h3>
-                      <span className='rounded-md border border-white/10 bg-white/[0.035] px-2 py-0.5 text-xs text-white/48'>
+                      <span className='yucore-setup-meta text-xs'>
                         {t('Setup progress: {{completed}}/{{total}}', {
                           completed: completedStepCount,
                           total: startSteps.length,
                         })}
                       </span>
                     </div>
-                    <p className='line-clamp-1 text-xs text-white/65'>
+                    <p className='yucore-setup-meta block text-xs'>
                       {setupComplete
                         ? t(
                             'Your setup guide is collapsed so usage stays in focus.'
@@ -753,7 +741,7 @@ export function OverviewDashboard() {
                   <Button
                     variant='outline'
                     size='sm'
-                    className='h-8 min-w-28 rounded-xl border-white/10 bg-white/[0.035] text-white hover:border-amber-100/25 hover:bg-amber-50/10'
+                    className='yucore-setup-action'
                     onClick={handleSetupGuideToggle}
                   >
                     <ChevronDown data-icon='inline-start' />

@@ -190,6 +190,15 @@
   background: linear-gradient(90deg, rgb(9 28 23 / 0.94), rgb(13 35 29 / 0.82) 38%, rgb(16 41 34 / 0.12) 100%);
 }
 
+.light .yucore-workspace-scene {
+  color: var(--console-ink);
+  background: var(--console-surface);
+}
+
+.light .yucore-workspace-scene::before {
+  background: linear-gradient(90deg, #f4f0e2 4%, rgb(244 240 226 / 0.93) 40%, rgb(244 240 226 / 0.28) 100%);
+}
+
 .yucore-workspace-mist {
   position: absolute;
   z-index: -1;
@@ -230,6 +239,16 @@
 .yucore-workspace-secondary[data-slot='button']:hover {
   color: #f4f3e2;
   background: #2e4f43;
+}
+
+.light .yucore-workspace-secondary[data-slot='button'] {
+  color: var(--console-ink);
+  border-color: var(--console-stroke);
+  background: #f4f0e2;
+}
+
+.light .yucore-workspace-secondary[data-slot='button']:hover {
+  background: #e9e5d5;
 }
 
 .yucore-workspace-metrics {
@@ -358,16 +377,6 @@
 .yucore-workspace-models:hover {
   color: var(--console-ink);
   text-decoration: underline;
-}
-
-.yucore-setup-panel {
-  border-color: var(--console-stroke);
-  background: linear-gradient(132deg, #21382f, #162a24 68%);
-}
-
-.yucore-setup-request {
-  border-color: var(--console-stroke);
-  background: #13241f;
 }
 
 @keyframes yucore-workspace-mist {

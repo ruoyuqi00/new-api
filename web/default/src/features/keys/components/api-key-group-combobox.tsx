@@ -22,7 +22,7 @@ import {
   Network,
   Video,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -76,7 +76,10 @@ const familyFilters: Array<{
   { value: 'other', label: 'Other' },
 ]
 
-type ApiKeyGroupComboboxProps = {
+type ApiKeyGroupComboboxProps = Pick<
+  ComponentProps<typeof Button>,
+  'id' | 'aria-describedby' | 'aria-invalid'
+> & {
   options: ApiKeyGroupOption[]
   value?: string
   onValueChange: (value: string) => void
@@ -105,7 +108,7 @@ function GroupRatioBadge(props: {
     <Badge
       variant='outline'
       className={cn(
-        'h-5 max-w-28 rounded-md border-emerald-600/35 bg-emerald-500/10 px-2 font-mono text-[10px] font-bold text-emerald-700 dark:border-emerald-400/35 dark:text-emerald-300',
+        'yucore-key-ratio h-5 max-w-28 rounded-md px-2 font-mono text-[10px] font-semibold',
         props.className
       )}
     >
@@ -114,31 +117,10 @@ function GroupRatioBadge(props: {
   )
 }
 
-function ProtocolNode(props: {
-  option?: ApiKeyGroupOption
-  selected?: boolean
-}) {
-  const node = props.option ? getApiKeyGroupProtocolNode(props.option) : 'RT'
-  const hasCapabilities = (props.option?.protocols?.length ?? 0) > 0
-
+function ProtocolNode(props: { option: ApiKeyGroupOption }) {
   return (
-    <span
-      data-protocol-node
-      className={cn(
-        'relative grid size-8 shrink-0 place-items-center rounded-md border border-cyan-700/25 bg-cyan-500/8 font-mono text-[10px] font-bold text-cyan-700 dark:border-cyan-300/25 dark:bg-cyan-400/8 dark:text-cyan-200',
-        props.selected &&
-          'border-cyan-600/50 bg-cyan-500/12 dark:border-cyan-300/50 dark:bg-cyan-400/12'
-      )}
-    >
-      {node}
-      <span
-        className={cn(
-          'border-popover bg-muted-foreground absolute -right-1 -bottom-1 size-2 rounded-full border-2',
-          hasCapabilities && 'bg-emerald-400',
-          hasCapabilities && props.selected && 'shadow-[0_0_7px_currentColor]'
-        )}
-        aria-hidden='true'
-      />
+    <span className='yucore-key-icon grid size-8 shrink-0 place-items-center rounded-md font-mono text-[10px] font-semibold'>
+      {getApiKeyGroupProtocolNode(props.option)}
     </span>
   )
 }
@@ -149,12 +131,8 @@ function MultiProtocolBadge() {
   return (
     <Badge
       variant='outline'
-      className='h-5 shrink-0 gap-1 rounded-sm border-violet-600/35 bg-violet-500/10 px-1.5 text-[9px] font-bold text-violet-700 dark:border-violet-400/35 dark:text-violet-300'
+      className='yucore-key-ratio h-auto rounded-sm px-1.5 py-0.5 text-[10px] font-medium whitespace-normal'
     >
-      <span
-        className='border-primary w-2 border-y border-t-violet-300'
-        aria-hidden='true'
-      />
       {t('Multi-protocol')}
     </Badge>
   )
@@ -192,24 +170,29 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
           <Button
             type='button'
             variant='outline'
-            role='combobox'
+            id={props.id}
+            aria-describedby={props['aria-describedby']}
+            aria-invalid={props['aria-invalid']}
             aria-expanded={open}
             disabled={props.disabled}
-            className='bg-muted/30 hover:bg-muted/45 active:bg-background data-popup-open:bg-background h-auto min-h-14 w-full justify-between gap-2 rounded-lg border-cyan-300/20 px-3 py-2 text-start shadow-[0_0_0_3px_rgb(103_232_249_/_5%)] transition-[background-color,border-color,box-shadow] duration-150 hover:border-cyan-300/35 data-popup-open:border-cyan-300/40 data-popup-open:ring-[3px] data-popup-open:ring-cyan-300/10 sm:min-h-16'
+            className='yucore-key-group-trigger h-auto min-h-10 w-full justify-between gap-2 px-3 py-2 text-start'
           />
         }
       >
         <span className='flex min-w-0 flex-1 items-center gap-2.5'>
-          <ProtocolNode option={selectedOption} selected={open} />
           <span className='min-w-0 flex-1'>
             <span className='block truncate font-semibold'>
               {selectedOption?.label ||
+                props.value ||
                 props.placeholder ||
                 t('Select a group')}
             </span>
-            <span className='text-muted-foreground block truncate text-[11px]'>
-              {selectedOption?.desc || t('Filter groups by model family')}
-            </span>
+            {selectedOption?.desc &&
+              selectedOption.desc !== selectedOption.label && (
+                <span className='text-muted-foreground block truncate text-xs'>
+                  {selectedOption.desc}
+                </span>
+              )}
           </span>
           <span className='hidden sm:block'>
             <GroupRatioBadge ratio={selectedOption?.ratio} />
@@ -219,34 +202,17 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
       </PopoverTrigger>
 
       <PopoverContent
-        data-route-picker
-        className='bg-popover data-closed:zoom-out-100 data-open:zoom-in-100 data-[side=bottom]:slide-in-from-top-0 data-[side=left]:slide-in-from-right-0 data-[side=right]:slide-in-from-left-0 data-[side=top]:slide-in-from-bottom-0 w-[var(--anchor-width)] min-w-[min(36rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border-cyan-700/25 p-0 shadow-2xl data-closed:duration-75 data-open:duration-100 dark:border-cyan-300/25 dark:bg-[#0e141a]'
+        className='yucore-paper-ui yucore-key-group-picker w-[min(29rem,calc(100vw-2rem))] overflow-hidden rounded-xl p-0'
+        align='start'
         onWheel={(event) => event.stopPropagation()}
         onTouchMove={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <div
-          className='bg-background grid h-0.5 grid-cols-[2.3fr_0.65fr_0.16fr_0.8fr] gap-1'
-          aria-hidden='true'
-        >
-          <span className='bg-cyan-300' />
-          <span className='bg-amber-400/80' />
-          <span className='bg-violet-400/80' />
-          <span className='bg-emerald-400/60' />
-        </div>
-
         <Command
           className='rounded-none bg-transparent p-0'
           shouldFilter={false}
         >
-          <div className='border-border/70 bg-muted/35 border-b p-2.5 dark:bg-[#11171d]'>
-            <div className='text-muted-foreground mb-2 flex items-center justify-between font-mono text-[9px] font-bold uppercase'>
-              <span>{t('Model family')}</span>
-              <span className='flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400'>
-                <span className='size-1.5 rounded-full bg-current shadow-[0_0_7px_currentColor]' />
-                CATALOG ONLINE
-              </span>
-            </div>
+          <div className='border-b p-2.5'>
             <CommandInput
               className='font-normal'
               placeholder={t('Search groups, descriptions, or API endpoints')}
@@ -266,21 +232,9 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
                     type='button'
                     aria-pressed={active}
                     onClick={() => setFamilyFilter(filter.value)}
-                    className={cn(
-                      'border-border/70 bg-muted/25 text-muted-foreground inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors hover:border-cyan-700/25 hover:text-foreground dark:hover:border-cyan-300/25 [&_svg]:size-3',
-                      active &&
-                        'border-cyan-700/45 bg-cyan-500/10 text-cyan-800 shadow-[inset_0_-1px_0_rgb(14_116_144_/_65%)] dark:border-cyan-300/45 dark:bg-cyan-400/10 dark:text-cyan-200 dark:shadow-[inset_0_-1px_0_rgb(103_232_249_/_65%)]'
-                    )}
+                    className='yucore-key-family inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium [&_svg]:size-3'
                   >
-                    {filter.icon ?? (
-                      <span
-                        className={cn(
-                          'size-1.5 rounded-full bg-current opacity-45',
-                          active && 'opacity-100 shadow-[0_0_7px_currentColor]'
-                        )}
-                        aria-hidden='true'
-                      />
-                    )}
+                    {filter.icon}
                     {t(filter.label)}
                   </button>
                 )
@@ -288,8 +242,8 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
             </div>
           </div>
 
-          <div className='text-muted-foreground flex items-center justify-between px-3 py-2 font-mono text-[9px] uppercase'>
-            <span className='text-foreground/70'>
+          <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-1 px-3 py-2 text-xs'>
+            <span className='text-foreground'>
               {t(getGroupFamilyLabel(familyFilter))}
             </span>
             <span>
@@ -299,7 +253,7 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
             </span>
           </div>
 
-          <CommandList className='max-h-[min(18.5rem,34vh)] scroll-py-1 [scrollbar-width:thin] [scrollbar-color:color-mix(in_srgb,var(--muted-foreground)_45%,transparent)_transparent] overflow-y-auto px-1.5 pb-2 dark:[scrollbar-color:rgb(55_83_91)_rgb(16_23_28)]'>
+          <CommandList className='max-h-[min(17rem,36dvh)] scroll-py-1 overflow-y-auto px-1.5 pb-2'>
             <CommandEmpty>{t('No group found.')}</CommandEmpty>
             {sections.map((section) => (
               <CommandGroup
@@ -321,14 +275,9 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
                       value={option.value}
                       data-checked={selected}
                       onSelect={() => handleSelect(option.value)}
-                      className={cn(
-                        'group/item relative min-h-18 items-start gap-2.5 overflow-hidden rounded-md border border-transparent px-2.5 py-2.5 transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-transparent',
-                        'data-[selected=true]:border-border/80 data-[selected=true]:bg-muted/45',
-                        selected &&
-                          'border-cyan-700/35 bg-cyan-500/8 before:bg-cyan-600 shadow-[inset_0_0_24px_rgb(14_116_144_/_5%)] dark:border-cyan-300/35 dark:bg-cyan-400/8 dark:before:bg-cyan-300 dark:shadow-[inset_0_0_24px_rgb(103_232_249_/_5%)]'
-                      )}
+                      className='yucore-key-option min-h-12 items-start gap-2.5 rounded-md border px-2.5 py-2 transition-colors'
                     >
-                      <ProtocolNode option={option} selected={selected} />
+                      <ProtocolNode option={option} />
                       <span className='min-w-0 flex-1'>
                         <span className='flex min-w-0 items-center gap-1.5'>
                           <span className='truncate text-sm font-semibold'>
@@ -349,11 +298,8 @@ export function ApiKeyGroupCombobox(props: ApiKeyGroupComboboxProps) {
                               <span
                                 key={endpoint}
                                 data-route-endpoint
-                                className='border-border/50 bg-background/55 text-muted-foreground max-w-52 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px]'
+                                className='yucore-key-ratio max-w-full rounded-sm border px-1.5 py-0.5 font-mono text-[10px] [overflow-wrap:anywhere]'
                               >
-                                <span className='text-cyan-700/70 dark:text-cyan-300/70'>
-                                  &gt;
-                                </span>{' '}
                                 {endpoint}
                               </span>
                             ))}

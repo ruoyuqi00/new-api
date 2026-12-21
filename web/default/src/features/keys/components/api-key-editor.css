@@ -1,0 +1,107 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.yucore-paper-ui.yucore-key-dialog,
+.yucore-paper-ui.yucore-key-group-picker,
+.yucore-paper-ui.yucore-key-calendar {
+  border: 1px solid var(--paper-border);
+  background: var(--paper-surface);
+  box-shadow: 0 1.25rem 3.5rem var(--paper-shadow-color);
+}
+
+.yucore-key-dialog.yucore-ui-dialog::before {
+  inset: 0 auto auto 1.25rem;
+  width: 3.75rem;
+  background: var(--paper-red);
+}
+
+.yucore-key-dialog [data-slot='dialog-header'],
+.yucore-key-dialog .yucore-key-footer {
+  background: var(--paper-highlight);
+}
+
+.yucore-key-dialog :is(.yucore-ui-input, textarea) {
+  min-height: 2.5rem;
+  border-color: var(--paper-border);
+  border-radius: 0.5rem;
+  background: var(--paper-highlight);
+  box-shadow: none;
+}
+
+.yucore-key-dialog :is(.yucore-ui-input, textarea):focus-visible {
+  border-color: var(--ring);
+  background: var(--paper-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 28%, transparent);
+}
+
+.yucore-key-dialog :is(.yucore-ui-input, textarea)[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+
+.yucore-key-dialog .yucore-ui-button,
+.yucore-key-group-picker .yucore-ui-button {
+  box-shadow: none;
+}
+
+.yucore-key-dialog .yucore-ui-button:not(.yucore-paper-primary):hover {
+  background-color: var(--paper-hover);
+  background-image: none;
+}
+
+.yucore-key-dialog .yucore-key-group-trigger,
+.yucore-key-dialog button[aria-pressed='true'] {
+  border-color: var(--paper-border);
+  background: var(--paper-panel);
+}
+
+.yucore-key-dialog [role='switch'][data-unchecked] {
+  background: var(--paper-border);
+}
+
+.yucore-key-dialog [role='switch'] [data-slot='switch-thumb'] {
+  background: var(--paper-sign-in-text);
+}
+
+.yucore-key-icon,
+.yucore-key-ratio {
+  border: 1px solid var(--paper-rule);
+  background: var(--paper-panel);
+  color: var(--paper-ink);
+}
+
+.yucore-key-dialog [data-slot='dialog-header'] .yucore-key-icon {
+  color: var(--paper-red);
+}
+
+.yucore-key-group-picker .yucore-key-family {
+  border-color: var(--paper-rule);
+  color: var(--paper-muted);
+}
+
+.yucore-key-group-picker .yucore-key-family:hover,
+.yucore-key-group-picker .yucore-key-option[data-selected='true'] {
+  background: var(--paper-hover);
+  color: var(--paper-ink);
+}
+
+.yucore-key-group-picker .yucore-key-family[aria-pressed='true'],
+.yucore-key-group-picker .yucore-key-option[data-checked='true'] {
+  border-color: var(--paper-red);
+  background: var(--paper-panel);
+  color: var(--paper-ink);
+}

@@ -1,3 +1,4 @@
+import { ApiKeyEditorDialog } from './api-key-editor-dialog'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,7 +18,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { ApiKeysDeleteDialog } from './api-keys-delete-dialog'
-import { ApiKeysMutateDrawer } from './api-keys-mutate-drawer'
 import { useApiKeys } from './api-keys-provider'
 import { CCSwitchDialog } from './dialogs/cc-switch-dialog'
 
@@ -26,7 +26,7 @@ export function ApiKeysDialogs() {
 
   return (
     <>
-      <ApiKeysMutateDrawer
+      <ApiKeyEditorDialog
         open={open === 'create' || open === 'update'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         currentRow={open === 'update' ? currentRow || undefined : undefined}

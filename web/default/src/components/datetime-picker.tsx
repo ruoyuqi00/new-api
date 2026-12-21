@@ -46,6 +46,8 @@ interface DateTimePickerProps {
   onChange?: (date: Date | undefined) => void
   placeholder?: string
   className?: string
+  popoverClassName?: string
+  id?: string
 }
 
 export function DateTimePicker({
@@ -53,6 +55,8 @@ export function DateTimePicker({
   onChange,
   placeholder,
   className,
+  popoverClassName,
+  id,
 }: DateTimePickerProps) {
   const { t, i18n } = useTranslation()
   const placeholderText = placeholder ?? t('Select date')
@@ -116,6 +120,8 @@ export function DateTimePicker({
         <PopoverTrigger
           render={
             <Button
+              id={id}
+              type='button'
               variant='outline'
               className={cn(
                 'flex-1 justify-between font-normal',
@@ -127,7 +133,10 @@ export function DateTimePicker({
           {date ? dayjs(date).format('YYYY-MM-DD') : placeholderText}
           <ChevronDownIcon className='h-4 w-4 opacity-50' />
         </PopoverTrigger>
-        <PopoverContent className='w-auto overflow-hidden p-0' align='start'>
+        <PopoverContent
+          className={cn('w-auto overflow-hidden p-0', popoverClassName)}
+          align='start'
+        >
           <Calendar
             mode='single'
             selected={date}
@@ -143,6 +152,7 @@ export function DateTimePicker({
       </Popover>
       <Input
         type='time'
+        aria-label={t('Time')}
         value={time}
         onChange={handleTimeChange}
         className='w-32 appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none'
@@ -155,7 +165,7 @@ export function DateTimePicker({
           size='icon'
           onClick={handleClear}
           className='shrink-0'
-          aria-label='Clear'
+          aria-label={t('Clear')}
         >
           <span aria-hidden='true'>✕</span>
         </Button>
