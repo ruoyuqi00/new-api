@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-.yucore-home .yucore-home-intro,
+.yucore-home,
 .yucore-public-shell .yucore-public-header-home {
   --paper: #f4f0e2;
   --paper-shadow: #ece5d2;
@@ -387,18 +387,9 @@ For commercial licensing, please contact support@quantumnous.com
 
 .yucore-paper-details {
   position: relative;
-  isolation: isolate;
-  min-height: 7rem;
-  padding-top: clamp(1.5rem, 4vw, 4rem);
-  border-top: 1px solid #bcb8a2;
-  background: #102420;
-}
-
-.yucore-paper-details > .yucore-landscape { position: absolute; }
-.yucore-paper-details > .yucore-landscape img { object-position: center top; }
-
-.light .yucore-paper-details > .yucore-landscape[data-tone='reading'] {
-  --landscape-veil: linear-gradient(180deg, rgb(9 23 23 / 0.68), rgb(9 23 23 / 0.97));
+  min-height: 100svh;
+  color: var(--paper-ink);
+  background: linear-gradient(159deg, var(--paper-shadow), #f4f0e3 23%, #f4f0e3 74%, #e9e5d5);
 }
 
 @keyframes yucore-paper-develop {

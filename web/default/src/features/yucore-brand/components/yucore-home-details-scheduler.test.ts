@@ -19,10 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import {
-  scheduleYucoreHomeDetails,
-  scheduleYucoreHomeSecondaryDetails,
-} from './yucore-home-details-scheduler'
+import { scheduleYucoreHomeDetails } from './yucore-home-details-scheduler'
 
 type FakeSchedulerOptions = { idle: boolean }
 
@@ -95,17 +92,10 @@ describe('YuCore home details scheduler', () => {
     assert.deepEqual(stages, ['primary'])
     assert.equal(host.pendingIdleCount(), 0)
     assert.equal(host.pendingFrameCount(), 0)
-    const disposeSecondary = scheduleYucoreHomeSecondaryDetails(host, () =>
-      stages.push('secondary')
-    )
-    assert.equal(host.pendingFrameCount(), 1)
-    host.flushFrame()
-    assert.deepEqual(stages, ['primary', 'secondary'])
-    disposeSecondary()
     dispose()
   })
 
-  test('falls back to separate animation frames without idle callbacks', () => {
+  test('falls back to an animation frame without idle callbacks', () => {
     const host = createFakeHomeScheduler({ idle: false })
     const stages: string[] = []
     scheduleYucoreHomeDetails(host, () => stages.push('primary'))
@@ -113,11 +103,6 @@ describe('YuCore home details scheduler', () => {
     assert.equal(host.pendingFrameCount(), 1)
     host.flushFrame()
     assert.deepEqual(stages, ['primary'])
-    assert.equal(host.pendingFrameCount(), 0)
-    scheduleYucoreHomeSecondaryDetails(host, () => stages.push('secondary'))
-    assert.equal(host.pendingFrameCount(), 1)
-    host.flushFrame()
-    assert.deepEqual(stages, ['primary', 'secondary'])
     assert.equal(host.pendingFrameCount(), 0)
   })
 
@@ -133,18 +118,6 @@ describe('YuCore home details scheduler', () => {
     host.flushIdle()
     host.flushFrame()
 
-    assert.deepEqual(stages, [])
-  })
-
-  test('cleanup prevents secondary details before their frame', () => {
-    const host = createFakeHomeScheduler({ idle: true })
-    const stages: string[] = []
-    const dispose = scheduleYucoreHomeSecondaryDetails(host, () =>
-      stages.push('secondary')
-    )
-
-    dispose()
-    host.flushFrame()
     assert.deepEqual(stages, [])
   })
 })

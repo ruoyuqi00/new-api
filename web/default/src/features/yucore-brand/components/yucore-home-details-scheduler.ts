@@ -75,23 +75,3 @@ export function scheduleYucoreHomeDetails(
     cleanup()
   }
 }
-
-export function scheduleYucoreHomeSecondaryDetails(
-  host: YucoreHomeSchedulerHost,
-  onReady: () => void
-): () => void {
-  let completed = false
-  let disposed = false
-  let frame: number | undefined = host.requestAnimationFrame(() => {
-    frame = undefined
-    if (disposed || completed) return
-    completed = true
-    onReady()
-  })
-
-  return () => {
-    disposed = true
-    if (frame !== undefined) host.cancelAnimationFrame(frame)
-    frame = undefined
-  }
-}

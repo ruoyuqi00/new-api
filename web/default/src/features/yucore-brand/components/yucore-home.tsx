@@ -18,12 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 
 import { useYucoreTranslation } from '../i18n/use-yucore-translation'
-import { YucoreBackground } from './yucore-background'
 import { YucoreCommandCenter } from './yucore-command-center'
 import { YucoreEntranceLoader } from './yucore-entrance-loader'
 import {
@@ -37,30 +36,23 @@ interface YucoreHomeProps {
   isAuthenticated?: boolean
 }
 
-const LazyYucoreHomeDetailsPrimary = lazy(() =>
+const LazyYucoreHomeDetails = lazy(() =>
   import('./yucore-home-details').then((module) => ({
-    default: module.YucoreHomeDetailsPrimary,
-  }))
-)
-
-const LazyYucoreHomeDetailsSecondary = lazy(() =>
-  import('./yucore-home-details').then((module) => ({
-    default: module.YucoreHomeDetailsSecondary,
+    default: module.YucoreHomeDetails,
   }))
 )
 
 export function YucoreHome(props: YucoreHomeProps) {
   const { t } = useYucoreTranslation()
   const [revealHero, setRevealHero] = useState(false)
-  const [detailStage, setDetailStage] = useState<0 | 1 | 2>(0)
-  const showSecondaryDetails = useCallback(() => setDetailStage(2), [])
+  const [showDetails, setShowDetails] = useState(false)
 
   useEffect(() => {
     if (!revealHero) return
 
     return scheduleYucoreHomeDetails(
       window as unknown as YucoreHomeSchedulerHost,
-      () => setDetailStage(1)
+      () => setShowDetails(true)
     )
   }, [revealHero])
 
@@ -116,17 +108,9 @@ export function YucoreHome(props: YucoreHomeProps) {
         id='yucore-home-details'
         className='yucore-paper-details scroll-mt-16'
       >
-        <YucoreBackground tone='reading' />
-        {detailStage >= 1 && (
+        {showDetails && (
           <Suspense fallback={null}>
-            <LazyYucoreHomeDetailsPrimary onCommitted={showSecondaryDetails} />
-          </Suspense>
-        )}
-        {detailStage >= 2 && (
-          <Suspense fallback={null}>
-            <LazyYucoreHomeDetailsSecondary
-              isAuthenticated={props.isAuthenticated}
-            />
+            <LazyYucoreHomeDetails isAuthenticated={props.isAuthenticated} />
           </Suspense>
         )}
       </div>

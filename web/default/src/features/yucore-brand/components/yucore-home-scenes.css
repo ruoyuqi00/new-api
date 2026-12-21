@@ -1,0 +1,317 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.yucore-scroll-showcase {
+  width: 100%;
+  max-width: calc(var(--paper-content) + 2 * var(--paper-gutter));
+  margin-inline: auto;
+  padding: clamp(1.7rem, 4.5vw, 4.5rem) var(--paper-gutter) 0;
+}
+
+.yucore-scroll-heading,
+.yucore-scroll-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--paper-rule);
+}
+
+.yucore-scroll-heading h2 {
+  color: var(--paper-muted);
+  font-family: Georgia, 'Songti SC', 'SimSun', serif;
+  font-size: clamp(1.1rem, 2vw, 1.4rem);
+  font-weight: 550;
+}
+
+.yucore-scroll-pause {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.8rem;
+  border: 1px solid #a8aa96;
+  border-radius: 0.3rem;
+  color: var(--paper-ink);
+  font-size: 0.83rem;
+}
+
+.yucore-scroll-pause:hover { color: var(--paper-red); border-color: var(--paper-red); }
+.yucore-scroll-showcase :is(a, button):focus-visible { outline: 2px solid var(--paper-red); outline-offset: 4px; }
+
+.yucore-scroll-spread {
+  display: grid;
+  grid-template-columns: minmax(13rem, 0.86fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  padding-block: clamp(2.25rem, 6.5vw, 6rem);
+  border-bottom: 1px solid var(--paper-rule);
+}
+
+.yucore-scroll-copy h3 {
+  color: var(--paper-ink);
+  font-family: 'Songti SC', 'Noto Serif SC', 'SimSun', Georgia, serif;
+  font-size: clamp(2.05rem, 3.95vw, 3.95rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.048em;
+  text-wrap: balance;
+}
+
+.yucore-scroll-copy p {
+  max-width: 30ch;
+  margin-top: 1.1rem;
+  color: var(--paper-muted);
+  font-size: clamp(0.93rem, 1.2vw, 1.08rem);
+  line-height: 1.65;
+}
+
+.yucore-scroll-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  width: fit-content;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--paper-red);
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+
+.yucore-scroll-copy .yucore-scroll-link { margin-top: 0.9rem; }
+.yucore-scroll-link:hover { text-decoration: underline; text-underline-offset: 0.35em; }
+.yucore-scroll-link svg { flex-shrink: 0; }
+
+.yucore-scroll-scene {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.yucore-scroll-gateway {
+  --scene-cycle: 8s;
+  --rail-y: 43%;
+  min-height: clamp(13.5rem, 24vw, 22rem);
+  border-block: 1px solid #c4c2ad;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 35px, rgb(99 117 97 / 0.09) 35px 36px),
+    linear-gradient(126deg, #eae8d9, #f0ecdf 55%, #e3e7d7);
+}
+
+.yucore-gateway-rail {
+  position: absolute;
+  inset: calc(var(--rail-y) - 2.65rem) auto auto 16.66%;
+  width: 66.67%;
+  height: 5.3rem;
+  fill: none;
+  stroke: #aab09c;
+}
+
+.yucore-gateway-ink {
+  stroke: var(--paper-red);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: yucore-scroll-rail var(--scene-cycle) ease-in-out infinite backwards;
+}
+
+.yucore-gateway-branch { stroke-width: 1.6; animation-delay: 0.62s; }
+
+.yucore-gateway-stages {
+  position: absolute;
+  inset: calc(var(--rail-y) - 1.48rem) 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+}
+
+.yucore-gateway-step { min-width: 0; color: var(--paper-muted); }
+.yucore-gateway-step:nth-child(2) { --step-delay: 1.15s; }
+.yucore-gateway-step:nth-child(3) { --step-delay: 2.2s; }
+
+.yucore-gateway-emblem {
+  position: relative;
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto 0.65rem;
+  place-items: center;
+  border: 1px solid #9ba289;
+  border-radius: 50%;
+  color: #40584b;
+  background: #f1eddf;
+}
+
+.yucore-gateway-emblem::after {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--paper-red);
+  border-radius: inherit;
+  content: '';
+  opacity: 0;
+  animation: yucore-scroll-stamp-ring var(--scene-cycle) ease-out var(--step-delay, 0s) infinite;
+}
+
+.yucore-gateway-label { display: block; padding-inline: 0.35rem; font-size: clamp(0.72rem, 1.25vw, 0.95rem); font-weight: 650; }
+
+.yucore-gateway-send {
+  position: absolute;
+  inset: auto auto 10% 4%;
+  display: flex;
+  gap: 0.5rem;
+  white-space: nowrap;
+  color: #354a3d;
+  font-family: ui-monospace, monospace;
+  font-size: clamp(0.65rem, 1vw, 0.84rem);
+  animation: yucore-scroll-request var(--scene-cycle) ease-in-out infinite;
+}
+
+.yucore-gateway-send span { color: var(--paper-red); font-weight: 700; }
+.yucore-gateway-stream {
+  position: absolute;
+  right: 10%;
+  bottom: 8.5%;
+  display: grid;
+  width: 22%;
+  gap: 0.27rem;
+}
+
+.yucore-gateway-stream span {
+  height: 2px;
+  background: #507260;
+  transform-origin: left;
+  animation: yucore-scroll-stream var(--scene-cycle) ease-in-out infinite;
+}
+
+.yucore-gateway-stream span:nth-child(2) { width: 82%; animation-delay: 0.23s; }
+.yucore-gateway-stream span:nth-child(3) { width: 59%; animation-delay: 0.46s; }
+
+.yucore-scroll-studio { overflow: visible; }
+.yucore-studio-frames {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) auto minmax(0, 1.65fr);
+  align-items: center;
+  gap: clamp(0.42rem, 1.8vw, 1.4rem);
+}
+
+.yucore-studio-reference, .yucore-studio-result {
+  min-width: 0;
+  padding: clamp(4px, 1vw, 11px);
+  border: 1px solid #bbb9a4;
+  background: #f8f5e8;
+  box-shadow: 0 11px 21px rgb(69 75 52 / 0.10);
+}
+
+.yucore-studio-reference { transform: rotate(-4deg); }
+.yucore-studio-reference img { width: 100%; aspect-ratio: 0.86; object-fit: cover; object-position: 54% center; }
+.yucore-studio-frames span { display: block; margin-top: 0.5rem; color: var(--paper-muted); font-size: clamp(0.67rem, 1vw, 0.83rem); }
+.yucore-studio-thread { color: var(--paper-red); animation: yucore-scroll-thread 9s ease-in-out infinite alternate; }
+.yucore-studio-film { position: relative; overflow: hidden; width: 100%; aspect-ratio: 1.47; background: #d5d8c7; }
+.yucore-studio-film img { width: 100%; height: 100%; object-fit: cover; object-position: 53% 43%; animation: yucore-scroll-camera 9s ease-in-out infinite alternate; }
+.yucore-studio-timeline { position: absolute; inset: auto 0 0; height: 3px; background: rgb(243 238 220 / 0.65); }
+.yucore-studio-timeline i { display: block; height: 100%; transform-origin: left; background: #edbb84; animation: yucore-scroll-timeline 9s ease-in-out infinite alternate; }
+
+.yucore-scroll-usage {
+  padding: clamp(0.75rem, 2.3vw, 1.8rem);
+  border: 1px solid #c7c6ad;
+  background: #f8f5e9;
+  box-shadow: 0 12px 30px rgb(79 73 44 / 0.07);
+}
+
+.yucore-scroll-usage figcaption { margin-bottom: 0.8rem; color: var(--paper-muted); font-size: 0.88rem; }
+.yucore-scroll-usage table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.yucore-scroll-usage :is(th, td) { padding: clamp(0.42rem, 1.1vw, 0.74rem) 0.32rem; border-top: 1px solid #d4d2be; text-align: left; font-size: clamp(0.72rem, 1.15vw, 0.93rem); overflow-wrap: anywhere; }
+.yucore-scroll-usage thead { color: var(--paper-muted); }
+.yucore-scroll-usage tbody { font-variant-numeric: tabular-nums; }
+.yucore-scroll-usage tr:nth-child(2) { --stamp-delay: 1.55s; }
+.yucore-scroll-usage tr:nth-child(3) { --stamp-delay: 2.7s; }
+.yucore-usage-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.11rem 0.3rem;
+  border: 1px solid #b16f5c;
+  border-radius: 0.15rem;
+  color: var(--paper-red);
+  animation: yucore-scroll-ledger-stamp 9s ease-in-out var(--stamp-delay, 0.4s) infinite backwards;
+}
+.yucore-usage-stamp svg { flex-shrink: 0; }
+
+.yucore-scroll-footer { justify-content: start; flex-wrap: wrap; padding-block: 1.2rem 2rem; border: 0; gap: clamp(1rem, 3vw, 2.5rem); }
+.yucore-scroll-to-top { display: grid; width: 2.7rem; height: 2.7rem; margin-inline-start: auto; place-items: center; border: 1px solid #a8aa96; border-radius: 50%; transform: rotate(180deg); }
+.yucore-scroll-to-top:hover { color: var(--paper-red); border-color: var(--paper-red); }
+
+.yucore-scroll-showcase .yucore-scroll-scene *,
+.yucore-scroll-showcase .yucore-scroll-scene *::after { animation-play-state: paused; }
+.yucore-scroll-showcase[data-playing='true'] .yucore-scroll-scene[data-in-view='true'] *,
+.yucore-scroll-showcase[data-playing='true'] .yucore-scroll-scene[data-in-view='true'] *::after { animation-play-state: running; }
+
+@keyframes yucore-scroll-rail {
+  0%, 7%, 100% { stroke-dashoffset: 1; opacity: 0; }
+  10% { opacity: 1; }
+  46%, 77% { stroke-dashoffset: 0; opacity: 1; }
+  92% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes yucore-scroll-stamp-ring {
+  0%, 10%, 100% { transform: scale(0.7); opacity: 0; }
+  14% { opacity: 0.85; }
+  28% { transform: scale(1.32); opacity: 0; }
+}
+@keyframes yucore-scroll-request {
+  0%, 100% { opacity: 1; }
+  8%, 20% { transform: translateX(0.6rem); color: var(--paper-red); }
+  42%, 83% { opacity: 0.72; }
+}
+@keyframes yucore-scroll-stream {
+  0%, 37%, 100% { transform: scaleX(0.12); opacity: 0.35; }
+  54%, 81% { transform: scaleX(1); opacity: 0.95; }
+  92% { transform: scaleX(1); opacity: 0.18; }
+}
+@keyframes yucore-scroll-thread { 0%, 20% { transform: translateX(-2px); opacity: 0.48; } 65%, 100% { transform: translateX(3px); opacity: 1; } }
+@keyframes yucore-scroll-camera { 0%, 15% { transform: scale(1.015); } 80%, 100% { transform: scale(1.17) translate(-2%, 1.5%); } }
+@keyframes yucore-scroll-timeline { 0%, 15% { transform: scaleX(0.02); } 80%, 100% { transform: scaleX(1); } }
+@keyframes yucore-scroll-ledger-stamp {
+  0%, 6%, 100% { transform: translateY(-2px) rotate(-9deg) scale(1.14); opacity: 0; }
+  11%, 80% { transform: translateY(0) rotate(-2deg) scale(1); opacity: 1; }
+  92% { opacity: 0; }
+}
+
+@media (min-width: 761px) {
+  .yucore-scroll-spread-studio { grid-template-columns: minmax(0, 1.6fr) minmax(13rem, 0.86fr); }
+  .yucore-scroll-spread-studio .yucore-scroll-copy { grid-area: 1 / 2; }
+  .yucore-scroll-spread-studio .yucore-scroll-scene { grid-area: 1 / 1; }
+}
+
+@media (max-width: 760px) {
+  .yucore-scroll-spread { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
+  .yucore-scroll-copy p { max-width: 36ch; margin-top: 0.7rem; }
+  .yucore-scroll-copy .yucore-scroll-link { margin-top: 0.35rem; }
+  .yucore-scroll-gateway { --rail-y: 39%; }
+  .yucore-scroll-usage table th:last-child { width: 28%; }
+}
+
+:root[data-yucore-effects='reduced'] .yucore-scroll-scene *,
+:root[data-yucore-effects='reduced'] .yucore-scroll-scene *::after { animation: none; }
+:root[data-yucore-effects='reduced'] .yucore-gateway-ink { stroke-dashoffset: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .yucore-scroll-scene *, .yucore-scroll-scene *::after { animation: none; }
+  .yucore-gateway-ink { stroke-dashoffset: 0; }
+}
