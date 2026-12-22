@@ -99,10 +99,17 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 			skipped[id] = struct{}{}
 		}
 	}
+	var requiredTools, fileSearchStores []string
+	if p.Ctx != nil {
+		requiredTools = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyResponsesHostedTools)
+		fileSearchStores = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyResponsesFileSearchStores)
+	}
 	return model.ChannelSelectionOptions{
-		SkipChannelIDs:    skipped,
-		ImageRequirements: p.ImageRequirements,
-		ImageModelName:    modelName,
+		SkipChannelIDs:            skipped,
+		ImageRequirements:         p.ImageRequirements,
+		ImageModelName:            modelName,
+		ResponsesHostedTools:      requiredTools,
+		ResponsesFileSearchStores: fileSearchStores,
 	}
 }
 

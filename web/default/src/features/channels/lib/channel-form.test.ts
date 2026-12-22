@@ -75,6 +75,36 @@ describe('channel image dimension support', () => {
   })
 })
 
+test('stores and clears shared vector stores with the native file search capability', () => {
+  const formData = {
+    ...CHANNEL_FORM_DEFAULT_VALUES,
+    type: 1,
+    name: 'native Responses',
+    key: 'test-key',
+    models: 'gpt-5.5',
+    responses_hosted_tools: ['file_search', 'web_search'],
+    responses_file_search_store_ids: 'vs_first, vs_second, vs_first',
+  }
+  const payload = transformFormDataToCreatePayload(formData)
+  const channel = {
+    ...payload.channel,
+    id: 46,
+    status: 1,
+    channel_info: { multi_key_mode: 'random' },
+  } as unknown as Channel
+  const restored = transformChannelToFormDefaults(channel)
+  assert.deepEqual(restored.responses_hosted_tools, ['file_search', 'web_search'])
+  assert.equal(restored.responses_file_search_store_ids, 'vs_first, vs_second')
+
+  const settings = transformFormDataToUpdatePayload(
+    { ...restored, responses_hosted_tools: ['web_search'] },
+    channel.id
+  ).settings
+  const saved = JSON.parse(String(settings)) as Record<string, unknown>
+  assert.deepEqual(saved.responses_hosted_tools, ['web_search'])
+  assert.equal(saved.responses_file_search_store_ids, undefined)
+})
+
 describe('channel client output limit control', () => {
   test('persists and restores the OpenAI output-limit override', () => {
     const formData = {

@@ -38,9 +38,25 @@ var (
 )
 
 type ChannelSelectionOptions struct {
-	SkipChannelIDs    map[int]struct{}
-	ImageRequirements *ImageSelectionRequirements
-	ImageModelName    string
+	SkipChannelIDs            map[int]struct{}
+	ImageRequirements         *ImageSelectionRequirements
+	ImageModelName            string
+	ResponsesHostedTools      []string
+	ResponsesFileSearchStores []string
+}
+
+func (channel *Channel) SupportsResponsesHostedTools(required, fileSearchStores []string) bool {
+	if len(required) == 0 {
+		return true
+	}
+	if channel == nil || channel.Type != constant.ChannelTypeOpenAI || channel.OtherSettings == "" {
+		return false
+	}
+	var settings dto.ChannelOtherSettings
+	if common.UnmarshalJsonStr(channel.OtherSettings, &settings) != nil {
+		return false
+	}
+	return settings.SupportsResponsesHostedTools(required, fileSearchStores)
 }
 
 type TextProtocol string
@@ -338,6 +354,10 @@ func ChannelPoolSelectionSnapshotFor(group string, modelName string, requestPath
 				snapshot.MissingChannelCount++
 				continue
 			}
+			if !channel.SupportsResponsesHostedTools(options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+				snapshot.SelectionSkippedCount++
+				continue
+			}
 			if options.ImageRequirements != nil && !ChannelSupportsImageRequest(channel, options.ImageModelName, *options.ImageRequirements) {
 				snapshot.SelectionSkippedCount++
 				continue
@@ -460,12 +480,15 @@ func setChannelPoolCooldown(channelID int, group string, modelName string, expir
 }
 
 func filterChannelsBySelectionOptions(channels []int, options ChannelSelectionOptions) []int {
-	if len(channels) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil) {
+	if len(channels) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0) {
 		return channels
 	}
 	filtered := make([]int, 0, len(channels))
 	for _, channelID := range channels {
 		if _, skip := options.SkipChannelIDs[channelID]; skip {
+			continue
+		}
+		if len(options.ResponsesHostedTools) > 0 && !channelsIDM[channelID].SupportsResponsesHostedTools(options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
 			continue
 		}
 		if options.ImageRequirements != nil {
@@ -501,11 +524,11 @@ func filterChannelsByChannelPoolAvailability(channels []int, group string, model
 }
 
 func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelectionOptions) []Ability {
-	if len(abilities) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil) {
+	if len(abilities) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0) {
 		return abilities
 	}
 	channelByID := make(map[int]*Channel)
-	if options.ImageRequirements != nil {
+	if options.ImageRequirements != nil || len(options.ResponsesHostedTools) != 0 {
 		channelIDs := make([]int, 0, len(abilities))
 		seen := make(map[int]struct{}, len(abilities))
 		for _, ability := range abilities {
@@ -517,7 +540,7 @@ func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelec
 		}
 		var channels []*Channel
 		if err := DB.Where("id IN ?", channelIDs).Find(&channels).Error; err != nil {
-			common.SysError(fmt.Sprintf("image capability query failed: err=%v", err))
+			common.SysError(fmt.Sprintf("channel capability query failed: err=%v", err))
 			return nil
 		}
 		for _, channel := range channels {
@@ -527,6 +550,9 @@ func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelec
 	filtered := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
 		if _, skip := options.SkipChannelIDs[ability.ChannelId]; skip {
+			continue
+		}
+		if !channelByID[ability.ChannelId].SupportsResponsesHostedTools(options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
 			continue
 		}
 		if options.ImageRequirements != nil {

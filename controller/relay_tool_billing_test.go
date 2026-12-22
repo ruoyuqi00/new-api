@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,17 +10,22 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/i18n"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/types"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
 
 func TestRelayToolBillingDebitsOnceAndHonorsModelZeroOverride(t *testing.T) {
+	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "default")
+	require.NoError(t, i18n.Init())
 	service.InitTokenEncoders()
 	for _, stream := range []bool{false, true} {
 		for _, zeroSearch := range []bool{false, true} {
@@ -44,6 +50,13 @@ func TestRelayToolBillingDebitsOnceAndHonorsModelZeroOverride(t *testing.T) {
 				require.NoError(t, operation_setting.LoadToolPricesFromJSONString(prices))
 				service.InitHttpClient()
 				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					body, err := io.ReadAll(r.Body)
+					assert.NoError(t, err)
+					assert.Equal(t, "/v1/responses", r.URL.Path)
+					assert.Equal(t, "web_search", gjson.GetBytes(body, "tools.0.type").Str)
+					assert.Equal(t, "file_search", gjson.GetBytes(body, "tools.1.type").Str)
+					assert.Equal(t, "vs_fixture", gjson.GetBytes(body, "tools.1.vector_store_ids.0").Str)
+					assert.Equal(t, gjson.False, gjson.GetBytes(body, "store").Type)
 					const output = `{"id":"resp_billing","model":"gpt-4.1-mini","status":"completed","output":[{"type":"web_search_call","id":"ws_1","status":"completed"},{"type":"file_search_call","id":"fs_1","status":"completed"},{"type":"function_call","id":"fn_1","call_id":"call_1","name":"web_search","arguments":"{}"},{"type":"custom_tool_call","id":"ct_1","call_id":"call_2","name":"apply_patch","input":"local patch"}],"usage":{"input_tokens":100,"output_tokens":50,"total_tokens":150}}`
 					if !stream {
 						w.Header().Set("Content-Type", "application/json")
@@ -58,18 +71,22 @@ func TestRelayToolBillingDebitsOnceAndHonorsModelZeroOverride(t *testing.T) {
 				const userID, tokenID, initialQuota = 11913, 11914, 1000000
 				seedRelayInputModerationUserAndToken(t, db, userID, tokenID, initialQuota)
 				channel := model.Channel{Name: "tool-billing-fixture", Type: constant.ChannelTypeOpenAI, Key: "fixture-key", Status: common.ChannelStatusEnabled,
-					BaseURL: common.GetPointer(upstream.URL), Models: "gpt-4.1-mini", Group: "default"}
+					BaseURL: common.GetPointer(upstream.URL), Models: "gpt-4.1-mini", Group: "default",
+					OtherSettings: `{"responses_hosted_tools":["web_search","file_search"],"responses_file_search_store_ids":["vs_fixture"]}`}
 				require.NoError(t, db.Create(&channel).Error)
+				require.NoError(t, channel.AddAbilities(nil))
 				c, recorder := newRelayInputModerationContext(t, userID, tokenID, initialQuota, false)
-				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-4.1-mini","input":"search","tools":[{"type":"web_search"},{"type":"file_search","vector_store_ids":["vs_fixture"]}],"stream":%t}`, stream)))
-				c.Request.Header.Set("Content-Type", "application/json")
-				common.SetContextKey(c, constant.ContextKeyOriginalModel, "gpt-4.1-mini")
-				common.SetContextKey(c, constant.ContextKeyChannelId, channel.Id)
-				common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeOpenAI)
-				common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, upstream.URL)
-				common.SetContextKey(c, constant.ContextKeyChannelKey, "fixture-key")
-				c.Set("auto_ban", false)
-				Relay(c, types.RelayFormatOpenAIResponses)
+				keys := c.Keys
+				engine := gin.New()
+				engine.Use(middleware.BodyStorageCleanup(), func(c *gin.Context) {
+					c.Keys = keys
+				})
+				engine.POST("/v1/responses", middleware.Distribute(), func(c *gin.Context) {
+					Relay(c, types.RelayFormatOpenAIResponses)
+				})
+				req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-4.1-mini","input":"search","tools":[{"type":"web_search"},{"type":"file_search","vector_store_ids":["vs_fixture"]}],"store":false,"stream":%t}`, stream)))
+				req.Header.Set("Content-Type", "application/json")
+				engine.ServeHTTP(recorder, req)
 				require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 				var logs []model.Log
 				require.NoError(t, db.Where("user_id=? AND type=?", userID, model.LogTypeConsume).Find(&logs).Error)

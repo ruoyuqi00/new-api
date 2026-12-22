@@ -464,6 +464,12 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 			retryParam.SkipChannelID(retryChannelID)
 			return getChannel(c, info, retryParam)
 		}
+		requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
+		fileSearchStores := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesFileSearchStores)
+		if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
+			retryParam.SkipChannelID(retryChannelID)
+			return getChannel(c, info, retryParam)
+		}
 		if retryParam.ImageRequirements != nil && !model.ChannelSupportsImageRequest(channel, retryParam.ModelName, *retryParam.ImageRequirements) {
 			retryParam.SkipChannelID(retryChannelID)
 			return getChannel(c, info, retryParam)

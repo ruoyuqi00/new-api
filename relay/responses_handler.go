@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -166,6 +167,20 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 			jsonData, err = relaycommon.ApplyParamOverrideWithRelayInfo(jsonData, info)
 			if err != nil {
 				return newAPIErrorFromParamOverride(err)
+			}
+			if common.GetContextKeyBool(c, appconstant.ContextKeyResponsesHostedToolRouting) {
+				required, stores, err := relaycommon.ResponsesHostedToolRequirements(jsonData)
+				if err != nil {
+					return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+				}
+				originalTools := common.GetContextKeyStringSlice(c, appconstant.ContextKeyResponsesHostedTools)
+				if len(required) != len(originalTools) ||
+					slices.ContainsFunc(originalTools, func(tool string) bool { return !slices.Contains(required, tool) }) ||
+					(len(required) > 0 && (info.ChannelType != appconstant.ChannelTypeOpenAI ||
+						!info.ChannelOtherSettings.SupportsResponsesHostedTools(required, stores))) {
+					return types.NewErrorWithStatusCode(fmt.Errorf("channel parameter overrides changed the requested Responses tools or require an unavailable vector store"),
+						types.ErrorCodeResponsesToolsUnavailable, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+				}
 			}
 		}
 

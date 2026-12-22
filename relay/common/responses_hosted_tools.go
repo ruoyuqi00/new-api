@@ -1,0 +1,115 @@
+package common
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/QuantumNous/new-api/dto"
+	"github.com/tidwall/gjson"
+)
+
+// ResponsesHostedToolRequirements reads the tool capabilities needed by an inline
+// Responses request. File search uses explicitly granted, shared vector stores.
+func ResponsesHostedToolRequirements(body []byte) (required, stores []string, err error) {
+	names := []string{"tools", "tool_choice", "input", "store", "previous_response_id", "conversation", "prompt"}
+	if err := validateResponsesToolFields(gjson.ParseBytes(body), names...); err != nil {
+		return nil, nil, err
+	}
+	fields := gjson.GetManyBytes(body, names...)
+	add := func(tool string) {
+		switch tool {
+		case dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch:
+			if !slices.Contains(required, tool) {
+				required = append(required, tool)
+			}
+		}
+	}
+
+	for _, tool := range fields[0].Array() {
+		if err := validateResponsesToolFields(tool, "type", "vector_store_ids"); err != nil {
+			return nil, nil, err
+		}
+		toolType := tool.Get("type").Str
+		add(toolType)
+		if toolType != dto.BuildInToolFileSearch {
+			continue
+		}
+		ids := tool.Get("vector_store_ids")
+		if !ids.IsArray() || len(ids.Array()) == 0 {
+			return nil, nil, errors.New("file_search requires an explicit vector_store_ids array")
+		}
+		for _, id := range ids.Array() {
+			if id.Type != gjson.String || strings.TrimSpace(id.Str) == "" {
+				return nil, nil, errors.New("file_search vector_store_ids must contain non-empty strings")
+			}
+			if !slices.Contains(stores, id.Str) {
+				stores = append(stores, id.Str)
+			}
+		}
+	}
+
+	choice := fields[1]
+	if err := validateResponsesToolFields(choice, "type", "tools"); err != nil {
+		return nil, nil, err
+	}
+	add(choice.Get("type").Str)
+	for _, tool := range choice.Get("tools").Array() {
+		if err := validateResponsesToolFields(tool, "type"); err != nil {
+			return nil, nil, err
+		}
+		add(tool.Get("type").Str)
+	}
+
+	hasItemReference := false
+	if fields[2].IsArray() {
+		for _, item := range fields[2].Array() {
+			if err := validateResponsesToolFields(item, "type"); err != nil {
+				return nil, nil, err
+			}
+			switch item.Get("type").Str {
+			case "item_reference":
+				hasItemReference = true
+			case dto.BuildInCallFileSearchCall:
+				add(dto.BuildInToolFileSearch)
+			case dto.BuildInCallWebSearchCall:
+				if !slices.Contains(required, dto.BuildInToolWebSearch) && !slices.Contains(required, dto.BuildInToolWebSearchPreview) {
+					add(dto.BuildInToolWebSearch)
+				}
+			}
+		}
+	}
+
+	if slices.Contains(required, dto.BuildInToolFileSearch) {
+		if len(stores) == 0 || fields[3].Type != gjson.False || fields[4].Str != "" ||
+			fields[5].Type != gjson.Null || fields[6].Type != gjson.Null || hasItemReference {
+			return nil, nil, errors.New("file_search requires explicit vector_store_ids, inline input and store: false")
+		}
+	}
+	return required, stores, nil
+}
+
+// Ambiguous routing fields could make the gateway and upstream read different tool declarations.
+func validateResponsesToolFields(object gjson.Result, fields ...string) error {
+	if !object.IsObject() {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(fields))
+	var err error
+	object.ForEach(func(key, _ gjson.Result) bool {
+		for _, name := range fields {
+			if !strings.EqualFold(key.Str, name) {
+				continue
+			}
+			_, duplicate := seen[name]
+			if key.Str != name || duplicate {
+				err = errors.New("invalid or duplicate Responses field: " + key.Str)
+				return false
+			}
+			seen[name] = struct{}{}
+			break
+		}
+		return true
+	})
+	return err
+}

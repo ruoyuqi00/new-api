@@ -284,6 +284,8 @@ const SENSITIVE_FORM_FIELDS = [
   'responses_websocket_enabled',
   'native_token_count_enabled',
   'gemini_responses_strict_tools',
+  'responses_hosted_tools',
+  'responses_file_search_store_ids',
   'system_prompt',
   'system_prompt_override',
   'allow_service_tier',
@@ -348,6 +350,7 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.responses_websocket_enabled ||
     values.native_token_count_enabled ||
     values.gemini_responses_strict_tools ||
+    values.responses_hosted_tools?.length ||
     values.system_prompt_override ||
     values.ignore_client_max_output_tokens ||
     values.claude_beta_query ||
@@ -712,6 +715,7 @@ export function ChannelMutateDrawer({
   const keyMode = form.watch('key_mode')
   const currentGroups = form.watch('group')
   const currentType = form.watch('type')
+  const currentResponsesHostedTools = form.watch('responses_hosted_tools')
   const currentStatus = form.watch('status')
   const currentBaseUrl = form.watch('base_url')
   const currentKey = form.watch('key')
@@ -4086,6 +4090,78 @@ export function ChannelMutateDrawer({
                                   )}
                                 />
                               )}
+                              {currentType === 1 && (
+                                <FormField
+                                  control={form.control}
+                                  name='responses_hosted_tools'
+                                  render={({ field }) => (
+                                    <FormItem className='min-w-0 space-y-2 px-4 py-3'>
+                                      <FormLabel>
+                                        {t('Native Responses hosted tools')}
+                                      </FormLabel>
+                                      <FormDescription>
+                                        {t(
+                                          'Select tools verified on this upstream. Capability routing applies only to enabled groups.'
+                                        )}
+                                      </FormDescription>
+                                      <FormControl>
+                                        <MultiSelect
+                                          options={[
+                                            {
+                                              value: 'web_search',
+                                              label: 'web_search',
+                                            },
+                                            {
+                                              value: 'web_search_preview',
+                                              label: 'web_search_preview',
+                                            },
+                                            {
+                                              value: 'file_search',
+                                              label: 'file_search',
+                                            },
+                                          ]}
+                                          selected={field.value ?? []}
+                                          onChange={field.onChange}
+                                          placeholder={t('Select tools')}
+                                          disabled={sensitiveLocked}
+                                        />
+                                      </FormControl>
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                              )}
+                              {currentType === 1 &&
+                                currentResponsesHostedTools?.includes(
+                                  'file_search'
+                                ) && (
+                                  <FormField
+                                    control={form.control}
+                                    name='responses_file_search_store_ids'
+                                    render={({ field }) => (
+                                      <FormItem className='min-w-0 space-y-2 px-4 py-3'>
+                                        <FormLabel>
+                                          {t(
+                                            'Shared file search vector stores'
+                                          )}
+                                        </FormLabel>
+                                        <FormDescription>
+                                          {t(
+                                            'Comma-separated vector store IDs available to keys using this channel.'
+                                          )}
+                                        </FormDescription>
+                                        <FormControl>
+                                          <Input
+                                            {...field}
+                                            value={field.value ?? ''}
+                                            placeholder='vs_...'
+                                          />
+                                        </FormControl>
+                                        <FormMessage />
+                                      </FormItem>
+                                    )}
+                                  />
+                                )}
 
                               <FormField
                                 control={form.control}

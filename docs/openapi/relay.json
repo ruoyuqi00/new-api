@@ -280,7 +280,7 @@
       "post": {
         "summary": "创建响应 (OpenAI Responses API)",
         "deprecated": false,
-        "description": "OpenAI Responses API，用于创建模型响应。\n支持多轮对话、工具调用、推理等功能。\n",
+        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给已声明支持的 OpenAI 协议渠道。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。",
         "operationId": "createResponse",
         "tags": [
           "OpenAI格式(Responses)"
@@ -291,6 +291,25 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ResponsesRequest"
+              },
+              "examples": {
+                "webSearch": {
+                  "summary": "联网搜索",
+                  "value": {
+                    "model": "gpt-5.5",
+                    "input": "查找公开资料并附上来源",
+                    "tools": [{ "type": "web_search" }]
+                  }
+                },
+                "fileSearch": {
+                  "summary": "检索已授权的共享向量库",
+                  "value": {
+                    "model": "gpt-5.5",
+                    "input": "在共享知识库中查找入门说明",
+                    "store": false,
+                    "tools": [{ "type": "file_search", "vector_store_ids": ["vs_example"] }]
+                  }
+                }
               }
             }
           },
@@ -307,6 +326,12 @@
               }
             },
             "headers": {}
+          },
+          "400": {
+            "description": "工具参数无效，例如文件检索请求缺少向量库 ID 或 store: false"
+          },
+          "503": {
+            "description": "当前 API 密钥分组与模型没有满足工具能力或向量库授权的渠道，错误码为 responses_tools_unavailable"
           }
         },
         "security": [
@@ -3140,11 +3165,24 @@
           "stream": {
             "type": "boolean"
           },
+          "store": {
+            "type": "boolean",
+            "description": "是否由上游保存响应。启用原生工具路由时，file_search 请求必须显式传入 false。"
+          },
           "tools": {
             "type": "array",
             "items": {
               "type": "object",
-              "properties": {}
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "vector_store_ids": {
+                  "type": "array",
+                  "description": "file_search 使用的共享向量库 ID，必须在渠道的授权列表中。",
+                  "items": { "type": "string" }
+                }
+              }
             }
           },
           "tool_choice": {

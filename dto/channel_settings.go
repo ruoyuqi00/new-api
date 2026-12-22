@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -72,6 +73,8 @@ const (
 type ChannelOtherSettings struct {
 	NativeTokenCountEnabled               bool                            `json:"native_token_count_enabled,omitempty"`
 	GeminiResponsesStrictTools            bool                            `json:"gemini_responses_strict_tools,omitempty"`
+	ResponsesHostedTools                  []string                        `json:"responses_hosted_tools,omitempty"`
+	ResponsesFileSearchStoreIDs           []string                        `json:"responses_file_search_store_ids,omitempty"`
 	AzureResponsesVersion                 string                          `json:"azure_responses_version,omitempty"`
 	VertexKeyType                         VertexKeyType                   `json:"vertex_key_type,omitempty"` // "json" or "api_key"
 	OpenRouterEnterprise                  *bool                           `json:"openrouter_enterprise,omitempty"`
@@ -99,6 +102,23 @@ type ChannelOtherSettings struct {
 }
 
 type ImageCapabilityShape string
+
+func (s ChannelOtherSettings) SupportsResponsesHostedTools(required, stores []string) bool {
+	for _, tool := range required {
+		if !slices.Contains(s.ResponsesHostedTools, tool) {
+			return false
+		}
+	}
+	if slices.Contains(required, BuildInToolFileSearch) && (s.DisableStore || len(stores) == 0) {
+		return false
+	}
+	for _, store := range stores {
+		if !slices.Contains(s.ResponsesFileSearchStoreIDs, store) {
+			return false
+		}
+	}
+	return true
+}
 
 const (
 	ImageCapabilityShapeExact ImageCapabilityShape = "exact"

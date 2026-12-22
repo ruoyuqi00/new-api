@@ -46,6 +46,8 @@ func Distribute() func(c *gin.Context) {
 			abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))
 			return
 		}
+		requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
+		fileSearchStores := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesFileSearchStores)
 		imageRequirements, imageRequirementsErr := imageSelectionRequirementsForRequest(c.Request.URL.Path, modelRequest)
 		if imageRequirementsErr != nil {
 			abortWithOpenAiMessage(c, http.StatusBadRequest, imageRequirementsErr.Error(), types.ErrorCodeInvalidRequest)
@@ -71,6 +73,10 @@ func Distribute() func(c *gin.Context) {
 			}
 			if tokenCountRequest && !channel.SupportsNativeTokenCount(c.Request.URL.Path) {
 				abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "token counting is not enabled for this channel", types.ErrorCodeModelNotFound)
+				return
+			}
+			if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
+				abortWithOpenAiMessage(c, http.StatusBadRequest, "the selected channel does not support the requested Responses tools", types.ErrorCodeInvalidRequest)
 				return
 			}
 			if imageRequirements != nil && !model.ChannelSupportsImageRequest(channel, modelRequest.Model, *imageRequirements) {
@@ -150,7 +156,8 @@ func Distribute() func(c *gin.Context) {
 					preferred, err := model.CacheGetChannel(preferredChannelID)
 					if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled &&
 						channelSupportsRequestPath(preferred, c.Request.URL.Path) {
-						if imageRequirements != nil && !model.ChannelSupportsImageRequest(preferred, modelRequest.Model, *imageRequirements) {
+						if !preferred.SupportsResponsesHostedTools(requiredTools, fileSearchStores) ||
+							(imageRequirements != nil && !model.ChannelSupportsImageRequest(preferred, modelRequest.Model, *imageRequirements)) {
 							affinityRequestIncompatible = true
 						} else {
 							if usingGroup == "auto" {
@@ -245,6 +252,10 @@ func Distribute() func(c *gin.Context) {
 							return
 						}
 						if channel == nil {
+							if len(requiredTools) > 0 && !poolFullSeen && !setupRejectedSeen {
+								abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no channel in the current group can serve the requested Responses tools for this model", types.ErrorCodeResponsesToolsUnavailable)
+								return
+							}
 							if tokenCountRequest && !poolFullSeen && !setupRejectedSeen {
 								abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no native token counting channel is enabled for this model in the current group", types.ErrorCodeModelNotFound)
 								return
@@ -329,6 +340,11 @@ func responsesSocketPinnedChannel(c *gin.Context, channelID int, group, modelNam
 	if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled || !channel.GetSetting().ResponsesWebSocketEnabled {
 		return nil, "", errors.New("Responses WebSocket channel is unavailable; reconnect")
 	}
+	requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
+	fileSearchStores := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesFileSearchStores)
+	if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
+		return nil, "", errors.New("the pinned Responses WebSocket channel cannot serve the requested tools")
+	}
 	groups := []string{group}
 	if group == "auto" {
 		groups = service.GetUserAutoGroup(common.GetContextKeyString(c, constant.ContextKeyUserGroup))
@@ -393,6 +409,9 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	}
 	if !gjson.ValidBytes(requestBody) {
 		return nil, errors.New("invalid JSON request body")
+	}
+	if err := inspectResponsesHostedTools(c, requestBody); err != nil {
+		return nil, err
 	}
 
 	values := gjson.GetManyBytes(requestBody, "model", "group", "size", "aspect_ratio")

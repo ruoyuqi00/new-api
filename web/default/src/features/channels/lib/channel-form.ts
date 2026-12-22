@@ -220,6 +220,8 @@ export const channelFormSchema = z
     azure_responses_version: z.string().optional(), // Azure specific
     native_token_count_enabled: z.boolean().optional(),
     gemini_responses_strict_tools: z.boolean().optional(),
+    responses_hosted_tools: z.array(z.string()).optional(),
+    responses_file_search_store_ids: z.string().optional(),
     // Field passthrough controls (stored in settings JSON)
     allow_service_tier: z.boolean().optional(), // OpenAI/Anthropic
     disable_store: z.boolean().optional(), // OpenAI only
@@ -369,6 +371,8 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   azure_responses_version: '',
   native_token_count_enabled: false,
   gemini_responses_strict_tools: false,
+  responses_hosted_tools: [],
+  responses_file_search_store_ids: '',
   // Field passthrough controls
   allow_service_tier: false,
   disable_store: false,
@@ -437,6 +441,8 @@ export function transformChannelToFormDefaults(
   let awsKeyType: 'ak_sk' | 'api_key' = 'ak_sk'
   let nativeTokenCountEnabled = false
   let geminiResponsesStrictTools = false
+  let responsesHostedTools: string[] = []
+  let responsesFileSearchStores = ''
   let allowServiceTier = false
   let disableStore = false
   let allowSafetyIdentifier = false
@@ -464,6 +470,16 @@ export function transformChannelToFormDefaults(
       awsKeyType = parsed.aws_key_type || 'ak_sk'
       nativeTokenCountEnabled = parsed.native_token_count_enabled === true
       geminiResponsesStrictTools = parsed.gemini_responses_strict_tools === true
+      if (Array.isArray(parsed.responses_hosted_tools)) {
+        responsesHostedTools = parsed.responses_hosted_tools.filter(
+          (tool: unknown): tool is string => typeof tool === 'string'
+        )
+      }
+      if (Array.isArray(parsed.responses_file_search_store_ids)) {
+        responsesFileSearchStores = parsed.responses_file_search_store_ids
+          .filter((id: unknown): id is string => typeof id === 'string')
+          .join(', ')
+      }
       allowServiceTier = parsed.allow_service_tier === true
       disableStore = parsed.disable_store === true
       allowSafetyIdentifier = parsed.allow_safety_identifier === true
@@ -547,6 +563,8 @@ export function transformChannelToFormDefaults(
     aws_key_type: awsKeyType,
     native_token_count_enabled: nativeTokenCountEnabled,
     gemini_responses_strict_tools: geminiResponsesStrictTools,
+    responses_hosted_tools: responsesHostedTools,
+    responses_file_search_store_ids: responsesFileSearchStores,
     allow_service_tier: allowServiceTier,
     disable_store: disableStore,
     allow_include_obfuscation: allowIncludeObfuscation,
@@ -638,6 +656,24 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     settingsObj.gemini_responses_strict_tools = true
   } else {
     delete settingsObj.gemini_responses_strict_tools
+  }
+  if (formData.type === 1 && formData.responses_hosted_tools?.length) {
+    settingsObj.responses_hosted_tools = formData.responses_hosted_tools
+  } else {
+    delete settingsObj.responses_hosted_tools
+  }
+  const storeIDs = formData.responses_file_search_store_ids
+    ?.split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  if (
+    formData.type === 1 &&
+    formData.responses_hosted_tools?.includes('file_search') &&
+    storeIDs?.length
+  ) {
+    settingsObj.responses_file_search_store_ids = [...new Set(storeIDs)]
+  } else {
+    delete settingsObj.responses_file_search_store_ids
   }
 
   // Field passthrough controls:

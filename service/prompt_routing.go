@@ -215,6 +215,8 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 	if match.LimitBypassReason != "" {
 		return nil, ""
 	}
+	requiredTools := common.GetContextKeyStringSlice(param.Ctx, constant.ContextKeyResponsesHostedTools)
+	fileSearchStores := common.GetContextKeyStringSlice(param.Ctx, constant.ContextKeyResponsesFileSearchStores)
 	for _, id := range match.Rule.ChannelIDs {
 		if _, skipped := match.SkippedChannelIDs[id]; skipped {
 			continue
@@ -224,6 +226,9 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 		}
 		channel, err := model.CacheGetChannel(id)
 		if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled {
+			continue
+		}
+		if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
 			continue
 		}
 		if param.ImageRequirements != nil && !model.ChannelSupportsImageRequest(channel, param.ModelName, *param.ImageRequirements) {

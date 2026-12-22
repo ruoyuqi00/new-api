@@ -94,6 +94,8 @@ export interface ChannelSettings {
 export interface ChannelOtherSettings {
   native_token_count_enabled?: boolean
   gemini_responses_strict_tools?: boolean
+  responses_hosted_tools?: string[]
+  responses_file_search_store_ids?: string[]
   azure_responses_version?: string
   vertex_key_type?: 'json' | 'api_key'
   openrouter_enterprise?: boolean
