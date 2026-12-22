@@ -36,6 +36,8 @@ type Pricing struct {
 	AudioCompletionRatio   *float64                                          `json:"audio_completion_ratio,omitempty"`
 	EnableGroup            []string                                          `json:"enable_groups"`
 	SupportedEndpointTypes []constant.EndpointType                           `json:"supported_endpoint_types"`
+	NativeTokenCountPaths  []string                                          `json:"native_token_count_paths,omitempty"`
+	TokenCountPathsByGroup map[string][]string                               `json:"-"`
 	BillingMode            string                                            `json:"billing_mode,omitempty"`
 	BillingExpr            string                                            `json:"billing_expr,omitempty"`
 	PricingVersion         string                                            `json:"pricing_version,omitempty"`
@@ -228,6 +230,7 @@ func updatePricing() {
 
 	//这里使用切片而不是Set，因为一个模型可能支持多个端点类型，并且第一个端点是优先使用端点
 	modelSupportEndpointsStr := make(map[string][]string)
+	tokenCountPathsByModel := make(map[string]map[string][]string)
 
 	// 先根据已有能力填充原生端点
 	for _, ability := range enableAbilities {
@@ -243,6 +246,16 @@ func updatePricing() {
 			}
 		}
 		modelSupportEndpointsStr[modelName] = endpoints
+		if path := ability.NativeTokenCountPath(); path != "" && modelName == ability.Model {
+			pathsByGroup := tokenCountPathsByModel[modelName]
+			if pathsByGroup == nil {
+				pathsByGroup = make(map[string][]string)
+				tokenCountPathsByModel[modelName] = pathsByGroup
+			}
+			if !common.StringsContains(pathsByGroup[ability.Group], path) {
+				pathsByGroup[ability.Group] = append(pathsByGroup[ability.Group], path)
+			}
+		}
 	}
 
 	// 再补充模型自定义端点：若配置有效则替换默认端点，不做合并
@@ -329,6 +342,7 @@ func updatePricing() {
 			ModelName:              model,
 			EnableGroup:            groups.Items(),
 			SupportedEndpointTypes: modelSupportEndpointTypes[model],
+			TokenCountPathsByGroup: tokenCountPathsByModel[model],
 		}
 		if common.IsOpenAIGPT63AstraModel(model) {
 			pricing.ContextLength = 1050000

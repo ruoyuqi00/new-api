@@ -27,6 +27,7 @@ import {
   CHANNEL_STATUS,
   ERROR_MESSAGES,
   MODEL_FETCHABLE_TYPES,
+  NATIVE_TOKEN_COUNT_CHANNEL_TYPES,
 } from '../constants'
 import type { Channel } from '../types'
 import {
@@ -217,6 +218,8 @@ export const channelFormSchema = z
     vertex_key_type: z.enum(['json', 'api_key']).optional(), // Vertex AI specific
     aws_key_type: z.enum(['ak_sk', 'api_key']).optional(), // AWS specific
     azure_responses_version: z.string().optional(), // Azure specific
+    native_token_count_enabled: z.boolean().optional(),
+    gemini_responses_strict_tools: z.boolean().optional(),
     // Field passthrough controls (stored in settings JSON)
     allow_service_tier: z.boolean().optional(), // OpenAI/Anthropic
     disable_store: z.boolean().optional(), // OpenAI only
@@ -364,6 +367,8 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   vertex_key_type: 'json',
   aws_key_type: 'ak_sk',
   azure_responses_version: '',
+  native_token_count_enabled: false,
+  gemini_responses_strict_tools: false,
   // Field passthrough controls
   allow_service_tier: false,
   disable_store: false,
@@ -430,6 +435,8 @@ export function transformChannelToFormDefaults(
   let azureResponsesVersion = ''
   let isEnterpriseAccount = false
   let awsKeyType: 'ak_sk' | 'api_key' = 'ak_sk'
+  let nativeTokenCountEnabled = false
+  let geminiResponsesStrictTools = false
   let allowServiceTier = false
   let disableStore = false
   let allowSafetyIdentifier = false
@@ -455,6 +462,8 @@ export function transformChannelToFormDefaults(
       azureResponsesVersion = parsed.azure_responses_version || ''
       isEnterpriseAccount = parsed.openrouter_enterprise === true
       awsKeyType = parsed.aws_key_type || 'ak_sk'
+      nativeTokenCountEnabled = parsed.native_token_count_enabled === true
+      geminiResponsesStrictTools = parsed.gemini_responses_strict_tools === true
       allowServiceTier = parsed.allow_service_tier === true
       disableStore = parsed.disable_store === true
       allowSafetyIdentifier = parsed.allow_safety_identifier === true
@@ -536,6 +545,8 @@ export function transformChannelToFormDefaults(
     vertex_key_type: vertexKeyType,
     azure_responses_version: azureResponsesVersion,
     aws_key_type: awsKeyType,
+    native_token_count_enabled: nativeTokenCountEnabled,
+    gemini_responses_strict_tools: geminiResponsesStrictTools,
     allow_service_tier: allowServiceTier,
     disable_store: disableStore,
     allow_include_obfuscation: allowIncludeObfuscation,
@@ -613,6 +624,20 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     settingsObj.aws_key_type = formData.aws_key_type || 'ak_sk'
   } else if ('aws_key_type' in settingsObj) {
     delete settingsObj.aws_key_type
+  }
+
+  if (
+    NATIVE_TOKEN_COUNT_CHANNEL_TYPES.includes(formData.type) &&
+    formData.native_token_count_enabled
+  ) {
+    settingsObj.native_token_count_enabled = true
+  } else {
+    delete settingsObj.native_token_count_enabled
+  }
+  if (formData.type === 24 && formData.gemini_responses_strict_tools) {
+    settingsObj.gemini_responses_strict_tools = true
+  } else {
+    delete settingsObj.gemini_responses_strict_tools
   }
 
   // Field passthrough controls:

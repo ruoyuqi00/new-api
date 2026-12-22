@@ -1,6 +1,8 @@
 package router
 
 import (
+	"strings"
+
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
@@ -98,6 +100,7 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		httpRouter.POST("/messages", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatClaude)
 		})
+		httpRouter.POST("/messages/count_tokens", controller.RelayTokenCount)
 
 		// chat related routes
 		httpRouter.POST("/completions", func(c *gin.Context) {
@@ -114,6 +117,7 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		httpRouter.POST("/responses/compact", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIResponsesCompaction)
 		})
+		httpRouter.POST("/responses/input_tokens", controller.RelayTokenCount)
 
 		// image related routes
 		httpRouter.POST("/edits", func(c *gin.Context) {
@@ -151,9 +155,7 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		httpRouter.POST("/engines/:model/embeddings", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatGemini)
 		})
-		httpRouter.POST("/models/*path", func(c *gin.Context) {
-			controller.Relay(c, types.RelayFormatGemini)
-		})
+		httpRouter.POST("/models/*path", relayGeminiModelAction)
 
 		// other relay routes
 		httpRouter.POST("/moderations", func(c *gin.Context) {
@@ -205,10 +207,16 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 	relayGeminiRouter.Use(middleware.Distribute())
 	{
 		// Gemini API 路径格式: /v1beta/models/{model_name}:{action}
-		relayGeminiRouter.POST("/models/*path", func(c *gin.Context) {
-			controller.Relay(c, types.RelayFormatGemini)
-		})
+		relayGeminiRouter.POST("/models/*path", relayGeminiModelAction)
 	}
+}
+
+func relayGeminiModelAction(c *gin.Context) {
+	if strings.HasSuffix(c.Request.URL.Path, ":countTokens") {
+		controller.RelayTokenCount(c)
+		return
+	}
+	controller.Relay(c, types.RelayFormatGemini)
 }
 
 func registerMjRouterGroup(relayMjRouter *gin.RouterGroup) {

@@ -52,11 +52,28 @@ const (
 	RelayModeGemini
 
 	RelayModeResponsesCompact
+
+	RelayModeTokenCount
 )
+
+func IsGeminiTokenCountPath(path string) bool {
+	modelAction, ok := strings.CutPrefix(path, "/v1beta/models/")
+	if !ok {
+		modelAction, ok = strings.CutPrefix(path, "/v1/models/")
+	}
+	modelName, hasAction := strings.CutSuffix(modelAction, ":countTokens")
+	return ok && hasAction && modelName != "" && !strings.ContainsAny(modelName, "/:")
+}
+
+func IsTokenCountPath(path string) bool {
+	return path == "/v1/messages/count_tokens" || path == "/v1/responses/input_tokens" || IsGeminiTokenCountPath(path)
+}
 
 func Path2RelayMode(path string) int {
 	relayMode := RelayModeUnknown
-	if strings.HasPrefix(path, "/v1/chat/completions") || strings.HasPrefix(path, "/pg/chat/completions") {
+	if IsTokenCountPath(path) {
+		relayMode = RelayModeTokenCount
+	} else if strings.HasPrefix(path, "/v1/chat/completions") || strings.HasPrefix(path, "/pg/chat/completions") {
 		relayMode = RelayModeChatCompletions
 	} else if strings.HasPrefix(path, "/v1/completions") {
 		relayMode = RelayModeCompletions

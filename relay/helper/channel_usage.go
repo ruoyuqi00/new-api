@@ -33,7 +33,7 @@ func AdjustChannelUsageResponse(c *gin.Context, info *relaycommon.RelayInfo, res
 	}
 	switch info.RelayMode {
 	case relayconstant.RelayModeAudioSpeech, relayconstant.RelayModeAudioTranscription, relayconstant.RelayModeAudioTranslation,
-		relayconstant.RelayModeImagesGenerations, relayconstant.RelayModeImagesEdits, relayconstant.RelayModeRealtime:
+		relayconstant.RelayModeImagesGenerations, relayconstant.RelayModeImagesEdits, relayconstant.RelayModeRealtime, relayconstant.RelayModeTokenCount:
 		return
 	}
 	if info.ChannelSetting.GetClaudeCacheTokenMultiplier() == 1 && info.ChannelSetting.GetClaudeInputOutputTokenMultiplier() == 1 {

@@ -45,6 +45,8 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'system_prompt',
   'system_prompt_override',
   'allow_service_tier',
+  'native_token_count_enabled',
+  'gemini_responses_strict_tools',
   'disable_store',
   'allow_safety_identifier',
   'allow_include_obfuscation',

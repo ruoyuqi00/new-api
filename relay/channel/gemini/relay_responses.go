@@ -50,7 +50,7 @@ func GeminiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 		)
 	}
 
-	chatResp := responseGeminiChat2OpenAI(c, &geminiResponse)
+	chatResp := responseGeminiChat2OpenAI(c, &geminiResponse, info.ChannelOtherSettings.GeminiResponsesStrictTools)
 	chatResp.Model = info.UpstreamModelName
 	usage := buildUsageFromGeminiMetadata(geminiResponse.UsageMetadata, info.GetEstimatePromptTokens())
 	chatResp.Usage = usage
@@ -108,7 +108,7 @@ func GeminiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, r
 	}
 
 	usage, err := geminiStreamHandler(c, info, resp, func(data string, geminiResponse *dto.GeminiChatResponse) bool {
-		response, isStop := streamResponseGeminiChat2OpenAI(geminiResponse)
+		response, isStop := streamResponseGeminiChat2OpenAI(geminiResponse, info.ChannelOtherSettings.GeminiResponsesStrictTools)
 		response.Id = responseID
 		response.Created = created
 		response.Model = info.UpstreamModelName

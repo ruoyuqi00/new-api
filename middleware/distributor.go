@@ -36,6 +36,7 @@ func Distribute() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		defer service.ReleaseUnusedPromptRoutingUsage(c)
 		var channel *model.Channel
+		tokenCountRequest := relayconstant.IsTokenCountPath(c.Request.URL.Path)
 		channelId, ok := common.GetContextKey(c, constant.ContextKeyTokenSpecificChannelId)
 		specificChannelRequested := ok
 		selectedByAffinity := false
@@ -66,6 +67,10 @@ func Distribute() func(c *gin.Context) {
 			}
 			if channel.Status != common.ChannelStatusEnabled {
 				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorChannelDisabled))
+				return
+			}
+			if tokenCountRequest && !channel.SupportsNativeTokenCount(c.Request.URL.Path) {
+				abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "token counting is not enabled for this channel", types.ErrorCodeModelNotFound)
 				return
 			}
 			if imageRequirements != nil && !model.ChannelSupportsImageRequest(channel, modelRequest.Model, *imageRequirements) {
@@ -120,7 +125,11 @@ func Distribute() func(c *gin.Context) {
 					}
 				}
 
-				preferredChannelID, affinityFound := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup)
+				var preferredChannelID int
+				var affinityFound bool
+				if !tokenCountRequest {
+					preferredChannelID, affinityFound = service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup)
+				}
 				socketSession := relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context())
 				pinnedSocket := socketSession != nil && socketSession.PinnedChannelID() > 0
 				if pinnedSocket {
@@ -130,7 +139,7 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					selectedByAffinity = true
-				} else {
+				} else if !tokenCountRequest {
 					channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup, imageRequirements)
 					channelContextReady = channel != nil
 				}
@@ -236,6 +245,10 @@ func Distribute() func(c *gin.Context) {
 							return
 						}
 						if channel == nil {
+							if tokenCountRequest && !poolFullSeen && !setupRejectedSeen {
+								abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no native token counting channel is enabled for this model in the current group", types.ErrorCodeModelNotFound)
+								return
+							}
 							abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgDistributorNoAvailableChannel, map[string]any{"Group": usingGroup, "Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
 							return
 						}
@@ -305,7 +318,7 @@ func Distribute() func(c *gin.Context) {
 			defer service.ReleaseCurrentChannelPoolLease(c)
 		}
 		c.Next()
-		if channel != nil && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
+		if !tokenCountRequest && channel != nil && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
 			service.RecordChannelAffinity(c, channel.Id)
 		}
 	}

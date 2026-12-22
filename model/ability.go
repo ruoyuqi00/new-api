@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 
 	"github.com/samber/lo"
 	"gorm.io/gorm"
@@ -30,13 +31,26 @@ type AbilityWithChannel struct {
 	Ability
 	ChannelBaseURL  string `json:"-" gorm:"column:channel_base_url"`
 	ChannelType     int    `json:"channel_type"`
+	ChannelStatus   int    `json:"-" gorm:"column:channel_status"`
 	ChannelSettings string `json:"-" gorm:"column:channel_settings"`
+}
+
+func (ability AbilityWithChannel) NativeTokenCountPath() string {
+	path := NativeTokenCountPathForChannelType(ability.ChannelType)
+	if path == "" || ability.ChannelStatus != common.ChannelStatusEnabled || ability.ChannelSettings == "" {
+		return ""
+	}
+	var settings dto.ChannelOtherSettings
+	if common.UnmarshalJsonStr(ability.ChannelSettings, &settings) != nil || !settings.NativeTokenCountEnabled {
+		return ""
+	}
+	return path
 }
 
 func GetAllEnableAbilityWithChannels() ([]AbilityWithChannel, error) {
 	var abilities []AbilityWithChannel
 	err := DB.Table("abilities").
-		Select("abilities.*, channels.type as channel_type, channels.settings as channel_settings, channels.base_url as channel_base_url").
+		Select("abilities.*, channels.type as channel_type, channels.status as channel_status, channels.settings as channel_settings, channels.base_url as channel_base_url").
 		Joins("left join channels on abilities.channel_id = channels.id").
 		Where("abilities.enabled = ?", true).
 		Scan(&abilities).Error
@@ -49,7 +63,7 @@ func GetActiveAbilitiesForGroups(groups []string) ([]AbilityWithChannel, error) 
 		return abilities, nil
 	}
 	err := DB.Table("abilities").
-		Select("abilities.*, channels.type as channel_type").
+		Select("abilities.*, channels.type as channel_type, channels.status as channel_status, channels.settings as channel_settings, channels.base_url as channel_base_url").
 		Joins("join channels on abilities.channel_id = channels.id").
 		Where("abilities.enabled = ? and channels.status = ?", true, common.ChannelStatusEnabled).
 		Where("abilities."+commonGroupCol+" IN ?", groups).
@@ -192,9 +206,7 @@ func GetChannelWithOptions(group string, model string, retry int, requestPath st
 }
 
 // filterAbilitiesByRequestPath restricts candidates by request path for the DB
-// (non-memory-cache) selection path. Only Advanced Custom (type 58) channels are
-// path-checked: kept only when one of their routes matches requestPath; all other
-// channel types always pass. When requestPath is empty, filtering is skipped.
+// (non-memory-cache) selection path.
 func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Ability {
 	if requestPath == "" || len(abilities) == 0 {
 		return abilities
@@ -210,27 +222,30 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 		channelIds = append(channelIds, ability.ChannelId)
 	}
 
+	countRequest := relayconstant.IsTokenCountPath(requestPath)
 	var channels []*Channel
 	if err := DB.Where("id IN ?", channelIds).Find(&channels).Error; err != nil {
+		if countRequest {
+			return nil
+		}
 		// On error, fall back to unfiltered candidates to avoid blocking selection
 		return abilities
 	}
 
-	advancedConfigs := make(map[int]*dto.AdvancedCustomConfig)
+	pathAllowed := make(map[int]bool, len(channels))
 	for _, channel := range channels {
-		if channel.Type == constant.ChannelTypeAdvancedCustom {
-			advancedConfigs[channel.Id] = channel.GetOtherSettings().AdvancedCustom
+		if countRequest {
+			pathAllowed[channel.Id] = channel.SupportsNativeTokenCount(requestPath)
+		} else if channel.Type == constant.ChannelTypeAdvancedCustom {
+			config := channel.GetOtherSettings().AdvancedCustom
+			pathAllowed[channel.Id] = config != nil && config.SupportsPath(requestPath)
 		}
 	}
 
 	filtered := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
-		config, isAdvancedCustom := advancedConfigs[ability.ChannelId]
-		if !isAdvancedCustom {
-			filtered = append(filtered, ability)
-			continue
-		}
-		if config != nil && config.SupportsPath(requestPath) {
+		allowed, restricted := pathAllowed[ability.ChannelId]
+		if allowed || (!restricted && !countRequest) {
 			filtered = append(filtered, ability)
 		}
 	}

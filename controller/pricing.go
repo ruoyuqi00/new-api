@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"sort"
+
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
@@ -54,6 +56,19 @@ func GetPricing(c *gin.Context) {
 
 	usableGroup = service.GetUserUsableGroups(group)
 	pricing = filterPricingByUsableGroups(pricing, usableGroup)
+	for i := range pricing {
+		for groupName, paths := range pricing[i].TokenCountPathsByGroup {
+			if _, usable := usableGroup[groupName]; !usable {
+				continue
+			}
+			for _, path := range paths {
+				if !common.StringsContains(pricing[i].NativeTokenCountPaths, path) {
+					pricing[i].NativeTokenCountPaths = append(pricing[i].NativeTokenCountPaths, path)
+				}
+			}
+		}
+		sort.Strings(pricing[i].NativeTokenCountPaths)
+	}
 	// check groupRatio contains usableGroup
 	for group := range ratio_setting.GetGroupRatioCopy() {
 		if _, ok := usableGroup[group]; !ok {

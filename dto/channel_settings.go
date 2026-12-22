@@ -70,6 +70,8 @@ const (
 )
 
 type ChannelOtherSettings struct {
+	NativeTokenCountEnabled               bool                            `json:"native_token_count_enabled,omitempty"`
+	GeminiResponsesStrictTools            bool                            `json:"gemini_responses_strict_tools,omitempty"`
 	AzureResponsesVersion                 string                          `json:"azure_responses_version,omitempty"`
 	VertexKeyType                         VertexKeyType                   `json:"vertex_key_type,omitempty"` // "json" or "api_key"
 	OpenRouterEnterprise                  *bool                           `json:"openrouter_enterprise,omitempty"`

@@ -36,15 +36,27 @@ func exerciseRateLimit(t *testing.T, limiter gin.HandlerFunc) {
 	assert.Equal(t, "37", limited.Header().Get("Retry-After"))
 }
 
+func isolateMemoryRateLimiter(t *testing.T) {
+	t.Helper()
+	previousLimiter := inMemoryRateLimiter
+	previousExpiration := common.RateLimitKeyExpirationDuration
+	inMemoryRateLimiter = common.InMemoryRateLimiter{}
+	// These tests check request windows. Disable background cleanup while the
+	// test owns the limiter so a goroutine cannot outlive the test fixture.
+	common.RateLimitKeyExpirationDuration = 0
+	t.Cleanup(func() {
+		inMemoryRateLimiter = previousLimiter
+		common.RateLimitKeyExpirationDuration = previousExpiration
+	})
+}
+
 func TestMemoryRateLimiterAddsRetryAfter(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	isolateMemoryRateLimiter(t)
 	previousRedisEnabled := common.RedisEnabled
-	previousLimiter := inMemoryRateLimiter
 	common.RedisEnabled = false
-	inMemoryRateLimiter = common.InMemoryRateLimiter{}
 	t.Cleanup(func() {
 		common.RedisEnabled = previousRedisEnabled
-		inMemoryRateLimiter = previousLimiter
 	})
 
 	exerciseRateLimit(t, rateLimitFactory(1, 37, "TEST_MEMORY"))
@@ -71,10 +83,11 @@ func TestCriticalLimitsDoNotLetKeyReadsBlockLogin(t *testing.T) {
 		t.Run(fmt.Sprintf("redis=%t", redisEnabled), func(t *testing.T) {
 			previousRedis, previousRDB := common.RedisEnabled, common.RDB
 			previousEnabled, previousCount, previousDuration := common.CriticalRateLimitEnable, common.CriticalRateLimitNum, common.CriticalRateLimitDuration
-			previousLimiter := inMemoryRateLimiter
 			common.RedisEnabled = redisEnabled
 			common.CriticalRateLimitEnable, common.CriticalRateLimitNum, common.CriticalRateLimitDuration = true, 1, 37
-			inMemoryRateLimiter = common.InMemoryRateLimiter{}
+			if !redisEnabled {
+				isolateMemoryRateLimiter(t)
+			}
 			if redisEnabled {
 				server := miniredis.RunT(t)
 				client := redis.NewClient(&redis.Options{Addr: server.Addr()})
@@ -84,7 +97,6 @@ func TestCriticalLimitsDoNotLetKeyReadsBlockLogin(t *testing.T) {
 			t.Cleanup(func() {
 				common.RedisEnabled, common.RDB = previousRedis, previousRDB
 				common.CriticalRateLimitEnable, common.CriticalRateLimitNum, common.CriticalRateLimitDuration = previousEnabled, previousCount, previousDuration
-				inMemoryRateLimiter = previousLimiter
 			})
 			router := gin.New()
 			require.NoError(t, router.SetTrustedProxies(nil))
@@ -121,13 +133,11 @@ func TestTokenKeyLimitUsesAuthenticatedUserInsteadOfSharedIP(t *testing.T) {
 	setupDashboardAuthMiddlewareTest(t)
 	createMiddlewarePATUser(t, "key-reader-a", "key-reader-a-token")
 	createMiddlewarePATUser(t, "key-reader-b", "key-reader-b-token")
+	isolateMemoryRateLimiter(t)
 	previousEnabled, previousCount, previousDuration := common.CriticalRateLimitEnable, common.TokenKeyRateLimitNum, common.TokenKeyRateLimitDuration
-	previousLimiter := inMemoryRateLimiter
 	common.CriticalRateLimitEnable, common.TokenKeyRateLimitNum, common.TokenKeyRateLimitDuration = true, 1, 60
-	inMemoryRateLimiter = common.InMemoryRateLimiter{}
 	t.Cleanup(func() {
 		common.CriticalRateLimitEnable, common.TokenKeyRateLimitNum, common.TokenKeyRateLimitDuration = previousEnabled, previousCount, previousDuration
-		inMemoryRateLimiter = previousLimiter
 	})
 	router := gin.New()
 	require.NoError(t, router.SetTrustedProxies(nil))

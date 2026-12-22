@@ -138,6 +138,7 @@ import {
   FIELD_DESCRIPTIONS,
   FIELD_PLACEHOLDERS,
   MODEL_FETCHABLE_TYPES,
+  NATIVE_TOKEN_COUNT_CHANNEL_TYPES,
 } from '../../constants'
 import { useChannelMutateForm } from '../../hooks/use-channel-mutate-form'
 import {
@@ -281,6 +282,8 @@ const SENSITIVE_FORM_FIELDS = [
   'claude_input_output_token_multiplier',
   'pass_through_body_enabled',
   'responses_websocket_enabled',
+  'native_token_count_enabled',
+  'gemini_responses_strict_tools',
   'system_prompt',
   'system_prompt_override',
   'allow_service_tier',
@@ -343,6 +346,8 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.thinking_to_content ||
     values.pass_through_body_enabled ||
     values.responses_websocket_enabled ||
+    values.native_token_count_enabled ||
+    values.gemini_responses_strict_tools ||
     values.system_prompt_override ||
     values.ignore_client_max_output_tokens ||
     values.claude_beta_query ||
@@ -4172,6 +4177,60 @@ export function ChannelMutateDrawer({
                                       </div>
                                       <FormControl>
                                         <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+                              )}
+                              {NATIVE_TOKEN_COUNT_CHANNEL_TYPES.includes(
+                                currentType
+                              ) && (
+                                <FormField
+                                  control={form.control}
+                                  name='native_token_count_enabled'
+                                  render={({ field }) => (
+                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
+                                      <div className='space-y-0.5'>
+                                        <FormLabel>
+                                          {t('Native token counting')}
+                                        </FormLabel>
+                                        <FormDescription>
+                                          {t(
+                                            'Native token counting requires a verified upstream endpoint. For a trial, use a channel assigned only to a test group.'
+                                          )}
+                                        </FormDescription>
+                                      </div>
+                                      <FormControl>
+                                        <Switch
+                                          checked={field.value}
+                                          onCheckedChange={field.onChange}
+                                        />
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+                              )}
+                              {currentType === 24 && (
+                                <FormField
+                                  control={form.control}
+                                  name='gemini_responses_strict_tools'
+                                  render={({ field }) => (
+                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
+                                      <div className='space-y-0.5'>
+                                        <FormLabel>
+                                          {t('Strict Responses tool conversion')}
+                                        </FormLabel>
+                                        <FormDescription>
+                                          {t(
+                                            'When converting Responses to Gemini, keep function call IDs and return an error for unsupported tool types.'
+                                          )}
+                                        </FormDescription>
+                                      </div>
+                                      <FormControl>
+                                        <Switch
+                                          checked={field.value}
+                                          onCheckedChange={field.onChange}
+                                        />
                                       </FormControl>
                                     </FormItem>
                                   )}

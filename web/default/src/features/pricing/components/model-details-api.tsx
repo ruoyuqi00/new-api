@@ -482,6 +482,13 @@ function CodeSamplesSection(props: {
     return endpoints.find((e) => e.type === endpointType) ?? endpoints[0]
   }, [endpointType, endpoints])
 
+  const tokenCountSamples = useMemo(() => {
+    return (props.model.native_token_count_paths ?? []).map((path) => ({
+      path: replaceModelInPath(path, props.model.model_name || ''),
+      method: 'POST',
+    }))
+  }, [props.model])
+
   if (endpoints.length === 0 || !activeEndpoint) {
     return null
   }
@@ -536,6 +543,23 @@ function CodeSamplesSection(props: {
           <CodeBlockCopyButton />
         </CodeBlock>
       </div>
+      {tokenCountSamples.length > 0 && (
+        <div className='mt-3 rounded-lg border border-border/60 bg-muted/20 p-3'>
+          <p className='text-muted-foreground text-xs'>
+            {t('Native token counting paths')}
+          </p>
+          <div className='mt-2 flex flex-wrap gap-2'>
+            {tokenCountSamples.map((sample) => (
+              <code
+                key={sample.path}
+                className='bg-muted rounded px-2 py-1 font-mono text-[11px]'
+              >
+                {sample.method} {sample.path}
+              </code>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className='text-muted-foreground mt-2 text-xs'>
         {t('Replace')}{' '}

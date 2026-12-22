@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 )
 
 const (
@@ -384,11 +385,43 @@ func AcquireChannelPoolLease(channel *Channel) (*ChannelPoolLease, bool, error) 
 }
 
 func channelPoolPathAllowed(channelID int, channel *Channel, requestPath string) bool {
+	if relayconstant.IsTokenCountPath(requestPath) {
+		return channel.SupportsNativeTokenCount(requestPath)
+	}
 	if requestPath == "" || channel == nil || channel.Type != constant.ChannelTypeAdvancedCustom {
 		return true
 	}
 	config := channel2advancedCustomConfig[channelID]
 	return config != nil && config.SupportsPath(requestPath)
+}
+
+func (channel *Channel) SupportsNativeTokenCount(requestPath string) bool {
+	if channel == nil || channel.OtherSettings == "" || !ChannelTypeSupportsNativeTokenCount(channel.Type, requestPath) {
+		return false
+	}
+	var settings dto.ChannelOtherSettings
+	return common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil && settings.NativeTokenCountEnabled
+}
+
+func ChannelTypeSupportsNativeTokenCount(channelType int, requestPath string) bool {
+	path := NativeTokenCountPathForChannelType(channelType)
+	if channelType == constant.ChannelTypeGemini {
+		return relayconstant.IsGeminiTokenCountPath(requestPath)
+	}
+	return path != "" && path == requestPath
+}
+
+func NativeTokenCountPathForChannelType(channelType int) string {
+	switch channelType {
+	case constant.ChannelTypeAnthropic:
+		return "/v1/messages/count_tokens"
+	case constant.ChannelTypeOpenAI:
+		return "/v1/responses/input_tokens"
+	case constant.ChannelTypeGemini:
+		return "/v1beta/models/{model}:countTokens"
+	default:
+		return ""
+	}
 }
 
 func CooldownChannelPool(channelID int, group string, modelName string, seconds int, reason string) {

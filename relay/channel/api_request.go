@@ -633,7 +633,9 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 		requestClient = &clientCopy
 	}
-	if info != nil && (info.TaskRelayInfo != nil && info.Action == globalconstant.TaskActionMusic || common2.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)) {
+	if info != nil && (info.RelayMode == constant.RelayModeTokenCount ||
+		info.TaskRelayInfo != nil && info.Action == globalconstant.TaskActionMusic ||
+		common2.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)) {
 		scopedClient := *requestClient
 		scopedClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 		requestClient = &scopedClient

@@ -383,6 +383,44 @@ func TestPricingCollapsesImageResolutionAliasesIntoCanonicalModel(t *testing.T) 
 	assert.InDelta(t, 0.045, pricing.ImageResolutionPricing.Prices[operation_setting.ImageResolutionTier4K], 1e-12)
 }
 
+func TestPricingOnlyAdvertisesTokenCountFromVisibleEnabledChannels(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	model.InvalidatePricingCache()
+	t.Cleanup(model.InvalidatePricingCache)
+	const modelName = "gemini-example-c"
+	for _, channel := range []model.Channel{
+		{Name: "default-generation", Group: "default", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusEnabled},
+		{Name: "hidden-count", Group: "other", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"native_token_count_enabled":true}`},
+		{Name: "disabled-count", Group: "default", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusManuallyDisabled,
+			OtherSettings: `{"native_token_count_enabled":true}`},
+	} {
+		channel.Models = modelName
+		require.NoError(t, db.Create(&channel).Error)
+		require.NoError(t, channel.AddAbilities(nil))
+	}
+	requestPricing := func() model.Pricing {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodGet, "/api/pricing", nil)
+		GetPricing(ctx)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		var payload struct {
+			Data []model.Pricing `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &payload))
+		result := pricingByModelName(payload.Data)
+		require.Contains(t, result, modelName)
+		return result[modelName]
+	}
+	assert.Empty(t, requestPricing().NativeTokenCountPaths)
+	require.NoError(t, db.Model(&model.Channel{}).Where("name = ?", "default-generation").
+		Update("settings", `{"native_token_count_enabled":true}`).Error)
+	model.InvalidatePricingCache()
+	assert.Equal(t, []string{"/v1beta/models/{model}:countTokens"}, requestPricing().NativeTokenCountPaths)
+	assert.Empty(t, pricingByModelName(model.GetPricing())[modelName].NativeTokenCountPaths)
+}
+
 func TestPricingIncludesEffectiveVideoTierMetadata(t *testing.T) {
 	reference480 := 7.5
 	reference720 := 8.0

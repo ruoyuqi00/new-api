@@ -125,6 +125,39 @@ describe('channel client output limit control', () => {
   })
 })
 
+test('persists token counting only for supported channel types and can turn it back off', () => {
+  const enabled = {
+    ...CHANNEL_FORM_DEFAULT_VALUES,
+    type: 24,
+    name: 'Gemini count test',
+    key: 'test-key',
+    models: 'gemini-example-c',
+    native_token_count_enabled: true,
+  }
+  const payload = transformFormDataToCreatePayload(enabled)
+  const channel = {
+    ...payload.channel,
+    id: 48,
+    status: 1,
+    channel_info: { multi_key_mode: 'random' },
+  } as unknown as Channel
+  const restored = transformChannelToFormDefaults(channel)
+  assert.equal(restored.native_token_count_enabled, true)
+  const disabled = transformFormDataToUpdatePayload(
+    { ...restored, native_token_count_enabled: false },
+    channel.id
+  )
+  assert.equal(
+    JSON.parse(String(disabled.settings)).native_token_count_enabled,
+    undefined
+  )
+  const unsupported = transformFormDataToCreatePayload({ ...enabled, type: 57 })
+  assert.equal(
+    JSON.parse(String(unsupported.channel.settings)).native_token_count_enabled,
+    undefined
+  )
+})
+
 describe('Claude cache multiplier channel form', () => {
   const setting = {
     proxy: 'socks5://proxy.test:1080',

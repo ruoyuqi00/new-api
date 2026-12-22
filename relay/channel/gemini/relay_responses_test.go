@@ -35,6 +35,7 @@ func TestGeminiResponsesHandlerReturnsOpenAIResponsesJSON(t *testing.T) {
 					Role: "model",
 					Parts: []dto.GeminiPart{
 						{Text: "hello"},
+						{FunctionCall: &dto.FunctionCall{ID: "native-lookup-1", FunctionName: "lookup", Arguments: map[string]any{"q": "local"}}},
 					},
 				},
 			},
@@ -61,6 +62,7 @@ func TestGeminiResponsesHandlerReturnsOpenAIResponsesJSON(t *testing.T) {
 	assert.Contains(t, got, `"status":"completed"`)
 	assert.Contains(t, got, `"type":"output_text"`)
 	assert.Contains(t, got, `"text":"hello"`)
+	assert.Contains(t, got, `"call_id":"native-lookup-1"`)
 	assert.Contains(t, got, `"input_tokens":2`)
 	assert.Contains(t, got, `"output_tokens":3`)
 	assert.NotContains(t, got, `"choices"`)
@@ -101,6 +103,8 @@ func TestGeminiResponsesStreamHandlerReturnsOpenAIResponsesSSE(t *testing.T) {
 					Role: "model",
 					Parts: []dto.GeminiPart{
 						{Text: "hello"},
+						{FunctionCall: &dto.FunctionCall{ID: "native-lookup-1", FunctionName: "lookup", Arguments: map[string]any{"q": "first"}}},
+						{FunctionCall: &dto.FunctionCall{ID: "native-lookup-2", FunctionName: "lookup", Arguments: map[string]any{"q": "second"}}},
 					},
 				},
 			},
@@ -153,6 +157,8 @@ func TestGeminiResponsesStreamHandlerReturnsOpenAIResponsesSSE(t *testing.T) {
 	assert.Contains(t, got, `event: response.created`)
 	assert.Contains(t, got, `event: response.output_text.delta`)
 	assert.Contains(t, got, `"delta":"hello"`)
+	assert.Contains(t, got, `"call_id":"native-lookup-1"`)
+	assert.Contains(t, got, `"call_id":"native-lookup-2"`)
 	assert.Contains(t, got, `event: response.completed`)
 	assert.Contains(t, got, `"input_tokens":2`)
 	assert.Contains(t, got, `"output_tokens":3`)
@@ -176,7 +182,8 @@ func newGeminiResponsesRelayInfo(isStream bool) *relaycommon.RelayInfo {
 		DisablePing:     true,
 		OriginModelName: "gemini-test",
 		ChannelMeta: &relaycommon.ChannelMeta{
-			UpstreamModelName: "gemini-test",
+			UpstreamModelName:    "gemini-test",
+			ChannelOtherSettings: dto.ChannelOtherSettings{GeminiResponsesStrictTools: true},
 		},
 	}
 }

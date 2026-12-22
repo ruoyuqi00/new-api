@@ -85,6 +85,8 @@ const CHANNEL_TYPE_DISPLAY_ORDER: number[] = [
   50, 51, 52, 53, 54, 55, 56,
 ]
 
+export const NATIVE_TOKEN_COUNT_CHANNEL_TYPES = [1, 14, 24]
+
 export const CHANNEL_TYPE_OPTIONS: { value: number; label: string }[] = (() => {
   const ordered: { value: number; label: string }[] = []
   const seen = new Set<number>()

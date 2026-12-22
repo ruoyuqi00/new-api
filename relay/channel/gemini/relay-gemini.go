@@ -436,6 +436,7 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 		}
 	}
 	tool_call_ids := make(map[string]string)
+	preserveFunctionCallIDs := info.RelayFormat == types.RelayFormatOpenAIResponses && info.ChannelOtherSettings.GeminiResponsesStrictTools
 	var system_content []string
 	//shouldAddDummyModelMessage := false
 	for _, message := range textRequest.Messages {
@@ -454,6 +455,12 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 				name = *message.Name
 			} else if val, exists := tool_call_ids[message.ToolCallId]; exists {
 				name = val
+			}
+			if preserveFunctionCallIDs && (message.ToolCallId == "" || name == "") {
+				return nil, types.NewErrorWithStatusCode(
+					errors.New("Responses function output requires its preceding function_call when converting to Gemini"),
+					types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry(),
+				)
 			}
 			var contentMap map[string]interface{}
 			contentStr := message.StringContent()
@@ -474,6 +481,13 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 			functionResp := &dto.GeminiFunctionResponse{
 				Name:     name,
 				Response: contentMap,
+			}
+			if preserveFunctionCallIDs && message.ToolCallId != "" {
+				callID, err := common.Marshal(message.ToolCallId)
+				if err != nil {
+					return nil, err
+				}
+				functionResp.ID = callID
 			}
 
 			*parts = append(*parts, dto.GeminiPart{
@@ -503,6 +517,9 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 						FunctionName: call.Function.Name,
 						Arguments:    args,
 					},
+				}
+				if preserveFunctionCallIDs {
+					toolCall.FunctionCall.ID = call.ID
 				}
 				if shouldAttachThoughtSignature && !signatureAttached && hasFunctionCallContent(toolCall.FunctionCall) && len(toolCall.ThoughtSignature) == 0 {
 					toolCall.ThoughtSignature = json.RawMessage(strconv.Quote(thoughtSignatureBypassValue))
@@ -1076,7 +1093,7 @@ func unescapeMapOrSlice(data interface{}) interface{} {
 	return data
 }
 
-func getResponseToolCall(item *dto.GeminiPart) *dto.ToolCallResponse {
+func getResponseToolCall(item *dto.GeminiPart, preserveCallID bool) *dto.ToolCallResponse {
 	var argsBytes []byte
 	var err error
 	// 移除 unescapeMapOrSlice 调用，直接使用 json.Marshal
@@ -1086,8 +1103,12 @@ func getResponseToolCall(item *dto.GeminiPart) *dto.ToolCallResponse {
 	if err != nil {
 		return nil
 	}
+	callID := item.FunctionCall.ID
+	if !preserveCallID || callID == "" {
+		callID = fmt.Sprintf("call_%s", common.GetUUID())
+	}
 	return &dto.ToolCallResponse{
-		ID:   fmt.Sprintf("call_%s", common.GetUUID()),
+		ID:   callID,
 		Type: "function",
 		Function: dto.FunctionResponse{
 			Arguments: string(argsBytes),
@@ -1150,7 +1171,7 @@ func buildUsageFromGeminiMetadata(metadata dto.GeminiUsageMetadata, fallbackProm
 	return usage
 }
 
-func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse) *dto.OpenAITextResponse {
+func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse, preserveCallID bool) *dto.OpenAITextResponse {
 	fullTextResponse := dto.OpenAITextResponse{
 		Id:      helper.GetResponseID(c),
 		Object:  "chat.completion",
@@ -1212,7 +1233,7 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse)
 					}
 				} else if part.FunctionCall != nil {
 					choice.FinishReason = constant.FinishReasonToolCalls
-					if call := getResponseToolCall(&part); call != nil {
+					if call := getResponseToolCall(&part, preserveCallID); call != nil {
 						toolCalls = append(toolCalls, *call)
 					}
 				} else if part.Thought {
@@ -1283,7 +1304,7 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse)
 	return &fullTextResponse
 }
 
-func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse) (*dto.ChatCompletionsStreamResponse, bool) {
+func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse, preserveCallID bool) (*dto.ChatCompletionsStreamResponse, bool) {
 	choices := make([]dto.ChatCompletionsStreamResponseChoice, 0, len(geminiResponse.Candidates))
 	isStop := false
 	for _, candidate := range geminiResponse.Candidates {
@@ -1362,7 +1383,7 @@ func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse) (*d
 				}
 			} else if part.FunctionCall != nil {
 				isTools = true
-				if call := getResponseToolCall(&part); call != nil {
+				if call := getResponseToolCall(&part, preserveCallID); call != nil {
 					call.SetIndex(len(choice.Delta.ToolCalls))
 					choice.Delta.ToolCalls = append(choice.Delta.ToolCalls, *call)
 				}
@@ -1494,7 +1515,7 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 	nextToolCallIndexByChoice := make(map[int]int)
 
 	usage, err := geminiStreamHandler(c, info, resp, func(data string, geminiResponse *dto.GeminiChatResponse) bool {
-		response, isStop := streamResponseGeminiChat2OpenAI(geminiResponse)
+		response, isStop := streamResponseGeminiChat2OpenAI(geminiResponse, false)
 
 		response.Id = id
 		response.Created = createAt
@@ -1638,7 +1659,7 @@ func GeminiChatHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 		}
 		return &usage, nil
 	}
-	fullTextResponse := responseGeminiChat2OpenAI(c, &geminiResponse)
+	fullTextResponse := responseGeminiChat2OpenAI(c, &geminiResponse, false)
 	fullTextResponse.Model = info.UpstreamModelName
 	usage := buildUsageFromGeminiMetadata(geminiResponse.UsageMetadata, info.GetEstimatePromptTokens())
 

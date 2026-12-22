@@ -1,10 +1,13 @@
 package gemini
 
 import (
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/types"
 )
 
 const (
@@ -13,14 +16,14 @@ const (
 	geminiResponsesInputTypeFunctionCallOutput   = "function_call_output"
 )
 
-func preprocessGeminiOpenAIResponsesRequest(request dto.OpenAIResponsesRequest) (dto.OpenAIResponsesRequest, error) {
-	tools, err := filterGeminiResponsesTools(request.Tools)
+func preprocessGeminiOpenAIResponsesRequest(request dto.OpenAIResponsesRequest, strictTools bool) (dto.OpenAIResponsesRequest, error) {
+	tools, err := filterGeminiResponsesTools(request.Tools, strictTools)
 	if err != nil {
 		return request, err
 	}
 	request.Tools = tools
 
-	input, err := filterGeminiResponsesInput(request.Input)
+	input, err := filterGeminiResponsesInput(request.Input, strictTools)
 	if err != nil {
 		return request, err
 	}
@@ -29,7 +32,7 @@ func preprocessGeminiOpenAIResponsesRequest(request dto.OpenAIResponsesRequest) 
 	return request, nil
 }
 
-func filterGeminiResponsesTools(raw []byte) ([]byte, error) {
+func filterGeminiResponsesTools(raw []byte, strictTools bool) ([]byte, error) {
 	if !geminiRawJSONPresent(raw) || common.GetJsonType(raw) != "array" {
 		return raw, nil
 	}
@@ -41,7 +44,11 @@ func filterGeminiResponsesTools(raw []byte) ([]byte, error) {
 
 	filtered := make([]map[string]any, 0, len(tools))
 	for _, tool := range tools {
-		if strings.TrimSpace(common.Interface2String(tool["type"])) != "function" {
+		toolType := strings.TrimSpace(common.Interface2String(tool["type"]))
+		if toolType != "function" {
+			if strictTools {
+				return nil, geminiUnsupportedResponsesTool("tool type", toolType)
+			}
 			// TODO: Support Responses custom/freeform tools when Gemini has a safe equivalent representation.
 			continue
 		}
@@ -53,7 +60,7 @@ func filterGeminiResponsesTools(raw []byte) ([]byte, error) {
 	return common.Marshal(filtered)
 }
 
-func filterGeminiResponsesInput(raw []byte) ([]byte, error) {
+func filterGeminiResponsesInput(raw []byte, strictTools bool) ([]byte, error) {
 	if !geminiRawJSONPresent(raw) || common.GetJsonType(raw) != "array" {
 		return raw, nil
 	}
@@ -78,6 +85,9 @@ func filterGeminiResponsesInput(raw []byte) ([]byte, error) {
 		itemType := strings.TrimSpace(common.Interface2String(item["type"]))
 		switch itemType {
 		case geminiResponsesInputTypeCustomToolCall, geminiResponsesInputTypeCustomToolCallOutput:
+			if strictTools {
+				return nil, geminiUnsupportedResponsesTool("input item", itemType)
+			}
 			// TODO: Support Responses custom/freeform tool calls once Gemini can preserve their semantics.
 			continue
 		case geminiResponsesInputTypeFunctionCallOutput:
@@ -89,6 +99,13 @@ func filterGeminiResponsesInput(raw []byte) ([]byte, error) {
 	}
 
 	return common.Marshal(filtered)
+}
+
+func geminiUnsupportedResponsesTool(field, value string) *types.NewAPIError {
+	return types.NewErrorWithStatusCode(
+		fmt.Errorf("Gemini cannot convert Responses %s %q. Use a native Responses channel that supports it", field, value),
+		types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry(),
+	)
 }
 
 func geminiRawJSONPresent(raw []byte) bool {

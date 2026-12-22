@@ -111,6 +111,9 @@ func BuildGroupProtocolMetadata(abilities []model.AbilityWithChannel) map[string
 			continue
 		}
 		familiesByGroup[groupName][groupModelFamily(ability.ChannelType, ability.Model)] = true
+		if path := ability.NativeTokenCountPath(); path != "" {
+			capabilitiesByGroup[groupName].add(groupProtocolForPath(path), path)
+		}
 
 		if ability.ChannelType == constant.ChannelTypeAdvancedCustom {
 			if _, ok := processedAdvancedChannels[groupName]; !ok {
@@ -268,12 +271,13 @@ func groupProtocolForEndpointType(endpointType constant.EndpointType) string {
 func groupProtocolForPath(path string) string {
 	path = strings.ToLower(strings.TrimSpace(path))
 	switch {
-	case path == "/v1/messages":
+	case path == "/v1/messages", path == "/v1/messages/count_tokens":
 		return groupProtocolClaude
 	case isGeminiModelPath(path, ":generatecontent"),
 		isGeminiModelPath(path, ":streamgeneratecontent"),
 		isGeminiModelPath(path, ":embedcontent"),
-		isGeminiModelPath(path, ":batchembedcontents"):
+		isGeminiModelPath(path, ":batchembedcontents"),
+		isGeminiModelPath(path, ":counttokens"):
 		return groupProtocolGemini
 	case strings.HasPrefix(path, "/v1/images/"):
 		return groupProtocolImage
@@ -285,6 +289,7 @@ func groupProtocolForPath(path string) string {
 		path == "/v1/completions",
 		path == "/v1/responses",
 		path == "/v1/responses/compact",
+		path == "/v1/responses/input_tokens",
 		path == "/v1/embeddings",
 		path == "/v1/rerank",
 		path == "/v1/audio/speech",

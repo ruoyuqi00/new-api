@@ -245,6 +245,37 @@
         ]
       }
     },
+    "/v1/responses/input_tokens": {
+      "post": {
+        "summary": "预估 Responses 输入 Token",
+        "tags": ["OpenAI格式(Responses)"],
+        "description": "按 Key 分组选择已开启原生 Token 计数的 OpenAI 兼容渠道。发送内联 input，previous_response_id、conversation 和远程 prompt 引用暂不可用。返回上游原始计数，不产生本平台生成扣费。",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": {
+                  "model": { "type": "string" },
+                  "input": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "object" } }] }
+                }
+              },
+              "example": { "model": "your-model", "input": "Hello" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "输入 Token 数",
+            "content": { "application/json": { "example": { "object": "response.input_tokens", "input_tokens": 17 } } }
+          },
+          "503": { "description": "当前分组和模型没有启用原生计数的渠道" }
+        }
+      }
+    },
     "/v1/responses": {
       "post": {
         "summary": "创建响应 (OpenAI Responses API)",
@@ -1273,6 +1304,30 @@
         ]
       }
     },
+    "/v1/messages/count_tokens": {
+      "post": {
+        "summary": "预估 Claude Messages 输入 Token",
+        "tags": ["Claude格式(Messages)"],
+        "description": "按 Key 分组选择已开启原生 Token 计数的 Anthropic 兼容渠道。客户端可使用 x-api-key 或 Bearer Token。返回上游原始计数，不产生本平台生成扣费。",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["model", "messages"] },
+              "example": { "model": "your-model", "messages": [{ "role": "user", "content": "Hello" }] }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "输入 Token 数",
+            "content": { "application/json": { "example": { "input_tokens": 23 } } }
+          },
+          "503": { "description": "当前分组和模型没有启用原生计数的渠道" }
+        }
+      }
+    },
     "/v1/messages": {
       "post": {
         "summary": "Claude 聊天",
@@ -1333,6 +1388,31 @@
             "BearerAuth": []
           }
         ]
+      }
+    },
+    "/v1beta/models/{model}:countTokens": {
+      "post": {
+        "summary": "预估 Gemini 输入 Token",
+        "tags": ["Gemini格式"],
+        "description": "按 Key 分组选择已开启原生 Token 计数的 Gemini 渠道。contents 和 generateContentRequest 二选一。内层 model 如有填写，须与路径中的平台模型名一致。请使用内联内容。客户端可使用 x-goog-api-key 或 Bearer Token。",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "model", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" },
+              "example": { "contents": [{ "parts": [{ "text": "Hello" }] }] }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "上游原始 Token 数",
+            "content": { "application/json": { "example": { "totalTokens": 31 } } }
+          },
+          "503": { "description": "当前分组和模型没有启用原生计数的渠道" }
+        }
       }
     },
     "/v1beta/models/{model}:generateContent": {
