@@ -3523,6 +3523,31 @@
         ]
       }
     },
+    "/api/token/{id}/token-count-endpoints": {
+      "get": {
+        "summary": "查看 API Key 的原生 Token 计数路径",
+        "description": "登录用户只能查看自己的 Key。按该 Key 的已保存分组、模型权限和当前启用渠道返回路径。此接口只查询配置，不返回密钥或渠道标识。",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前 Key 的模型和计数路径",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "message": "",
+                  "data": [
+                    { "model": "gemini-example-c", "path": "/v1beta/models/gemini-example-c:countTokens" }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/token/batch": {
       "post": {
         "summary": "批量删除令牌",

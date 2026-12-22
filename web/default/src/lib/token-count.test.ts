@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { buildTokenCountExample } from './token-count'
+
+test('token counting examples use the API origin and native request body', () => {
+  const baseURL = 'https://api.example.test/v1/'
+  for (const [model, path, body] of [
+    [
+      'gpt-test',
+      '/v1/responses/input_tokens',
+      '{"model":"gpt-test","input":"Hello"}',
+    ],
+    [
+      "claude-team's-model",
+      '/v1/messages/count_tokens',
+      `{"model":"claude-team'\\''s-model","messages":[{"role":"user","content":"Hello"}]}`,
+    ],
+    [
+      'gemini-test-c',
+      '/v1beta/models/gemini-test-c:countTokens',
+      '{"contents":[{"role":"user","parts":[{"text":"Hello"}]}]}',
+    ],
+  ]) {
+    const command = buildTokenCountExample(baseURL, model, path)
+    assert.ok(command.startsWith(`curl 'https://api.example.test${path}'`))
+    assert.ok(command.includes('Authorization: Bearer $YUCORE_API_KEY'))
+    assert.ok(command.endsWith(`--data-raw '${body}'`))
+    assert.equal(
+      command.includes('anthropic-version: 2023-06-01'),
+      path === '/v1/messages/count_tokens'
+    )
+  }
+})

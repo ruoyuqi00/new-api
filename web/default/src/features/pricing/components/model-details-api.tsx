@@ -40,6 +40,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useStatus } from '@/hooks/use-status'
 import { resolvePublicAddresses } from '@/lib/public-addresses'
+import { buildTokenCountExample } from '@/lib/token-count'
 
 import {
   buildRateLimits,
@@ -483,10 +484,9 @@ function CodeSamplesSection(props: {
   }, [endpointType, endpoints])
 
   const tokenCountSamples = useMemo(() => {
-    return (props.model.native_token_count_paths ?? []).map((path) => ({
-      path: replaceModelInPath(path, props.model.model_name || ''),
-      method: 'POST',
-    }))
+    return (props.model.native_token_count_paths ?? []).map((path) =>
+      replaceModelInPath(path, encodeURIComponent(props.model.model_name || ''))
+    )
   }, [props.model])
 
   if (endpoints.length === 0 || !activeEndpoint) {
@@ -549,15 +549,29 @@ function CodeSamplesSection(props: {
             {t('Native token counting paths')}
           </p>
           <div className='mt-2 flex flex-wrap gap-2'>
-            {tokenCountSamples.map((sample) => (
-              <code
-                key={sample.path}
-                className='bg-muted rounded px-2 py-1 font-mono text-[11px]'
-              >
-                {sample.method} {sample.path}
-              </code>
+            {tokenCountSamples.map((path) => (
+              <details key={path} className='bg-muted w-full rounded-md p-2'>
+                <summary className='cursor-pointer font-mono text-xs break-all'>
+                  POST {path}
+                </summary>
+                <div className='mt-2'>
+                  <CodeBlock
+                    code={buildTokenCountExample(
+                      baseUrl,
+                      props.model.model_name || '',
+                      path
+                    )}
+                    language='bash'
+                  >
+                    <CodeBlockCopyButton />
+                  </CodeBlock>
+                </div>
+              </details>
             ))}
           </div>
+          <p className='text-muted-foreground mt-2 text-xs'>
+            {t('Set YUCORE_API_KEY to this key before running the example.')}
+          </p>
         </div>
       )}
 

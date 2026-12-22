@@ -60,6 +60,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import { resolvePublicAddresses } from '@/lib/public-addresses'
 import { cn } from '@/lib/utils'
 
 import { createApiKey, updateApiKey, getApiKey } from '../api'
@@ -80,6 +81,7 @@ import {
   ApiKeyGroupCombobox,
   type ApiKeyGroupOption,
 } from './api-key-group-combobox'
+import { ApiKeyTokenCount } from './api-key-token-count'
 import { useApiKeys } from './api-keys-provider'
 
 import './api-key-editor.css'
@@ -283,6 +285,7 @@ export function ApiKeyEditorDialog({
   }
   const selectedGroup = form.watch('group')
   const unlimitedQuota = form.watch('unlimited_quota')
+  const { dirtyFields } = form.formState
 
   return (
     <Dialog
@@ -584,6 +587,17 @@ export function ApiKeyEditorDialog({
                   )}
                 />
               </SideDrawerSection>
+
+              {keyId !== undefined && (
+                <ApiKeyTokenCount
+                  key={keyId}
+                  keyId={keyId}
+                  baseURL={resolvePublicAddresses(status).apiAddress}
+                  hasUnsavedAccessChanges={
+                    !!dirtyFields.group || !!dirtyFields.model_limits
+                  }
+                />
+              )}
 
               <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
                 <SideDrawerSection>

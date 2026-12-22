@@ -26,6 +26,7 @@ import type {
   SearchApiKeysParams,
   ApiKeyFormData,
   GroupAvailabilityResponse,
+  TokenCountEndpoint,
 } from './types'
 
 // ============================================================================
@@ -59,6 +60,16 @@ export async function searchApiKeys(
 export async function getApiKey(id: number): Promise<ApiResponse<ApiKey>> {
   const res = await api.get(`/api/token/${id}`)
   return res.data
+}
+
+export async function getTokenCountEndpoints(
+  id: number
+): Promise<TokenCountEndpoint[]> {
+  const { data } = await api.get<ApiResponse<TokenCountEndpoint[]>>(
+    `/api/token/${id}/token-count-endpoints`
+  )
+  if (!data.success || !data.data) throw new Error(data.message)
+  return data.data
 }
 
 // Create a new API key

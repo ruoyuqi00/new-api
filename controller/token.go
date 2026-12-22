@@ -3,13 +3,17 @@ package controller
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 )
@@ -81,6 +85,84 @@ func GetToken(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, buildMaskedTokenResponse(token))
+}
+
+func GetTokenCountEndpoints(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	userID := c.GetInt("id")
+	token, err := model.GetTokenByIds(id, userID)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	userGroup, err := model.GetUserGroup(userID, false)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	type endpoint struct {
+		Model string `json:"model"`
+		Path  string `json:"path"`
+	}
+	endpoints := make([]endpoint, 0)
+	if token.Status != common.TokenStatusEnabled ||
+		(token.ExpiredTime != -1 && token.ExpiredTime < common.GetTimestamp()) ||
+		(!token.UnlimitedQuota && token.RemainQuota <= 0) {
+		common.ApiSuccess(c, endpoints)
+		return
+	}
+	group := userGroup
+	if token.Group != "" {
+		group = token.Group
+		if !service.GroupInUserUsableGroups(userGroup, group) ||
+			(group != "auto" && !ratio_setting.ContainsGroupRatio(group)) {
+			common.ApiSuccess(c, endpoints)
+			return
+		}
+	}
+	groups := []string{group}
+	if group == "auto" {
+		groups = service.GetUserAutoGroup(userGroup)
+	}
+	abilities, err := model.GetActiveAbilitiesForGroups(groups)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	modelLimits := token.GetModelLimitsMap()
+	seen := make(map[endpoint]struct{})
+	for _, ability := range abilities {
+		if token.ModelLimitsEnabled && !modelLimits[ratio_setting.FormatMatchingModelName(ability.Model)] {
+			continue
+		}
+		path := ability.NativeTokenCountPath()
+		if path == "" || ability.Model == "" {
+			continue
+		}
+		if strings.Contains(path, "{model}") {
+			if strings.ContainsAny(ability.Model, "/:") {
+				continue
+			}
+			path = strings.Replace(path, "{model}", url.PathEscape(ability.Model), 1)
+		}
+		current := endpoint{Model: ability.Model, Path: path}
+		if _, exists := seen[current]; !exists {
+			seen[current] = struct{}{}
+			endpoints = append(endpoints, current)
+		}
+	}
+	slices.SortFunc(endpoints, func(a, b endpoint) int {
+		if cmp := strings.Compare(a.Model, b.Model); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	common.ApiSuccess(c, endpoints)
 }
 
 func GetTokenKey(c *gin.Context) {

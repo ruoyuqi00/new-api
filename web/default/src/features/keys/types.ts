@@ -50,6 +50,11 @@ export const apiKeySchema = z.object({
 
 export type ApiKey = z.infer<typeof apiKeySchema>
 
+export type TokenCountEndpoint = {
+  model: string
+  path: string
+}
+
 // ============================================================================
 // API Request/Response Types
 // ============================================================================
