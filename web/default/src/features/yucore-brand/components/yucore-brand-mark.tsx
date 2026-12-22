@@ -35,7 +35,7 @@ export function YucoreBrandMark(props: YucoreBrandMarkProps) {
     <span className={cn('inline-flex items-center gap-2.5', props.className)}>
       <span className={cn('relative size-9 shrink-0', props.emblemClassName)}>
         <img
-          src='/yucore/yucore-seal-192.png'
+          src='/static/yucore-brand/yucore-seal-192.png'
           className='size-full'
           width={36}
           height={36}

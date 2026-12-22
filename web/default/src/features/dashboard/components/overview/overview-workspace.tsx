@@ -47,8 +47,8 @@ export function OverviewWorkspace(props: OverviewWorkspaceProps) {
   const { resolvedTheme } = useTheme()
   const landscape =
     resolvedTheme === 'dark'
-      ? '/yucore/ink-river-landscape-dark.webp'
-      : '/yucore/ink-river-landscape.webp'
+      ? '/static/yucore-brand/ink-river-landscape-dark.webp'
+      : '/static/yucore-brand/ink-river-landscape.webp'
   const metrics = [
     {
       label: t('Requests'),

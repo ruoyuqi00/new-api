@@ -58,9 +58,10 @@ export function HostAuditPanel() {
   const query = useQuery({
     queryKey: ['system-info', 'host-audit'],
     queryFn: getHostAuditSnapshot,
-    refetchInterval: 60_000,
+    refetchInterval: (query) => (query.state.data === null ? false : 60_000),
   })
   const snapshot = query.data
+  if (snapshot === null) return null
   const events = snapshot?.events ?? []
   const filtered = events
     .map((event, index) => ({ event, index }))

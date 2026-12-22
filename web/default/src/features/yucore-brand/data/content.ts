@@ -40,7 +40,7 @@ export const YUCORE_STUDIO_NAME = 'YuCore Studio'
 // Li River photograph by Sergio Li, color graded for YuCore.
 // https://unsplash.com/photos/aQlWS8hsyPI
 export const yucoreStudioPreviewImage = {
-  src: '/yucore/li-river-studio-preview.webp',
+  src: '/static/yucore-brand/li-river-studio-preview.webp',
   width: 1320,
   height: 880,
 }

@@ -22,7 +22,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 // System Configuration Defaults
 export const DEFAULT_SYSTEM_NAME = 'YuCore AI'
-export const DEFAULT_LOGO = '/yucore/yucore-seal-192.png'
+export const DEFAULT_LOGO = '/static/yucore-brand/yucore-seal-192.png'
 
 // LocalStorage Keys
 export const STORAGE_KEYS = {

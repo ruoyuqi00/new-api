@@ -35,8 +35,8 @@ export function AuthLayout(props: AuthLayoutProps) {
   const { resolvedTheme } = useTheme()
   const landscape =
     resolvedTheme === 'dark'
-      ? '/yucore/ink-river-landscape-dark'
-      : '/yucore/ink-river-landscape'
+      ? '/static/yucore-brand/ink-river-landscape-dark'
+      : '/static/yucore-brand/ink-river-landscape'
 
   useEffect(() => {
     const previousTitle = document.title

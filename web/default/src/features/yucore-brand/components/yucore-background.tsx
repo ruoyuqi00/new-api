@@ -27,10 +27,10 @@ export function YucoreBackground({ tone = 'reading' }: YucoreBackgroundProps) {
     <picture className='yucore-landscape' data-tone={tone} aria-hidden='true'>
       <source
         media='(max-width: 640px) and (orientation: portrait)'
-        srcSet='/yucore/jade-horizon-mist-portrait.webp'
+        srcSet='/static/yucore-brand/jade-horizon-mist-portrait.webp'
       />
       <img
-        src='/yucore/jade-horizon-mist.webp'
+        src='/static/yucore-brand/jade-horizon-mist.webp'
         alt=''
         decoding='async'
         fetchPriority={tone === 'hero' ? 'high' : 'auto'}

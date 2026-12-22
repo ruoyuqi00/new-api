@@ -29,7 +29,13 @@ export async function listSystemInstances() {
 
 export async function getHostAuditSnapshot() {
   const res = await api.get<{ success: true; data: HostAuditSnapshot }>(
-    '/api/system-info/host-audit'
+    '/api/system-info/host-audit',
+    {
+      skipBusinessError: true,
+      validateStatus: (status) => status === 200 || status === 404,
+    }
   )
+  if (res.status === 404) return null
+  if (!res.data.success) throw new Error('Host audit snapshot request failed')
   return res.data.data
 }

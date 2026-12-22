@@ -63,8 +63,8 @@ export function Pricing() {
   const { resolvedTheme } = useTheme()
   const landscape =
     resolvedTheme === 'dark'
-      ? '/yucore/ink-river-landscape-dark'
-      : '/yucore/ink-river-landscape'
+      ? '/static/yucore-brand/ink-river-landscape-dark'
+      : '/static/yucore-brand/ink-river-landscape'
   const [selectedModelName, setSelectedModelName] = useState<string | null>(
     null
   )

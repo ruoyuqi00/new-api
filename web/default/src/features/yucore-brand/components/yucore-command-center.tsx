@@ -45,7 +45,7 @@ const scenes = [
 ] as const
 
 const mediaScenes = {
-  image: { src: '/yucore/jade-horizon.webp', width: 1672, height: 941 },
+  image: { src: '/static/yucore-brand/jade-horizon.webp', width: 1672, height: 941 },
   video: yucoreStudioPreviewImage,
 }
 
@@ -99,11 +99,11 @@ export function YucoreCommandCenter(props: { active: boolean }) {
       >
         <picture className='yucore-paper-landscape'>
           <source
-            srcSet={`/yucore/${landscape}-small.webp`}
+            srcSet={`/static/yucore-brand/${landscape}-small.webp`}
             media='(max-width: 720px)'
           />
           <img
-            src={`/yucore/${landscape}.webp`}
+            src={`/static/yucore-brand/${landscape}.webp`}
             width={1280}
             height={780}
             alt=''
