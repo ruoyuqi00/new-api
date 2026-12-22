@@ -189,9 +189,9 @@ For commercial licensing, please contact support@quantumnous.com
   position: relative;
 }
 
-.yucore-section-page > div:last-child {
-  border-color: rgb(190 242 255 / 0.08);
-  background: rgb(4 10 15 / 0.46);
+.yucore-section-footer {
+  border-color: var(--paper-rule);
+  background: var(--paper-panel);
 }
 
 .yucore-model-radar {
