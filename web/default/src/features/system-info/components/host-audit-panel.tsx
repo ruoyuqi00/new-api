@@ -42,6 +42,7 @@ import { formatTimestampToDate } from '@/lib/format'
 
 import { getHostAuditSnapshot } from '../api'
 import type { HostAuditKind } from '../types'
+import { HostAuditLogins } from './host-audit-logins'
 
 const eventLabels = {
   ssh_success: 'SSH login succeeded',
@@ -50,6 +51,7 @@ const eventLabels = {
   unban: 'Fail2ban unban',
 } as const satisfies Record<HostAuditKind, string>
 const pageSize = 15
+const permanentFirewallSource = 'firewall:permanent'
 
 export function HostAuditPanel() {
   const { t } = useTranslation()
@@ -63,9 +65,18 @@ export function HostAuditPanel() {
   const snapshot = query.data
   if (snapshot === null) return null
   const events = snapshot?.events ?? []
+  const historyEnabled = snapshot?.login_history_enabled
+  const permanentBlocks = events.filter(
+    (event) => event.kind === 'ban' && event.jail === permanentFirewallSource
+  )
   const filtered = events
     .map((event, index) => ({ event, index }))
-    .filter(({ event }) => filter === 'all' || event.kind === filter)
+    .filter(
+      ({ event }) =>
+        event.jail !== permanentFirewallSource &&
+        (!historyEnabled || event.kind === 'ban' || event.kind === 'unban') &&
+        (filter === 'all' || event.kind === filter)
+    )
   const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1)
   const currentPage = Math.min(page, lastPage)
   const visible = filtered.slice(
@@ -143,6 +154,7 @@ export function HostAuditPanel() {
                 <Badge variant='outline'>{t('Audit snapshot is stale')}</Badge>
               )}
             </div>
+            {historyEnabled && <HostAuditLogins />}
             <label className='flex w-fit flex-wrap items-center gap-2 text-sm'>
               {t('Event type')}
               <select
@@ -154,11 +166,16 @@ export function HostAuditPanel() {
                 }}
               >
                 <option value='all'>{t('All events')}</option>
-                {Object.entries(eventLabels).map(([kind, label]) => (
-                  <option key={kind} value={kind}>
-                    {t(label)}
-                  </option>
-                ))}
+                {Object.entries(eventLabels)
+                  .filter(
+                    ([kind]) =>
+                      !historyEnabled || kind === 'ban' || kind === 'unban'
+                  )
+                  .map(([kind, label]) => (
+                    <option key={kind} value={kind}>
+                      {t(label)}
+                    </option>
+                  ))}
               </select>
             </label>
             {visible.length === 0 ? (
@@ -227,6 +244,25 @@ export function HostAuditPanel() {
                   {t('Next')}
                 </Button>
               </div>
+            )}
+            {permanentBlocks.length > 0 && (
+              <section aria-labelledby='permanent-firewall-blocks'>
+                <h3
+                  id='permanent-firewall-blocks'
+                  className='mb-2 text-sm font-medium'
+                >
+                  {t('Permanent firewall blocks')} ({permanentBlocks.length})
+                </h3>
+                <ul className='flex flex-wrap gap-2'>
+                  {permanentBlocks.map((event) => (
+                    <li key={event.ip}>
+                      <Badge variant='outline' className='font-mono'>
+                        {event.ip}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </>
         )}

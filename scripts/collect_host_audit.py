@@ -24,6 +24,8 @@ WINDOW_DAYS = 7
 EVENTS_PER_SOURCE = 200
 JOURNAL_LINES = 6000
 FILE_TAIL_BYTES = 2 * 1024 * 1024
+# The colon distinguishes a current firewall block from a Fail2ban jail name.
+PERMANENT_FIREWALL_SOURCE = "firewall:permanent"
 
 
 def journal_rows(filters):
@@ -128,6 +130,34 @@ def collect_events(read_events, cutoff):
         return "unavailable", []
 
 
+def permanent_firewall_ips():
+    addresses = set()
+    try:
+        ruleset = subprocess.run(
+            ["/usr/sbin/nft", "-j", "list", "table", "inet", "yuapi_incident_ip_blocks"],
+            check=True, capture_output=True, text=True, timeout=3,
+        )
+        for entry in json.loads(ruleset.stdout)["nftables"]:
+            block_set = entry.get("set", {})
+            if block_set.get("name") == "blocked_ipv4" and block_set.get("type") == "ipv4_addr":
+                for value in block_set.get("elem", []):
+                    if isinstance(value, str) and (address := normalized_ip(value)):
+                        addresses.add(address)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        pass
+    try:
+        subprocess.run(
+            ["/usr/sbin/iptables", "-w", "2", "-t", "raw", "-C", "PREROUTING",
+             "-s", "77.239.124.66/32", "-m", "comment",
+             "--comment", "yuapi-manual-ip-block-77-239-124-66", "-j", "DROP"],
+            check=True, capture_output=True, timeout=3,
+        )
+        addresses.add("77.239.124.66")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return sorted(addresses, key=ipaddress.IPv4Address)
+
+
 def write_snapshot(output, snapshot):
     temporary_path = None
     try:
@@ -162,11 +192,19 @@ def main():
             yield from fail2ban_file_rows(options.fail2ban_log)
 
     fail2ban_status, bans = collect_events(lambda: fail2ban_events(fail2ban_rows(), options.jail), cutoff)
+    collected_at = int(datetime.now(timezone.utc).timestamp())
+    available = 2 * EVENTS_PER_SOURCE - len(ssh) - len(bans)
+    # Carry current blocks in the existing root-only snapshot. The UI presents
+    # these rows separately; collected_at is not the time the block was added.
+    current_blocks = [
+        {"timestamp": collected_at, "kind": "ban", "jail": PERMANENT_FIREWALL_SOURCE, "ip": ip}
+        for ip in permanent_firewall_ips()[:available]
+    ]
     write_snapshot(options.output, {
-        "collected_at": int(datetime.now(timezone.utc).timestamp()),
+        "collected_at": collected_at,
         "ssh": ssh_status,
         "fail2ban": fail2ban_status,
-        "events": sorted(ssh + bans, key=lambda event: event["timestamp"], reverse=True),
+        "events": sorted(ssh + bans + current_blocks, key=lambda event: event["timestamp"], reverse=True),
     })
 
 

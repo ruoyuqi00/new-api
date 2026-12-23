@@ -29,11 +29,12 @@ type HostAuditEvent struct {
 }
 
 type HostAuditSnapshot struct {
-	State       string           `json:"state"`
-	CollectedAt int64            `json:"collected_at,omitempty"`
-	SSH         string           `json:"ssh,omitempty"`
-	Fail2ban    string           `json:"fail2ban,omitempty"`
-	Events      []HostAuditEvent `json:"events"`
+	LoginHistoryEnabled bool             `json:"login_history_enabled,omitempty"`
+	State               string           `json:"state"`
+	CollectedAt         int64            `json:"collected_at,omitempty"`
+	SSH                 string           `json:"ssh,omitempty"`
+	Fail2ban            string           `json:"fail2ban,omitempty"`
+	Events              []HostAuditEvent `json:"events"`
 }
 
 func ReadHostAuditSnapshot(path string) (HostAuditSnapshot, error) {

@@ -414,6 +414,8 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			systemInfoRoute.GET("/instances", controller.ListSystemInstances)
 			systemInfoRoute.GET("/host-audit", controller.GetHostAuditSnapshot)
+			systemInfoRoute.GET("/host-audit/logins", controller.ListHostAuditHistory)
+			systemInfoRoute.POST("/host-audit/logins/cleanup", controller.CleanHostAuditHistory)
 		}
 
 		dataRoute := apiRouter.Group("/data")

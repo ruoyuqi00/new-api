@@ -95,5 +95,13 @@ export type HostAuditSnapshot = {
   collected_at?: number
   ssh?: 'ok' | 'unavailable'
   fail2ban?: 'ok' | 'unavailable'
+  login_history_enabled?: boolean
   events: HostAuditEvent[]
+}
+
+export type HostAuditHistory = {
+  days: string[]
+  day: string
+  events: (HostAuditEvent & { id: string; authentication?: string })[]
+  total: number
 }

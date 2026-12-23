@@ -18,7 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { HostAuditSnapshot, SystemInstanceListResponse } from './types'
+import type {
+  HostAuditHistory,
+  HostAuditSnapshot,
+  SystemInstanceListResponse,
+} from './types'
 
 export async function listSystemInstances() {
   const res = await api.get<SystemInstanceListResponse>(
@@ -38,4 +42,32 @@ export async function getHostAuditSnapshot() {
   if (res.status === 404) return null
   if (!res.data.success) throw new Error('Host audit snapshot request failed')
   return res.data.data
+}
+
+export async function getHostAuditHistory(params: {
+  day: string
+  kind: string
+  ip: string
+  page: number
+}) {
+  const res = await api.get<{ success: boolean; data: HostAuditHistory }>(
+    '/api/system-info/host-audit/logins',
+    {
+      params,
+      skipBusinessError: true,
+      validateStatus: (status) => [200, 400, 404].includes(status),
+    }
+  )
+  if (res.status === 404) return null
+  if (!res.data.success) throw new Error('Host audit history request failed')
+  return res.data.data
+}
+
+export async function cleanupHostAuditHistory(before: string) {
+  const res = await api.post<{ success: boolean }>(
+    '/api/system-info/host-audit/logins/cleanup',
+    { before },
+    { skipBusinessError: true }
+  )
+  if (!res.data.success) throw new Error('Host audit cleanup failed')
 }
