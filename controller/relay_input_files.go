@@ -1,13 +1,14 @@
 package controller
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -56,35 +57,62 @@ func RelayInputFiles(c *gin.Context) {
 
 	id := c.Param("id")
 	if id == "" && c.Request.Method == http.MethodPost {
-		name, body, err := readRelayInputFileUpload(c)
+		spool, err := os.CreateTemp("", "yuapi-relay-file-upload-*")
+		if err != nil {
+			storageError()
+			return
+		}
+		defer func() { _ = spool.Close(); _ = os.Remove(spool.Name()) }()
+		uploads, err := readRelayInputFileUpload(c, spool)
 		if err != nil {
 			var maxBody *http.MaxBytesError
 			if errors.As(err, &maxBody) {
-				fail(http.StatusRequestEntityTooLarge, "file_too_large", "input files are limited to 1 MiB")
+				fail(http.StatusRequestEntityTooLarge, "file_too_large", "the total upload must not exceed 64 MiB")
 			} else {
 				fail(http.StatusBadRequest, "invalid_file", err.Error())
 			}
 			return
 		}
-		file, err := model.CreateRelayInputFile(ctx, owner, name, body)
+		files, err := model.CreateRelayInputFiles(ctx, owner, uploads)
 		if errors.Is(err, model.ErrRelayInputFileLimit) {
-			fail(http.StatusTooManyRequests, "file_storage_limit", "delete a file before uploading again; accounts can hold up to eight input files")
+			fail(http.StatusTooManyRequests, "file_storage_limit", "active input files across the account must not exceed 64 MiB")
 			return
 		}
 		if err != nil {
 			storageError()
 			return
 		}
-		c.JSON(http.StatusOK, relayInputFileMetadata(*file))
+		if len(files) == 1 {
+			c.JSON(http.StatusOK, relayInputFileMetadata(files[0]))
+			return
+		}
+		output := make([]relayInputFileResponse, 0, len(files))
+		for _, file := range files {
+			output = append(output, relayInputFileMetadata(file))
+		}
+		c.JSON(http.StatusOK, gin.H{"object": "list", "data": output, "has_more": false})
 		return
 	}
 	if id == "" {
-		files, err := owner.List(ctx)
-		if err != nil {
-			storageError()
+		limit, err := strconv.Atoi(c.DefaultQuery("limit", "10000"))
+		order := c.DefaultQuery("order", "desc")
+		if err != nil || limit < 1 || limit > 10000 || (order != "asc" && order != "desc") {
+			fail(http.StatusBadRequest, "invalid_request", "invalid file list order or limit")
 			return
 		}
-		listRelayInputFiles(c, files)
+		var files []model.RelayInputFile
+		if purpose := c.Query("purpose"); purpose == "" || purpose == relayInputFilePurpose {
+			files, err = owner.List(ctx, order, limit, c.Query("after"))
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				notFound()
+				return
+			}
+			if err != nil {
+				storageError()
+				return
+			}
+		}
+		listRelayInputFiles(c, files, limit)
 		return
 	}
 	if !model.IsRelayInputFileID(id) {
@@ -103,7 +131,27 @@ func RelayInputFiles(c *gin.Context) {
 		return
 	}
 	download := strings.HasSuffix(c.FullPath(), "/content")
-	file, err := owner.Get(ctx, id, download)
+	if download {
+		err := owner.CopyContent(ctx, id, func(file *model.RelayInputFile) (io.Writer, error) {
+			c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Filename}))
+			c.Header("Content-Type", "application/octet-stream")
+			c.Header("Content-Length", strconv.Itoa(file.Size))
+			c.Header("X-Content-Type-Options", "nosniff")
+			return c.Writer, nil
+		})
+		if err == nil || c.Writer.Written() {
+			return
+		}
+		c.Writer.Header().Del("Content-Length")
+		c.Writer.Header().Del("Content-Disposition")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			notFound()
+		} else {
+			storageError()
+		}
+		return
+	}
+	file, err := owner.Get(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		notFound()
 		return
@@ -112,36 +160,10 @@ func RelayInputFiles(c *gin.Context) {
 		storageError()
 		return
 	}
-	if download {
-		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Filename}))
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Data(http.StatusOK, "application/octet-stream", file.Content)
-		return
-	}
 	c.JSON(http.StatusOK, relayInputFileMetadata(*file))
 }
 
-func listRelayInputFiles(c *gin.Context, files []model.RelayInputFile) {
-	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10000"))
-	order := c.DefaultQuery("order", "desc")
-	if err != nil || limit < 1 || limit > 10000 || (order != "asc" && order != "desc") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"message": "invalid file list order or limit", "type": "invalid_request_error", "code": "invalid_request"}})
-		return
-	}
-	if order == "asc" {
-		slices.Reverse(files)
-	}
-	if after := c.Query("after"); after != "" {
-		position := slices.IndexFunc(files, func(file model.RelayInputFile) bool { return file.ID == after })
-		if position == -1 {
-			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"message": "file not found", "type": "invalid_request_error", "code": "file_not_found"}})
-			return
-		}
-		files = files[position+1:]
-	}
-	if purpose := c.Query("purpose"); purpose != "" && purpose != relayInputFilePurpose {
-		files = nil
-	}
+func listRelayInputFiles(c *gin.Context, files []model.RelayInputFile, limit int) {
 	count := min(len(files), limit)
 	output := make([]relayInputFileResponse, 0, count)
 	for _, file := range files[:count] {
@@ -155,15 +177,16 @@ func listRelayInputFiles(c *gin.Context, files []model.RelayInputFile) {
 	c.JSON(http.StatusOK, result)
 }
 
-func readRelayInputFileUpload(c *gin.Context) (string, []byte, error) {
-	const maxEnvelopeBytes = model.MaxRelayInputFileBytes + (64 << 10)
+func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInputFileUpload, error) {
+	const maxEnvelopeBytes = model.MaxRelayInputUploadBytes + (1 << 20)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxEnvelopeBytes)
 	reader, err := c.Request.MultipartReader()
 	if err != nil {
-		return "", nil, errors.New("expected a multipart form with file and purpose")
+		return nil, errors.New("expected a multipart form with file and purpose")
 	}
-	var name, purpose string
-	var content []byte
+	var purpose string
+	var uploads []model.RelayInputFileUpload
+	var total int64
 	seenPurpose := false
 	for {
 		part, err := reader.NextPart()
@@ -174,54 +197,81 @@ func readRelayInputFileUpload(c *gin.Context) (string, []byte, error) {
 			// Multipart errors can include a boundary or unexpected input.
 			var maxBody *http.MaxBytesError
 			if errors.As(err, &maxBody) {
-				return "", nil, err
+				return nil, err
 			}
-			return "", nil, errors.New("invalid multipart input")
+			return nil, errors.New("invalid multipart input")
 		}
 		switch part.FormName() {
 		case "purpose":
 			if seenPurpose || part.FileName() != "" {
-				return "", nil, errors.New("expected exactly one purpose")
+				return nil, errors.New("expected exactly one purpose")
 			}
 			raw, err := io.ReadAll(io.LimitReader(part, 65))
 			if err != nil || len(raw) > 64 {
-				return "", nil, errors.New("invalid file purpose")
+				return nil, errors.New("invalid file purpose")
 			}
 			purpose = string(raw)
 			seenPurpose = true
 		case "file":
-			if name != "" || part.FileName() == "" {
-				return "", nil, errors.New("expected exactly one file")
+			if part.FileName() == "" {
+				return nil, errors.New("input file is missing a filename")
 			}
-			name = path.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
-			switch strings.ToLower(path.Ext(name)) {
-			case ".txt", ".md", ".csv", ".json":
+			name := path.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
+			extension := strings.ToLower(path.Ext(name))
+			switch extension {
+			case ".txt", ".md", ".csv", ".json", ".pdf":
 			default:
-				return "", nil, errors.New("supported file extensions are .txt, .md, .csv and .json")
+				return nil, errors.New("supported file extensions are .txt, .md, .csv, .json and .pdf")
 			}
 			if len(name) > 255 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
-				return "", nil, errors.New("invalid filename")
+				return nil, errors.New("invalid filename")
 			}
-			content, err = io.ReadAll(io.LimitReader(part, model.MaxRelayInputFileBytes+1))
+			remaining := model.MaxRelayInputUploadBytes - total
+			size, err := io.Copy(spool, io.LimitReader(part, remaining+1))
 			if err != nil {
 				var maxBody *http.MaxBytesError
 				if errors.As(err, &maxBody) {
-					return "", nil, err
+					return nil, err
 				}
-				return "", nil, errors.New("could not read uploaded input file")
+				return nil, errors.New("could not read uploaded input file")
 			}
-			if len(content) > model.MaxRelayInputFileBytes {
-				return "", nil, &http.MaxBytesError{Limit: model.MaxRelayInputFileBytes}
+			if size > remaining {
+				return nil, &http.MaxBytesError{Limit: model.MaxRelayInputUploadBytes}
 			}
-			if len(content) == 0 || !utf8.Valid(content) || bytes.ContainsRune(content, 0) {
-				return "", nil, errors.New("input files must contain non-empty UTF-8 text")
+			if size == 0 {
+				return nil, errors.New("input files must not be empty")
 			}
+			if err := validateRelayInputFile(io.NewSectionReader(spool, total, size), extension); err != nil {
+				return nil, err
+			}
+			uploads = append(uploads, model.RelayInputFileUpload{Filename: name, Size: int(size), Reader: io.NewSectionReader(spool, total, size)})
+			total += size
 		default:
-			return "", nil, errors.New("only file and purpose form fields are supported")
+			return nil, errors.New("only file and purpose form fields are supported")
 		}
 	}
-	if name == "" || purpose != relayInputFilePurpose {
-		return "", nil, errors.New("a file and purpose=user_data are required")
+	if len(uploads) == 0 || purpose != relayInputFilePurpose {
+		return nil, errors.New("a file and purpose=user_data are required")
 	}
-	return name, content, nil
+	return uploads, nil
+}
+
+func validateRelayInputFile(input io.Reader, extension string) error {
+	if extension == ".pdf" {
+		var header [5]byte
+		if _, err := io.ReadFull(input, header[:]); err != nil || !bytes.HasPrefix(header[:], []byte("%PDF-")) {
+			return errors.New("invalid PDF header")
+		}
+		return nil
+	}
+	reader := bufio.NewReader(input)
+	for {
+		value, size, err := reader.ReadRune()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil || value == 0 || (value == utf8.RuneError && size == 1) {
+			return errors.New("input files must contain valid UTF-8 text")
+		}
+	}
 }

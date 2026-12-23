@@ -30,7 +30,7 @@ import (
 func TestRelayInputFilesLifecycleAndResponsesOwnership(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, i18n.Init())
-	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.RelayInputFile{}, &model.AccountPool{}, &model.ChannelAccountPoolBinding{}))
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.RelayInputFile{}, &model.RelayInputFileChunk{}, &model.AccountPool{}, &model.ChannelAccountPoolBinding{}))
 	restoreRelayInputModerationGlobals(t)
 	common.MemoryCacheEnabled = false
 	common.BatchUpdateEnabled = false
@@ -121,7 +121,37 @@ func TestRelayInputFilesLifecycleAndResponsesOwnership(t *testing.T) {
 	require.Equal(t, http.StatusNotImplemented, upload("notes.txt", content).Code)
 	t.Setenv("RELAY_INPUT_FILE_GROUPS", "default")
 	require.Equal(t, http.StatusBadRequest, upload("not-text.pdf", content).Code)
-	require.Equal(t, http.StatusRequestEntityTooLarge, upload("too-large.txt", strings.Repeat("a", model.MaxRelayInputFileBytes+1)).Code)
+	large := upload("large.txt", strings.Repeat("a", (1<<20)+17))
+	require.Equal(t, http.StatusOK, large.Code, large.Body.String())
+	largeID := gjson.Get(large.Body.String(), "id").Str
+	fullBytes := do(http.MethodGet, "/v1/files/"+largeID+"/content", ownerKey, "", nil)
+	require.Equal(t, http.StatusOK, fullBytes.Code, fullBytes.Body.String())
+	assert.Equal(t, (1<<20)+17, fullBytes.Body.Len())
+	require.Equal(t, http.StatusOK, do(http.MethodDelete, "/v1/files/"+largeID, ownerKey, "", nil).Code)
+
+	var batchBody bytes.Buffer
+	batchForm := multipart.NewWriter(&batchBody)
+	for _, item := range []struct{ filename, data string }{
+		{"index.csv", "id,title\n1,Document"},
+		{"document.pdf", "%PDF-1.4\nsample upload"},
+	} {
+		part, err := batchForm.CreateFormFile("file", item.filename)
+		require.NoError(t, err)
+		_, err = io.WriteString(part, item.data)
+		require.NoError(t, err)
+	}
+	require.NoError(t, batchForm.WriteField("purpose", "user_data"))
+	require.NoError(t, batchForm.Close())
+	batch := do(http.MethodPost, "/v1/files", ownerKey, batchForm.FormDataContentType(), &batchBody)
+	require.Equal(t, http.StatusOK, batch.Code, batch.Body.String())
+	assert.Equal(t, "list", gjson.Get(batch.Body.String(), "object").Str)
+	entries := gjson.Get(batch.Body.String(), "data").Array()
+	require.Len(t, entries, 2)
+	assert.Equal(t, "index.csv", entries[0].Get("filename").Str)
+	assert.Equal(t, "document.pdf", entries[1].Get("filename").Str)
+	for _, entry := range entries {
+		require.Equal(t, http.StatusOK, do(http.MethodDelete, "/v1/files/"+entry.Get("id").Str, ownerKey, "", nil).Code)
+	}
 
 	response := upload("notes.txt", content)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())

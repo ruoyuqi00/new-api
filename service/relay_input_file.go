@@ -1,6 +1,13 @@
 package service
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -9,6 +16,82 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
 )
+
+const maxRelayPDFTextBytes = 4 << 20
+
+var (
+	ErrRelayPDFUnavailable = errors.New("PDF text extraction is temporarily unavailable")
+	ErrRelayPDFTextLimit   = errors.New("the PDF text is too large for one model request")
+	ErrRelayPDFInvalid     = errors.New("the PDF could not be read or has no searchable text")
+	relayPDFSlots          = make(chan struct{}, 2)
+)
+
+type relayPDFText struct {
+	buffer   bytes.Buffer
+	tooLarge bool
+}
+
+func (out *relayPDFText) Write(data []byte) (int, error) {
+	if len(data) > maxRelayPDFTextBytes-out.buffer.Len() {
+		out.tooLarge = true
+		return 0, ErrRelayPDFTextLimit
+	}
+	return out.buffer.Write(data)
+}
+
+// ExtractRelayPDFText runs an isolated, bounded Poppler process. It handles
+// the text layer of PDFs without executing their embedded content.
+func ExtractRelayPDFText(ctx context.Context, input io.Reader) ([]byte, error) {
+	select {
+	case relayPDFSlots <- struct{}{}:
+		defer func() { <-relayPDFSlots }()
+	default:
+		return nil, ErrRelayPDFUnavailable
+	}
+	pdftotext, err := exec.LookPath("pdftotext")
+	if err != nil {
+		return nil, ErrRelayPDFUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	args := []string{"-enc", "UTF-8", "-nopgbrk", "-", "-"}
+	executable := pdftotext
+	if runtime.GOOS == "linux" {
+		executable, err = exec.LookPath("prlimit")
+		if err != nil {
+			return nil, ErrRelayPDFUnavailable
+		}
+		args = append([]string{"--as=536870912", "--cpu=8", "--core=0", "--", pdftotext}, args...)
+		if os.Geteuid() == 0 {
+			setpriv, err := exec.LookPath("setpriv")
+			if err != nil {
+				return nil, ErrRelayPDFUnavailable
+			}
+			args = append([]string{"--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", "--", executable}, args...)
+			executable = setpriv
+		}
+	}
+	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd.Stdin = input
+	cmd.WaitDelay = time.Second
+	cmd.Env = []string{"LANG=C.UTF-8"}
+	var output relayPDFText
+	cmd.Stdout = &output
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, ErrRelayPDFTextLimit) || output.tooLarge {
+			return nil, ErrRelayPDFTextLimit
+		}
+		if ctx.Err() != nil {
+			return nil, ErrRelayPDFUnavailable
+		}
+		return nil, ErrRelayPDFInvalid
+	}
+	text := bytes.TrimSpace(output.buffer.Bytes())
+	if len(text) == 0 {
+		return nil, ErrRelayPDFInvalid
+	}
+	return text, nil
+}
 
 func RelayInputFileOwner(c *gin.Context) (model.RelayInputFileOwner, bool) {
 	owner := model.RelayInputFileOwner{

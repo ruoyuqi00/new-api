@@ -249,7 +249,7 @@
       "post": {
         "summary": "预估 Responses 输入 Token",
         "tags": ["OpenAI格式(Responses)"],
-        "description": "按 Key 分组选择已开启原生 Token 计数的 OpenAI 兼容渠道。发送内联 input。已启用临时输入文件的 Key 可在 user 消息中引用自己通过 /v1/files 上传的文本。previous_response_id、conversation 和远程 prompt 引用暂不可用。返回上游原始计数，不产生本平台生成扣费。",
+        "description": "按 Key 分组选择已开启原生 Token 计数的 OpenAI 兼容渠道。发送内联 input。已启用临时输入文件的 Key 可在 user 消息中引用自己通过 /v1/files 上传的文本或带文本层的 PDF，按展开后的文本计数。previous_response_id、conversation 和远程 prompt 引用暂不可用。返回上游原始计数，不产生本平台生成扣费。",
         "security": [{ "BearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -282,7 +282,7 @@
       "post": {
         "summary": "创建响应 (OpenAI Responses API)",
         "deprecated": false,
-        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给对该模型声明支持相应工具的 OpenAI 协议渠道。同一请求的多个工具必须由同一渠道支持。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。支持临时输入文件的分组可以通过 /v1/files 上传文本，使用同一 Key 在 user 消息中传入 input_file.file_id。网关将文件展开为文本，再执行正常内容审核、计数和模型调用。",
+        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给对该模型声明支持相应工具的 OpenAI 协议渠道。同一请求的多个工具必须由同一渠道支持。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。支持临时输入文件的分组可以通过 /v1/files 上传文本或带文本层的 PDF，使用同一 Key 在 user 消息中传入 input_file.file_id。网关将文件展开为文本，再执行正常内容审核、计数和模型调用。",
         "operationId": "createResponse",
         "tags": [
           "OpenAI格式(Responses)"
@@ -2352,7 +2352,7 @@
       },
       "post": {
         "summary": "上传临时输入文件",
-        "description": "支持 .txt、.md、.csv 和 .json 格式的 UTF-8 文本，单文件最多 1 MiB，每个账号最多八个有效文件，文件保存 24 小时。使用上传时的 API Key 在 /v1/responses 或 /v1/responses/input_tokens 的 user 消息中传入 input_file.file_id，每个请求最多引用四次。",
+        "description": "支持 UTF-8 的 .txt、.md、.csv、.json 及带文本层的 PDF。一个请求可重复提交 file 字段，所有文件的原始数据总计最多 64 MiB，每个账号所有未过期文件的原始数据总计也最多 64 MiB。文件保存 24 小时。单文件返回文件对象，多文件返回 data 列表。使用上传时的 API Key 在 /v1/responses 或 /v1/responses/input_tokens 的 user 消息中传入 input_file.file_id；PDF 会提取文本后参与审核、计数和模型调用。扫描版 PDF 需要先进行 OCR。临时文件可直接放入模型上下文，原生 file_search 使用渠道另行授权的共享向量库。",
         "operationId": "createFile",
         "tags": [
           "临时输入文件"
@@ -2369,8 +2369,8 @@
                 ],
                 "properties": {
                   "file": {
-                    "type": "string",
-                    "format": "binary"
+                    "type": "array",
+                    "items": { "type": "string", "format": "binary" }
                   },
                   "purpose": {
                     "type": "string",
@@ -2389,7 +2389,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RelayInputFile"
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/RelayInputFile" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "object": { "type": "string", "example": "list" },
+                        "data": { "type": "array", "items": { "$ref": "#/components/schemas/RelayInputFile" } },
+                        "has_more": { "type": "boolean" }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -2405,7 +2415,7 @@
             }
           },
           "413": {
-            "description": "超过文件大小上限。",
+            "description": "请求中的文件数据总计超过 64 MiB。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2415,7 +2425,7 @@
             }
           },
           "429": {
-            "description": "已达到账号临时文件数量上限。",
+            "description": "本次上传会使账号未过期文件的数据总量超过 64 MiB。",
             "content": {
               "application/json": {
                 "schema": {
