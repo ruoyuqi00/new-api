@@ -43,9 +43,10 @@ type ChannelSelectionOptions struct {
 	ImageModelName            string
 	ResponsesHostedTools      []string
 	ResponsesFileSearchStores []string
+	responsesModelName        string
 }
 
-func (channel *Channel) SupportsResponsesHostedTools(required, fileSearchStores []string) bool {
+func (channel *Channel) SupportsResponsesHostedTools(modelName string, required, fileSearchStores []string) bool {
 	if len(required) == 0 {
 		return true
 	}
@@ -56,7 +57,7 @@ func (channel *Channel) SupportsResponsesHostedTools(required, fileSearchStores 
 	if common.UnmarshalJsonStr(channel.OtherSettings, &settings) != nil {
 		return false
 	}
-	return settings.SupportsResponsesHostedTools(required, fileSearchStores)
+	return settings.SupportsResponsesHostedTools(modelName, required, fileSearchStores)
 }
 
 type TextProtocol string
@@ -354,7 +355,7 @@ func ChannelPoolSelectionSnapshotFor(group string, modelName string, requestPath
 				snapshot.MissingChannelCount++
 				continue
 			}
-			if !channel.SupportsResponsesHostedTools(options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+			if !channel.SupportsResponsesHostedTools(modelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
 				snapshot.SelectionSkippedCount++
 				continue
 			}
@@ -488,7 +489,7 @@ func filterChannelsBySelectionOptions(channels []int, options ChannelSelectionOp
 		if _, skip := options.SkipChannelIDs[channelID]; skip {
 			continue
 		}
-		if len(options.ResponsesHostedTools) > 0 && !channelsIDM[channelID].SupportsResponsesHostedTools(options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+		if len(options.ResponsesHostedTools) > 0 && !channelsIDM[channelID].SupportsResponsesHostedTools(options.responsesModelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
 			continue
 		}
 		if options.ImageRequirements != nil {
@@ -552,7 +553,7 @@ func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelec
 		if _, skip := options.SkipChannelIDs[ability.ChannelId]; skip {
 			continue
 		}
-		if !channelByID[ability.ChannelId].SupportsResponsesHostedTools(options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+		if !channelByID[ability.ChannelId].SupportsResponsesHostedTools(options.responsesModelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
 			continue
 		}
 		if options.ImageRequirements != nil {

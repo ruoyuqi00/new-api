@@ -177,7 +177,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 				if len(required) != len(originalTools) ||
 					slices.ContainsFunc(originalTools, func(tool string) bool { return !slices.Contains(required, tool) }) ||
 					(len(required) > 0 && (info.ChannelType != appconstant.ChannelTypeOpenAI ||
-						!info.ChannelOtherSettings.SupportsResponsesHostedTools(required, stores))) {
+						!info.ChannelOtherSettings.SupportsResponsesHostedTools(info.OriginModelName, required, stores))) {
 					return types.NewErrorWithStatusCode(fmt.Errorf("channel parameter overrides changed the requested Responses tools or require an unavailable vector store"),
 						types.ErrorCodeResponsesToolsUnavailable, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
 				}

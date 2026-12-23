@@ -75,7 +75,7 @@ func Distribute() func(c *gin.Context) {
 				abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "token counting is not enabled for this channel", types.ErrorCodeModelNotFound)
 				return
 			}
-			if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
+			if !channel.SupportsResponsesHostedTools(modelRequest.Model, requiredTools, fileSearchStores) {
 				abortWithOpenAiMessage(c, http.StatusBadRequest, "the selected channel does not support the requested Responses tools", types.ErrorCodeInvalidRequest)
 				return
 			}
@@ -156,7 +156,7 @@ func Distribute() func(c *gin.Context) {
 					preferred, err := model.CacheGetChannel(preferredChannelID)
 					if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled &&
 						channelSupportsRequestPath(preferred, c.Request.URL.Path) {
-						if !preferred.SupportsResponsesHostedTools(requiredTools, fileSearchStores) ||
+						if !preferred.SupportsResponsesHostedTools(modelRequest.Model, requiredTools, fileSearchStores) ||
 							(imageRequirements != nil && !model.ChannelSupportsImageRequest(preferred, modelRequest.Model, *imageRequirements)) {
 							affinityRequestIncompatible = true
 						} else {
@@ -342,7 +342,7 @@ func responsesSocketPinnedChannel(c *gin.Context, channelID int, group, modelNam
 	}
 	requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
 	fileSearchStores := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesFileSearchStores)
-	if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
+	if !channel.SupportsResponsesHostedTools(modelName, requiredTools, fileSearchStores) {
 		return nil, "", errors.New("the pinned Responses WebSocket channel cannot serve the requested tools")
 	}
 	groups := []string{group}

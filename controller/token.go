@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
@@ -88,6 +90,14 @@ func GetToken(c *gin.Context) {
 }
 
 func GetTokenCountEndpoints(c *gin.Context) {
+	getTokenProtocolCapabilities(c, false)
+}
+
+func GetTokenProtocolCapabilities(c *gin.Context) {
+	getTokenProtocolCapabilities(c, true)
+}
+
+func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		common.ApiError(c, err)
@@ -108,6 +118,7 @@ func GetTokenCountEndpoints(c *gin.Context) {
 	type endpoint struct {
 		Model string `json:"model"`
 		Path  string `json:"path"`
+		Tool  string `json:"tool,omitempty"`
 	}
 	endpoints := make([]endpoint, 0)
 	if token.Status != common.TokenStatusEnabled ||
@@ -136,31 +147,48 @@ func GetTokenCountEndpoints(c *gin.Context) {
 	}
 	modelLimits := token.GetModelLimitsMap()
 	seen := make(map[endpoint]struct{})
+	advertiseTools := includeTools && service.ResponsesHostedToolRoutingEnabled(group)
+	settingsByChannel := make(map[int]dto.ChannelOtherSettings)
 	for _, ability := range abilities {
-		if token.ModelLimitsEnabled && !modelLimits[ratio_setting.FormatMatchingModelName(ability.Model)] {
+		if ability.Model == "" || (token.ModelLimitsEnabled && !modelLimits[ratio_setting.FormatMatchingModelName(ability.Model)]) {
 			continue
 		}
-		path := ability.NativeTokenCountPath()
-		if path == "" || ability.Model == "" {
-			continue
-		}
-		if strings.Contains(path, "{model}") {
-			if strings.ContainsAny(ability.Model, "/:") {
-				continue
+		if path := ability.NativeTokenCountPath(); path != "" {
+			if strings.Contains(path, "{model}") {
+				if strings.ContainsAny(ability.Model, "/:") {
+					continue
+				}
+				path = strings.Replace(path, "{model}", url.PathEscape(ability.Model), 1)
 			}
-			path = strings.Replace(path, "{model}", url.PathEscape(ability.Model), 1)
+			seen[endpoint{Model: ability.Model, Path: path}] = struct{}{}
 		}
-		current := endpoint{Model: ability.Model, Path: path}
-		if _, exists := seen[current]; !exists {
-			seen[current] = struct{}{}
-			endpoints = append(endpoints, current)
+		if !advertiseTools || ability.ChannelType != constant.ChannelTypeOpenAI {
+			continue
 		}
+		settings, loaded := settingsByChannel[ability.ChannelId]
+		if !loaded {
+			if ability.ChannelSettings != "" && common.UnmarshalJsonStr(ability.ChannelSettings, &settings) != nil {
+				settings = dto.ChannelOtherSettings{}
+			}
+			settingsByChannel[ability.ChannelId] = settings
+		}
+		for _, tool := range []string{dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch} {
+			if settings.SupportsResponsesHostedTool(ability.Model, tool) {
+				seen[endpoint{Model: ability.Model, Path: "/v1/responses", Tool: tool}] = struct{}{}
+			}
+		}
+	}
+	for entry := range seen {
+		endpoints = append(endpoints, entry)
 	}
 	slices.SortFunc(endpoints, func(a, b endpoint) int {
 		if cmp := strings.Compare(a.Model, b.Model); cmp != 0 {
 			return cmp
 		}
-		return strings.Compare(a.Path, b.Path)
+		if cmp := strings.Compare(a.Path, b.Path); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.Tool, b.Tool)
 	})
 	common.ApiSuccess(c, endpoints)
 }

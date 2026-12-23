@@ -228,7 +228,7 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 		if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled {
 			continue
 		}
-		if !channel.SupportsResponsesHostedTools(requiredTools, fileSearchStores) {
+		if !channel.SupportsResponsesHostedTools(param.ModelName, requiredTools, fileSearchStores) {
 			continue
 		}
 		if param.ImageRequirements != nil && !model.ChannelSupportsImageRequest(channel, param.ModelName, *param.ImageRequirements) {

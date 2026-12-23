@@ -221,6 +221,9 @@ export const channelFormSchema = z
     native_token_count_enabled: z.boolean().optional(),
     gemini_responses_strict_tools: z.boolean().optional(),
     responses_hosted_tools: z.array(z.string()).optional(),
+    responses_hosted_tool_models: z
+      .record(z.string(), z.array(z.string()))
+      .optional(),
     responses_file_search_store_ids: z.string().optional(),
     // Field passthrough controls (stored in settings JSON)
     allow_service_tier: z.boolean().optional(), // OpenAI/Anthropic
@@ -372,6 +375,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   native_token_count_enabled: false,
   gemini_responses_strict_tools: false,
   responses_hosted_tools: [],
+  responses_hosted_tool_models: {},
   responses_file_search_store_ids: '',
   // Field passthrough controls
   allow_service_tier: false,
@@ -442,6 +446,7 @@ export function transformChannelToFormDefaults(
   let nativeTokenCountEnabled = false
   let geminiResponsesStrictTools = false
   let responsesHostedTools: string[] = []
+  let responsesHostedToolModels: Record<string, string[]> = {}
   let responsesFileSearchStores = ''
   let allowServiceTier = false
   let disableStore = false
@@ -473,6 +478,18 @@ export function transformChannelToFormDefaults(
       if (Array.isArray(parsed.responses_hosted_tools)) {
         responsesHostedTools = parsed.responses_hosted_tools.filter(
           (tool: unknown): tool is string => typeof tool === 'string'
+        )
+      }
+      if (isJsonObjectValue(parsed.responses_hosted_tool_models)) {
+        responsesHostedToolModels = Object.fromEntries(
+          Object.entries(parsed.responses_hosted_tool_models)
+            .filter(([, models]) => Array.isArray(models))
+            .map(([tool, models]) => [
+              tool,
+              (models as unknown[]).filter(
+                (model): model is string => typeof model === 'string'
+              ),
+            ])
         )
       }
       if (Array.isArray(parsed.responses_file_search_store_ids)) {
@@ -564,6 +581,7 @@ export function transformChannelToFormDefaults(
     native_token_count_enabled: nativeTokenCountEnabled,
     gemini_responses_strict_tools: geminiResponsesStrictTools,
     responses_hosted_tools: responsesHostedTools,
+    responses_hosted_tool_models: responsesHostedToolModels,
     responses_file_search_store_ids: responsesFileSearchStores,
     allow_service_tier: allowServiceTier,
     disable_store: disableStore,
@@ -659,8 +677,17 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
   }
   if (formData.type === 1 && formData.responses_hosted_tools?.length) {
     settingsObj.responses_hosted_tools = formData.responses_hosted_tools
+    const modelLists = Object.entries(
+      formData.responses_hosted_tool_models ?? {}
+    ).filter(([tool]) => formData.responses_hosted_tools?.includes(tool))
+    if (modelLists.length) {
+      settingsObj.responses_hosted_tool_models = Object.fromEntries(modelLists)
+    } else {
+      delete settingsObj.responses_hosted_tool_models
+    }
   } else {
     delete settingsObj.responses_hosted_tools
+    delete settingsObj.responses_hosted_tool_models
   }
   const storeIDs = formData.responses_file_search_store_ids
     ?.split(',')

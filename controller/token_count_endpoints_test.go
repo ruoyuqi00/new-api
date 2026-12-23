@@ -92,3 +92,51 @@ func TestTokenCountEndpointsFiltersByOwnerGroupAndModelAccess(t *testing.T) {
 		{"model":"gemini-forbidden","path":"/v1beta/models/gemini-forbidden:countTokens"}
 	]`, string(response.Data))
 }
+
+func TestKeyProtocolCapabilitiesOnlyAdvertiseAuthorizedModelTools(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Token{}))
+	user := model.User{Username: "capability-owner", Password: "unused", Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(&user).Error)
+	key := seedToken(t, db, user.Id, "tool key", "upstream-nothing-shared")
+	require.NoError(t, db.Model(key).Updates(map[string]any{
+		"model_limits_enabled": true, "model_limits": "gpt-search,gpt-plain",
+	}).Error)
+	for _, channel := range []model.Channel{
+		{Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gpt-search,gpt-plain,gpt-forbidden", Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"native_token_count_enabled":true,"responses_hosted_tools":["web_search","file_search"],"responses_hosted_tool_models":{"web_search":["gpt-search","gpt-forbidden"],"file_search":["gpt-search"]},"responses_file_search_store_ids":["vs_admin_only"]}`},
+		{Type: constant.ChannelTypeOpenAI, Group: "private", Models: "gpt-plain", Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"responses_hosted_tools":["web_search_preview"]}`},
+		{Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gpt-plain", Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"responses_hosted_tools":["file_search"],"disable_store":true,"responses_file_search_store_ids":["vs_admin_only"]}`},
+	} {
+		require.NoError(t, db.Create(&channel).Error)
+		require.NoError(t, channel.AddAbilities(nil))
+	}
+	request := func(userID int) tokenAPIResponse {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodGet, "/api/token/"+strconv.Itoa(key.Id)+"/protocol-capabilities", nil)
+		ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(key.Id)}}
+		ctx.Set("id", userID)
+		GetTokenProtocolCapabilities(ctx)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		assert.NotContains(t, recorder.Body.String(), "vs_admin_only")
+		var response tokenAPIResponse
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+		return response
+	}
+	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "private")
+	assert.JSONEq(t, `[
+		{"model":"gpt-plain","path":"/v1/responses/input_tokens"},
+		{"model":"gpt-search","path":"/v1/responses/input_tokens"}
+	]`, string(request(user.Id).Data))
+	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "default")
+	assert.JSONEq(t, `[
+		{"model":"gpt-plain","path":"/v1/responses/input_tokens"},
+		{"model":"gpt-search","path":"/v1/responses","tool":"file_search"},
+		{"model":"gpt-search","path":"/v1/responses","tool":"web_search"},
+		{"model":"gpt-search","path":"/v1/responses/input_tokens"}
+	]`, string(request(user.Id).Data))
+	assert.False(t, request(user.Id+1).Success)
+}

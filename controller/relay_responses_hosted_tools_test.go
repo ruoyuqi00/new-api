@@ -25,10 +25,10 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 	require.NoError(t, db.AutoMigrate(&model.AccountPool{}, &model.ChannelAccountPoolBinding{}))
 	restoreRelayInputModerationGlobals(t)
 	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "pilot")
-	const alias = "responses-hosted-test"
+	const alias, otherAlias = "responses-hosted-test", "responses-other-model"
 	makeChannel := func(name string, channelType int, priority int64, groups, settings string) model.Channel {
 		channel := model.Channel{
-			Name: name, Type: channelType, Priority: &priority, Group: groups, Models: alias,
+			Name: name, Type: channelType, Priority: &priority, Group: groups, Models: alias + "," + otherAlias,
 			Status: common.ChannelStatusEnabled, Key: "upstream-test-key", OtherSettings: settings,
 		}
 		require.NoError(t, db.Create(&channel).Error)
@@ -36,8 +36,8 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 		return channel
 	}
 	converter := makeChannel("gemini converter", constant.ChannelTypeGemini, 10, "pilot,legacy", `{"responses_hosted_tools":["web_search","file_search"]}`)
-	webOnly := makeChannel("web", constant.ChannelTypeOpenAI, 5, "pilot,legacy", `{"responses_hosted_tools":["web_search"]}`)
-	both := makeChannel("web plus file", constant.ChannelTypeOpenAI, 1, "pilot", `{"responses_hosted_tools":["web_search","file_search"],"responses_file_search_store_ids":["vs_shared"]}`)
+	webOnly := makeChannel("web", constant.ChannelTypeOpenAI, 5, "pilot,legacy", `{"responses_hosted_tools":["web_search"],"responses_hosted_tool_models":{"web_search":["responses-hosted-test"]}}`)
+	both := makeChannel("web plus file", constant.ChannelTypeOpenAI, 1, "pilot", `{"responses_hosted_tools":["web_search","file_search"],"responses_hosted_tool_models":{"web_search":["responses-hosted-test"]},"responses_file_search_store_ids":["vs_shared"]}`)
 	makeChannel("outside group", constant.ChannelTypeOpenAI, 99, "private", `{"responses_hosted_tools":["web_search_preview"]}`)
 
 	engine := gin.New()
@@ -91,6 +91,17 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 				}
 			})
 		}
+	}
+
+	for _, cache := range []bool{false, true} {
+		common.MemoryCacheEnabled = cache
+		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"`+otherAlias+`","tools":[{"type":"web_search"}]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Test-Group", "pilot")
+		result := httptest.NewRecorder()
+		engine.ServeHTTP(result, req)
+		require.Equal(t, http.StatusServiceUnavailable, result.Code, result.Body.String())
+		assert.Contains(t, result.Body.String(), "responses_tools_unavailable")
 	}
 
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())

@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -22,6 +23,18 @@ type RetryParam struct {
 	resetNextTry      bool
 	skippedChannelIDs map[int]struct{}
 	retryChannelID    int
+}
+
+func ResponsesHostedToolRoutingEnabled(group string) bool {
+	if group == "" {
+		return false
+	}
+	for _, entry := range strings.Split(common.GetEnvOrDefaultString("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", ""), ",") {
+		if strings.TrimSpace(entry) == group {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *RetryParam) GetRetry() int {

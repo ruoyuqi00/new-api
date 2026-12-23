@@ -280,7 +280,7 @@
       "post": {
         "summary": "创建响应 (OpenAI Responses API)",
         "deprecated": false,
-        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给已声明支持的 OpenAI 协议渠道。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。",
+        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给对该模型声明支持相应工具的 OpenAI 协议渠道。同一请求的多个工具必须由同一渠道支持。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。",
         "operationId": "createResponse",
         "tags": [
           "OpenAI格式(Responses)"

@@ -50,9 +50,10 @@ export const apiKeySchema = z.object({
 
 export type ApiKey = z.infer<typeof apiKeySchema>
 
-export type TokenCountEndpoint = {
+export type KeyProtocolCapability = {
   model: string
   path: string
+  tool?: 'web_search' | 'web_search_preview' | 'file_search'
 }
 
 // ============================================================================

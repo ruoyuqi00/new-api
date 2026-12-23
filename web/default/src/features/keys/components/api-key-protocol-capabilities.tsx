@@ -12,16 +12,19 @@ import {
 } from '@/components/ui/collapsible'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { buildTokenCountExample } from '@/lib/token-count'
+import {
+  buildResponsesToolExample,
+  buildTokenCountExample,
+} from '@/lib/token-count'
 
-import { getTokenCountEndpoints } from '../api'
-import type { TokenCountEndpoint } from '../types'
+import { getKeyProtocolCapabilities } from '../api'
+import type { KeyProtocolCapability } from '../types'
 
-function endpointValue(endpoint: TokenCountEndpoint): string {
-  return `${endpoint.model} ${endpoint.path}`
+function endpointValue(endpoint: KeyProtocolCapability): string {
+  return JSON.stringify([endpoint.model, endpoint.path, endpoint.tool])
 }
 
-export function ApiKeyTokenCount({
+export function ApiKeyProtocolCapabilities({
   keyId,
   baseURL,
   hasUnsavedAccessChanges,
@@ -36,17 +39,20 @@ export function ApiKeyTokenCount({
   const [selected, setSelected] = useState('')
   const { copyToClipboard } = useCopyToClipboard()
   const endpoints = useQuery({
-    queryKey: ['api-key-token-count-endpoints', keyId],
-    queryFn: () => getTokenCountEndpoints(keyId),
+    queryKey: ['api-key-protocol-capabilities', keyId],
+    queryFn: () => getKeyProtocolCapabilities(keyId),
     enabled: open && !hasUnsavedAccessChanges,
     staleTime: 0,
   })
   const options = endpoints.data ?? []
   const entry =
     options.find((option) => endpointValue(option) === selected) ?? options[0]
-  const request = entry
-    ? buildTokenCountExample(baseURL, entry.model, entry.path)
-    : ''
+  let request = ''
+  if (entry) {
+    request = entry.tool
+      ? buildResponsesToolExample(baseURL, entry.model, entry.tool)
+      : buildTokenCountExample(baseURL, entry.model, entry.path)
+  }
 
   let content: ReactNode
   if (hasUnsavedAccessChanges) {
@@ -65,7 +71,7 @@ export function ApiKeyTokenCount({
     content = (
       <div className='flex items-center justify-between gap-2'>
         <p className='text-muted-foreground text-xs' role='status'>
-          {t('Could not load token counting paths.')}
+          {t('Could not load API capabilities.')}
         </p>
         <Button
           type='button'
@@ -95,6 +101,7 @@ export function ApiKeyTokenCount({
               value={endpointValue(option)}
             >
               {option.model} · {option.path}
+              {option.tool && ` · ${option.tool}`}
             </NativeSelectOption>
           ))}
         </NativeSelect>
@@ -118,12 +125,21 @@ export function ApiKeyTokenCount({
         <p className='text-muted-foreground text-xs'>
           {t('Set YUCORE_API_KEY to this key before running the example.')}
         </p>
+        {entry.tool === 'file_search' && (
+          <p className='text-muted-foreground text-xs'>
+            {t(
+              'Replace vs_example with a shared vector store ID provided by your administrator.'
+            )}
+          </p>
+        )}
       </>
     )
   } else {
     content = (
       <p className='text-muted-foreground text-xs'>
-        {t('No native token counting paths are configured for this key.')}
+        {t(
+          'No native token counting or search tools are configured for this key.'
+        )}
       </p>
     )
   }
@@ -143,7 +159,7 @@ export function ApiKeyTokenCount({
             <Gauge className='size-4' aria-hidden='true' />
           </span>
           <span className='min-w-0 flex-1 text-sm font-semibold'>
-            {t('Native token counting paths')}
+            {t('API capabilities and examples')}
           </span>
           <ChevronDown
             className='text-muted-foreground size-4 shrink-0 transition-transform group-aria-expanded:rotate-180'

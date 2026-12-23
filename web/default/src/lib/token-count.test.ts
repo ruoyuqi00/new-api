@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { buildTokenCountExample } from './token-count'
+import {
+  buildResponsesToolExample,
+  buildTokenCountExample,
+} from './token-count'
 
 test('token counting examples use the API origin and native request body', () => {
   const baseURL = 'https://api.example.test/v1/'
@@ -30,5 +33,29 @@ test('token counting examples use the API origin and native request body', () =>
       command.includes('anthropic-version: 2023-06-01'),
       path === '/v1/messages/count_tokens'
     )
+  }
+})
+
+test('Responses examples use the selected tool and an explicit shared store placeholder', () => {
+  for (const tool of ['web_search_preview', 'file_search'] as const) {
+    const command = buildResponsesToolExample(
+      'https://api.example.test/v1/',
+      'gpt-test',
+      tool
+    )
+    assert.ok(
+      command.startsWith("curl 'https://api.example.test/v1/responses'")
+    )
+    assert.ok(command.includes('Authorization: Bearer $YUCORE_API_KEY'))
+    const body = JSON.parse(command.split("--data-raw '")[1].slice(0, -1))
+    assert.equal(body.model, 'gpt-test')
+    if (tool === 'file_search') {
+      assert.deepEqual(body.tools, [
+        { type: tool, vector_store_ids: ['vs_example'] },
+      ])
+      assert.equal(body.store, false)
+    } else {
+      assert.deepEqual(body.tools, [{ type: tool }])
+    }
   }
 })

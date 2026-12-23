@@ -81,7 +81,7 @@ import {
   ApiKeyGroupCombobox,
   type ApiKeyGroupOption,
 } from './api-key-group-combobox'
-import { ApiKeyTokenCount } from './api-key-token-count'
+import { ApiKeyProtocolCapabilities } from './api-key-protocol-capabilities'
 import { useApiKeys } from './api-keys-provider'
 
 import './api-key-editor.css'
@@ -589,7 +589,7 @@ export function ApiKeyEditorDialog({
               </SideDrawerSection>
 
               {keyId !== undefined && (
-                <ApiKeyTokenCount
+                <ApiKeyProtocolCapabilities
                   key={keyId}
                   keyId={keyId}
                   baseURL={resolvePublicAddresses(status).apiAddress}

@@ -74,6 +74,7 @@ type ChannelOtherSettings struct {
 	NativeTokenCountEnabled               bool                            `json:"native_token_count_enabled,omitempty"`
 	GeminiResponsesStrictTools            bool                            `json:"gemini_responses_strict_tools,omitempty"`
 	ResponsesHostedTools                  []string                        `json:"responses_hosted_tools,omitempty"`
+	ResponsesHostedToolModels             map[string][]string             `json:"responses_hosted_tool_models,omitempty"`
 	ResponsesFileSearchStoreIDs           []string                        `json:"responses_file_search_store_ids,omitempty"`
 	AzureResponsesVersion                 string                          `json:"azure_responses_version,omitempty"`
 	VertexKeyType                         VertexKeyType                   `json:"vertex_key_type,omitempty"` // "json" or "api_key"
@@ -103,13 +104,23 @@ type ChannelOtherSettings struct {
 
 type ImageCapabilityShape string
 
-func (s ChannelOtherSettings) SupportsResponsesHostedTools(required, stores []string) bool {
+func (s ChannelOtherSettings) SupportsResponsesHostedTool(model, tool string) bool {
+	if !slices.Contains(s.ResponsesHostedTools, tool) {
+		return false
+	}
+	if models := s.ResponsesHostedToolModels[tool]; len(models) > 0 && !slices.Contains(models, model) {
+		return false
+	}
+	return tool != BuildInToolFileSearch || (!s.DisableStore && len(s.ResponsesFileSearchStoreIDs) > 0)
+}
+
+func (s ChannelOtherSettings) SupportsResponsesHostedTools(model string, required, stores []string) bool {
 	for _, tool := range required {
-		if !slices.Contains(s.ResponsesHostedTools, tool) {
+		if !s.SupportsResponsesHostedTool(model, tool) {
 			return false
 		}
 	}
-	if slices.Contains(required, BuildInToolFileSearch) && (s.DisableStore || len(stores) == 0) {
+	if slices.Contains(required, BuildInToolFileSearch) && len(stores) == 0 {
 		return false
 	}
 	for _, store := range stores {

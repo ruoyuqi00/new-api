@@ -26,7 +26,7 @@ import type {
   SearchApiKeysParams,
   ApiKeyFormData,
   GroupAvailabilityResponse,
-  TokenCountEndpoint,
+  KeyProtocolCapability,
 } from './types'
 
 // ============================================================================
@@ -62,11 +62,11 @@ export async function getApiKey(id: number): Promise<ApiResponse<ApiKey>> {
   return res.data
 }
 
-export async function getTokenCountEndpoints(
+export async function getKeyProtocolCapabilities(
   id: number
-): Promise<TokenCountEndpoint[]> {
-  const { data } = await api.get<ApiResponse<TokenCountEndpoint[]>>(
-    `/api/token/${id}/token-count-endpoints`
+): Promise<KeyProtocolCapability[]> {
+  const { data } = await api.get<ApiResponse<KeyProtocolCapability[]>>(
+    `/api/token/${id}/protocol-capabilities`
   )
   if (!data.success || !data.data) throw new Error(data.message)
   return data.data

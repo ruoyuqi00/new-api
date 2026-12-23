@@ -144,6 +144,7 @@ func GetChannel(group string, model string, retry int, requestPath string) (*Cha
 func GetChannelWithOptions(group string, model string, retry int, requestPath string, options ChannelSelectionOptions) (*Channel, error) {
 	var abilities []Ability
 
+	options.responsesModelName = model
 	modelNames := channelSelectionModelNames(model, options)
 	channelQuery := DB.Where(commonGroupCol+" = ? and model IN ? and enabled = ?", group, modelNames, true)
 	if common.UsingMainDatabase(common.DatabaseTypeSQLite) || common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {

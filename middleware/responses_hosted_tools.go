@@ -2,12 +2,11 @@ package middleware
 
 import (
 	"net/http"
-	"slices"
-	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -16,10 +15,7 @@ func inspectResponsesHostedTools(c *gin.Context, body []byte) error {
 		return nil
 	}
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
-	groups := common.GetEnvOrDefaultString("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "")
-	if group == "" || !slices.ContainsFunc(strings.Split(groups, ","), func(allowed string) bool {
-		return strings.TrimSpace(allowed) == group
-	}) {
+	if !service.ResponsesHostedToolRoutingEnabled(group) {
 		return nil
 	}
 	required, fileSearchStores, err := relaycommon.ResponsesHostedToolRequirements(body)

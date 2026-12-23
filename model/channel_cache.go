@@ -118,6 +118,7 @@ func GetRandomSatisfiedChannelWithOptions(group string, model string, retry int,
 	channelSyncLock.RLock()
 	defer channelSyncLock.RUnlock()
 
+	options.responsesModelName = model
 	modelNames := channelSelectionModelNames(model, options)
 	channels := make([]int, 0)
 	seenChannels := make(map[int]struct{})

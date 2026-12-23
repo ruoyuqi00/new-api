@@ -285,6 +285,7 @@ const SENSITIVE_FORM_FIELDS = [
   'native_token_count_enabled',
   'gemini_responses_strict_tools',
   'responses_hosted_tools',
+  'responses_hosted_tool_models',
   'responses_file_search_store_ids',
   'system_prompt',
   'system_prompt_override',
@@ -4131,6 +4132,56 @@ export function ChannelMutateDrawer({
                                   )}
                                 />
                               )}
+                              {currentType === 1 &&
+                                currentResponsesHostedTools?.map((tool) => (
+                                  <FormField
+                                    key={tool}
+                                    control={form.control}
+                                    name='responses_hosted_tool_models'
+                                    render={({ field }) => (
+                                      <FormItem className='min-w-0 space-y-2 px-4 py-3'>
+                                        <FormLabel>
+                                          {t('Models allowed to use {{tool}}', {
+                                            tool,
+                                          })}
+                                        </FormLabel>
+                                        <FormDescription>
+                                          {t(
+                                            'Select gateway model names. Clear the selection to allow every model on this channel.'
+                                          )}
+                                        </FormDescription>
+                                        <FormControl>
+                                          <MultiSelect
+                                            options={Array.from(
+                                              new Set([
+                                                ...currentModelsArray,
+                                                ...(field.value?.[tool] ?? []),
+                                              ]),
+                                              (model) => ({
+                                                value: model,
+                                                label: model,
+                                              })
+                                            )}
+                                            selected={field.value?.[tool] ?? []}
+                                            onChange={(models) => {
+                                              const lists = { ...field.value }
+                                              if (models.length) {
+                                                lists[tool] = models
+                                              } else {
+                                                delete lists[tool]
+                                              }
+                                              field.onChange(lists)
+                                            }}
+                                            placeholder={t(
+                                              'All channel models'
+                                            )}
+                                            disabled={sensitiveLocked}
+                                          />
+                                        </FormControl>
+                                      </FormItem>
+                                    )}
+                                  />
+                                ))}
                               {currentType === 1 &&
                                 currentResponsesHostedTools?.includes(
                                   'file_search'

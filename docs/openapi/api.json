@@ -3548,6 +3548,36 @@
         }
       }
     },
+    "/api/token/{id}/protocol-capabilities": {
+      "get": {
+        "summary": "查看 API Key 各模型的协议能力",
+        "description": "登录后的 Key 所有者可查询已配置的原生 Token 计数及 Responses 搜索工具。结果根据当前启用的渠道、已保存的分组和模型限制生成。每条记录表示一种独立能力，不保证多个工具可以在同一次请求中组合。返回值不包含上游凭证、渠道 ID 或向量库 ID。",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前 Key 的各模型端点及工具",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "message": "",
+                  "data": [
+                    { "model": "gpt-example", "path": "/v1/responses", "tool": "web_search" },
+                    { "model": "gpt-example", "path": "/v1/responses/input_tokens" }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          { "Combination343": [] },
+          { "Combination1243": [] }
+        ]
+      }
+    },
     "/api/token/batch": {
       "post": {
         "summary": "批量删除令牌",

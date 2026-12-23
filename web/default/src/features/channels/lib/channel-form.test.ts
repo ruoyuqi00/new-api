@@ -83,6 +83,10 @@ test('stores and clears shared vector stores with the native file search capabil
     key: 'test-key',
     models: 'gpt-5.5',
     responses_hosted_tools: ['file_search', 'web_search'],
+    responses_hosted_tool_models: {
+      file_search: ['gpt-5.5'],
+      web_search: ['gpt-5.5-mini'],
+    },
     responses_file_search_store_ids: 'vs_first, vs_second, vs_first',
   }
   const payload = transformFormDataToCreatePayload(formData)
@@ -93,7 +97,14 @@ test('stores and clears shared vector stores with the native file search capabil
     channel_info: { multi_key_mode: 'random' },
   } as unknown as Channel
   const restored = transformChannelToFormDefaults(channel)
-  assert.deepEqual(restored.responses_hosted_tools, ['file_search', 'web_search'])
+  assert.deepEqual(restored.responses_hosted_tools, [
+    'file_search',
+    'web_search',
+  ])
+  assert.deepEqual(restored.responses_hosted_tool_models, {
+    file_search: ['gpt-5.5'],
+    web_search: ['gpt-5.5-mini'],
+  })
   assert.equal(restored.responses_file_search_store_ids, 'vs_first, vs_second')
 
   const settings = transformFormDataToUpdatePayload(
@@ -102,6 +113,9 @@ test('stores and clears shared vector stores with the native file search capabil
   ).settings
   const saved = JSON.parse(String(settings)) as Record<string, unknown>
   assert.deepEqual(saved.responses_hosted_tools, ['web_search'])
+  assert.deepEqual(saved.responses_hosted_tool_models, {
+    web_search: ['gpt-5.5-mini'],
+  })
   assert.equal(saved.responses_file_search_store_ids, undefined)
 })
 
@@ -266,7 +280,10 @@ describe('Claude cache multiplier channel form', () => {
   })
 
   test('loads and validates the independent input/output multiplier', () => {
-    assert.equal(CHANNEL_FORM_DEFAULT_VALUES.claude_input_output_token_multiplier, 1)
+    assert.equal(
+      CHANNEL_FORM_DEFAULT_VALUES.claude_input_output_token_multiplier,
+      1
+    )
     const defaults = transformChannelToFormDefaults(channel)
     assert.equal(defaults.claude_input_output_token_multiplier, 1.3)
     const form = { ...defaults, key: 'fixture-key' }
