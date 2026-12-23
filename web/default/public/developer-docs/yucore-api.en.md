@@ -2937,6 +2937,24 @@ A single file returns `id`; a batch returns `data[].id`. Use the same Key to cal
 
 For cross-document retrieval, `file_search` queries an upstream vector store authorized for the channel. Supply authorized `vector_store_ids`, inline `input`, and `store: false`. Temporary files aren't indexed automatically. The channel and the model must both support the tool.
 
+### Native Token Counting and Web Search
+
+Enabled models accept `POST /v1/responses/input_tokens` with `{"model":"model name","input":"text to count"}`. Claude uses `POST /v1/messages/count_tokens`. Gemini uses `POST /v1beta/models/{model}:countTokens`. Use the corresponding protocol's request body. Availability follows the Key's group and model permissions. Native counting does not incur generation charges.
+
+The `超级福利GPT组` group supports `web_search` for `gpt-6.1-sol`, `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6-sol`, `gpt-6.2-astra`, and `gpt-6.3-astra`. Submit the following JSON to `POST /v1/responses`. Search calls and model usage follow the configured prices.
+
+```json
+{
+  "model": "gpt-6.3-astra",
+  "input": "Search for the page title of example.com.",
+  "tools": [{"type": "web_search"}],
+  "tool_choice": {"type": "web_search"},
+  "store": false
+}
+```
+
+`web_search_preview` and vector retrieval become available after support is verified and enabled. Open “API capabilities and examples” in the Key editor to see the current Key's models and API paths.
+
 ## Music and Audio API
 Create an API key in the `MUSIC` group and export it as `YUAI_API_KEY`. Send the same JSON to `POST /v1/music/quote` for a free quote, then submit it to `POST /v1/music`. Save the returned `id` and poll `GET /v1/music/{id}` every five seconds. When the status is `completed`, download each `data[].url` with a key for the same account. If a submission times out, reuse the same `Idempotency-Key` and body to recover its task. `async: false` waits up to 25 seconds before returning the task ID.
 ```bash

@@ -2943,6 +2943,24 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 
 需要跨文档检索时，`file_search` 使用已授权的向量库。传入获授权的 `vector_store_ids`、内联 `input` 和 `store: false`。临时文件不会自动入库。渠道和模型须同时支持该工具。
 
+### 原生 Token 计数和联网搜索
+
+已启用计数的模型可以调用 `POST /v1/responses/input_tokens`，传入 `{"model":"模型名称","input":"待计数内容"}`。Claude 使用 `POST /v1/messages/count_tokens`，Gemini 使用 `POST /v1beta/models/{model}:countTokens`，请求体分别遵循对应协议。是否可用取决于 Key 的分组和模型权限，原生计数不产生生成扣费。
+
+“超级福利GPT组”已支持 `web_search`，支持的型号为 `gpt-6.1-sol`、`gpt-6-luna`、`gpt-6.1-terra`、`gpt-6.2-sol`、`gpt-6-sol`、`gpt-6.2-astra` 和 `gpt-6.3-astra`。通过 `POST /v1/responses` 提交以下 JSON，搜索调用和模型用量按现有计费设置结算。
+
+```json
+{
+  "model": "gpt-6.3-astra",
+  "input": "搜索 example.com 的网页标题。",
+  "tools": [{"type": "web_search"}],
+  "tool_choice": {"type": "web_search"},
+  "store": false
+}
+```
+
+`web_search_preview` 和向量库检索会在完成支持验证并启用后提供。通过 Key 编辑页面的“API 能力与接入示例”查看当前 Key 的可用模型与路径。
+
 ## 音乐与音频 API
 按 `MUSIC` 分组创建 API Key 并放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 传入相同的 JSON 查询价格，再提交到 `POST /v1/music`。保存返回的 `id`，每 5 秒查询 `GET /v1/music/{id}`。状态到 `completed` 后，使用同一账号的 API Key 下载 `data` 数组中的每个 `url`。若提交超时，使用原来的 `Idempotency-Key` 和相同参数查询原任务。`async: false` 最多等待 25 秒，然后仍可用任务 ID 继续查询。
 ```bash
