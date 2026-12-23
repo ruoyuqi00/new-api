@@ -2930,6 +2930,19 @@ curl --fail-with-body "$YUAPI_BASE_URL/responses" \
 
 Fast 沿用站内当前模型计费规则。若响应显示 `"service_tier": "priority"`，表示该次请求实际使用了 Fast。
 
+## 文档上传与检索
+
+分组开启临时文件能力后，可调用 `POST /v1/files`。支持 UTF-8 的 TXT、Markdown、CSV、JSON 和带文本层的 PDF。一个请求可重复提交 `file`，文件总计最多 64 MiB。同一账号下未过期的文件总计也最多 64 MiB，文件保留 24 小时。
+
+```sh
+curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
+  -F purpose=user_data -F file=@report.pdf -F file=@notes.txt
+```
+
+单文件返回 `id`，多文件返回 `data[].id`。调用 `POST /v1/responses` 时，在 `user` 消息的 `content` 数组中加入 `{"type":"input_file","file_id":"上传返回的 ID"}`，并使用上传时的 Key。网关提取 PDF 文本后按普通输入审核和计费，仍受模型上下文上限约束。纯扫描件需要先做 OCR。用完可调用 `DELETE /v1/files/{file_id}` 提前删除。
+
+需要跨文档检索时，`file_search` 使用已授权的向量库。传入获授权的 `vector_store_ids`、内联 `input` 和 `store: false`。临时文件不会自动入库。渠道和模型须同时支持该工具。
+
 ## 音乐与音频 API
 按 `MUSIC` 分组创建 API Key 并放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 传入相同的 JSON 查询价格，再提交到 `POST /v1/music`。保存返回的 `id`，每 5 秒查询 `GET /v1/music/{id}`。状态到 `completed` 后，使用同一账号的 API Key 下载 `data` 数组中的每个 `url`。若提交超时，使用原来的 `Idempotency-Key` 和相同参数查询原任务。`async: false` 最多等待 25 秒，然后仍可用任务 ID 继续查询。
 ```bash

@@ -2924,6 +2924,19 @@ curl --fail-with-body "$YUAPI_BASE_URL/responses" \
 
 Fast 沿用站內目前的模型計費規則。若回應顯示 `"service_tier": "priority"`，表示該次請求實際使用了 Fast。
 
+## 文件上傳與檢索
+
+群組啟用暫存檔案功能後，可呼叫 `POST /v1/files`。支援 UTF-8 的 TXT、Markdown、CSV、JSON 及含文字層的 PDF。單次請求可重複提交 `file`，檔案總量上限為 64 MiB。同一帳號下未到期的檔案總量上限亦為 64 MiB，檔案保留 24 小時。
+
+```sh
+curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
+  -F purpose=user_data -F file=@report.pdf -F file=@notes.txt
+```
+
+單檔回傳 `id`，多檔回傳 `data[].id`。呼叫 `POST /v1/responses` 時，在 `user` 訊息的 `content` 陣列加入 `{"type":"input_file","file_id":"上傳回傳的 ID"}`，並使用原本的 Key。閘道會擷取 PDF 文字，再依一般輸入審核與計費，仍受模型上下文上限限制。純掃描檔需要先做 OCR。用完可呼叫 `DELETE /v1/files/{file_id}` 提前刪除。
+
+跨文件檢索可透過 `file_search` 使用已授權的向量庫。傳入已授權的 `vector_store_ids`、內聯 `input` 與 `store: false`。暫存檔案不會自動加入向量庫。渠道與模型皆須支援此工具。
+
 ## 音樂與音訊 API
 按 `MUSIC` 分組建立 API Key 並放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 傳入相同的 JSON 查詢價格，再提交到 `POST /v1/music`。保存回傳的 `id`，每 5 秒查詢 `GET /v1/music/{id}`。狀態到 `completed` 後，使用同一帳號的 API Key 下載 `data` 数組中的每個 `url`。若提交超時，使用原来的 `Idempotency-Key` 和相同參數查詢原任務。`async: false` 最多等待 25 秒，然後仍可用任務 ID 继续查詢。
 ```bash

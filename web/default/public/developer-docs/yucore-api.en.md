@@ -2924,6 +2924,19 @@ Add `"service_tier": "fast"` at the top level of the request JSON for either end
 
 Fast uses the model's current site pricing. A response with `"service_tier": "priority"` confirms that Fast handled the request.
 
+## Document Upload and Search
+
+Keys in groups with temporary files enabled can call `POST /v1/files`. Supported formats are UTF-8 TXT, Markdown, CSV, JSON, and PDFs with a text layer. Repeat the `file` field for multiple uploads. Each request and each account's active files have a 64 MiB total limit. Files expire after 24 hours.
+
+```sh
+curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
+  -F purpose=user_data -F file=@report.pdf -F file=@notes.txt
+```
+
+A single file returns `id`; a batch returns `data[].id`. Use the same Key to call `POST /v1/responses`. Add `{"type":"input_file","file_id":"returned file ID"}` to the `content` array of a `user` message. Extracted PDF text follows normal moderation, billing, and model context limits. Apply OCR to scanned PDFs first. Call `DELETE /v1/files/{file_id}` to delete a file early.
+
+For cross-document retrieval, `file_search` queries an upstream vector store authorized for the channel. Supply authorized `vector_store_ids`, inline `input`, and `store: false`. Temporary files aren't indexed automatically. The channel and the model must both support the tool.
+
 ## Music and Audio API
 Create an API key in the `MUSIC` group and export it as `YUAI_API_KEY`. Send the same JSON to `POST /v1/music/quote` for a free quote, then submit it to `POST /v1/music`. Save the returned `id` and poll `GET /v1/music/{id}` every five seconds. When the status is `completed`, download each `data[].url` with a key for the same account. If a submission times out, reuse the same `Idempotency-Key` and body to recover its task. `async: false` waits up to 25 seconds before returning the task ID.
 ```bash
