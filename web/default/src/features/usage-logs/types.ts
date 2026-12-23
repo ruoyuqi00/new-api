@@ -99,6 +99,13 @@ export interface QuotaSaturationInfo {
   clamped?: number | string
 }
 
+export interface TokenUsageAdjustment {
+  multiplier?: number
+  input_output_multiplier?: number
+  upstream?: Record<string, Record<string, number>>
+  adjusted?: Record<string, Record<string, number>>
+}
+
 export interface LogOtherData {
   response_status?:
     | 'completed'
@@ -121,6 +128,7 @@ export interface LogOtherData {
     local_count_tokens?: boolean
     channel_affinity?: ChannelAffinityInfo
     quota_saturation?: QuotaSaturationInfo
+    usage_adjustment?: TokenUsageAdjustment
     // Top-up audit fields (type=1, admin only)
     payment_method?: string
     callback_payment_method?: string
@@ -186,6 +194,7 @@ export interface LogOtherData {
   expr_b64?: string
   matched_tier?: string
   estimated_tier?: string
+  usage_source?: string
   usage_unconfirmed?: boolean
   settled_from_reservation?: boolean
   reasoning_effort?: string

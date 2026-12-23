@@ -66,6 +66,7 @@ import {
   isTimingLogType,
 } from '../../lib/utils'
 import type { LogOtherData } from '../../types'
+import { TokenUsageComparison } from './token-usage-comparison'
 
 // Maps a channel-update changed-field token (as recorded by the backend audit)
 // to its i18n label key for display in the audit details.
@@ -368,7 +369,21 @@ function BillingBreakdown(props: {
     })
   }
 
-  if (isAdmin && other.admin_info) {
+  if (
+    isAdmin &&
+    (other.usage_unconfirmed || other.usage_source === 'estimated')
+  ) {
+    rows.push({
+      label: t('Usage source'),
+      value: t('Estimated usage'),
+    })
+    if (other.settled_from_reservation) {
+      rows.push({
+        label: t('Billing Source'),
+        value: t('Reserved quota'),
+      })
+    }
+  } else if (isAdmin && other.admin_info) {
     rows.push({
       label: t('Billing Source'),
       value: other.admin_info.local_count_tokens
@@ -1162,6 +1177,12 @@ export function DetailsDialog(props: DetailsDialogProps) {
         {/* Token breakdown (for consume/error types with token data) */}
         {isDisplayableType(props.log.type) && other && (
           <TokenBreakdown log={props.log} other={other} />
+        )}
+
+        {props.isAdmin && isConsume && adminInfo?.usage_adjustment && (
+          <DetailSection label={t('Token usage adjustment')}>
+            <TokenUsageComparison adjustment={adminInfo.usage_adjustment} />
+          </DetailSection>
         )}
 
         {/* Billing breakdown (consume type) */}

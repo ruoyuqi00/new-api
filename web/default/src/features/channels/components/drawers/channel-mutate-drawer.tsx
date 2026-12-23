@@ -4299,11 +4299,16 @@ export function ChannelMutateDrawer({
                                           {t('Responses WebSocket passthrough')}
                                         </FormLabel>
                                         <FormDescription>
-                                          {t('Allow persistent Responses WebSocket connections. The upstream must support WebSocket mode. Each response is billed separately.')}
+                                          {t(
+                                            'Allow persistent Responses WebSocket connections. The upstream must support WebSocket mode. Each response is billed separately.'
+                                          )}
                                         </FormDescription>
                                       </div>
                                       <FormControl>
-                                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                        <Switch
+                                          checked={field.value}
+                                          onCheckedChange={field.onChange}
+                                        />
                                       </FormControl>
                                     </FormItem>
                                   )}
@@ -4345,7 +4350,9 @@ export function ChannelMutateDrawer({
                                     <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
                                       <div className='space-y-0.5'>
                                         <FormLabel>
-                                          {t('Strict Responses tool conversion')}
+                                          {t(
+                                            'Strict Responses tool conversion'
+                                          )}
                                         </FormLabel>
                                         <FormDescription>
                                           {t(
@@ -4395,7 +4402,7 @@ export function ChannelMutateDrawer({
                               render={({ field }) => (
                                 <FormItem>
                                   <FormLabel>
-                                    {t('Claude cache token multiplier')}
+                                    {t('Cache token multiplier')}
                                   </FormLabel>
                                   <FormControl>
                                     <Input
@@ -4420,7 +4427,7 @@ export function ChannelMutateDrawer({
                                   </FormControl>
                                   <FormDescription>
                                     {t(
-                                      'Only scales Claude cache read and cache write tokens, including 5-minute and 1-hour writes. Ordinary input, output, thinking tokens and tool calls are unchanged. Default: 1; set 1 to disable.'
+                                      'Adjusts reported cache reads and writes in supported responses. Adjusted usage is also used for token-based billing. Use 1 for the original usage.'
                                     )}
                                   </FormDescription>
                                   <FormMessage />
@@ -4434,7 +4441,7 @@ export function ChannelMutateDrawer({
                               render={({ field }) => (
                                 <FormItem>
                                   <FormLabel>
-                                    {t('Claude input/output token multiplier')}
+                                    {t('Input/output token multiplier')}
                                   </FormLabel>
                                   <FormControl>
                                     <Input
@@ -4459,7 +4466,7 @@ export function ChannelMutateDrawer({
                                   </FormControl>
                                   <FormDescription>
                                     {t(
-                                      'Scales Claude ordinary input and output tokens only. Cache read/write tokens and tool calls are unchanged. Default: 1; set 1 to disable.'
+                                      'Adjusts reported input and output for supported GPT, Claude, Gemini and Grok channels. Cached usage uses the cache multiplier. Adjusted usage is also used for token-based billing. Use 1 for the original usage.'
                                     )}
                                   </FormDescription>
                                   <FormMessage />

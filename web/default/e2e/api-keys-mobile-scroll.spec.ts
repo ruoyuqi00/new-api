@@ -205,7 +205,7 @@ test('desktop keeps the availability monitor visible while the key table scrolls
   await expect(monitorHeading).toBeInViewport()
 })
 
-test('a saved key shows copyable counting examples for its configured models', async ({
+test('a saved key shows copyable counting and search examples for its configured models', async ({
   context,
   page,
 }, testInfo) => {
@@ -221,7 +221,7 @@ test('a saved key shows copyable counting examples for its configured models', a
     })
   )
   let lookups = 0
-  await page.route('**/api/token/1/token-count-endpoints', (route) => {
+  await page.route('**/api/token/1/protocol-capabilities', (route) => {
     lookups++
     return route.fulfill({
       json: {
@@ -232,6 +232,7 @@ test('a saved key shows copyable counting examples for its configured models', a
             path: '/v1beta/models/gemini-example-c:countTokens',
           },
           { model: 'gpt-test', path: '/v1/responses/input_tokens' },
+          { model: 'gpt-test', path: '/v1/responses', tool: 'web_search' },
         ],
       },
     })
@@ -241,20 +242,21 @@ test('a saved key shows copyable counting examples for its configured models', a
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Update API Key' })
   const trigger = dialog.getByRole('button', {
-    name: 'Native token counting paths',
+    name: 'API capabilities and examples',
   })
   await expect(trigger).toBeVisible()
   expect(lookups).toBe(0)
   await trigger.click()
   const picker = dialog.getByLabel('Model and API path')
-  await expect(picker).toHaveValue(
-    'gemini-example-c /v1beta/models/gemini-example-c:countTokens'
+  await expect(dialog.locator('pre')).toContainText(
+    'gemini-example-c:countTokens'
   )
-  await expect(dialog.locator('pre')).toContainText('gemini-example-c:countTokens')
-  await picker.selectOption('gpt-test /v1/responses/input_tokens')
+  await picker.selectOption({ label: 'gpt-test · /v1/responses/input_tokens' })
   await expect(dialog.locator('pre')).toContainText(
     '{"model":"gpt-test","input":"Hello"}'
   )
+  await picker.selectOption({ label: 'gpt-test · /v1/responses · web_search' })
+  await expect(dialog.locator('pre')).toContainText('"type":"web_search"')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await dialog.getByRole('button', { name: 'Copy example' }).click()
   await expect
