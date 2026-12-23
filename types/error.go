@@ -51,6 +51,8 @@ const (
 	ErrorCodeDoRequestFailed           ErrorCode = "do_request_failed"
 	ErrorCodeGetChannelFailed          ErrorCode = "get_channel_failed"
 	ErrorCodeResponsesToolsUnavailable ErrorCode = "responses_tools_unavailable"
+	ErrorCodeFileNotFound              ErrorCode = "file_not_found"
+	ErrorCodeFileStorage               ErrorCode = "file_storage_error"
 	ErrorCodeGenRelayInfoFailed        ErrorCode = "gen_relay_info_failed"
 
 	// channel error

@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	"github.com/gin-gonic/gin"
 )
@@ -31,9 +33,15 @@ type captureState struct {
 	responseMetadataOnly bool
 }
 
-func CaptureEnabled(c *gin.Context) bool { _, ok := c.Get(captureContextKey); return ok }
+func CaptureEnabled(c *gin.Context) bool {
+	_, ok := c.Get(captureContextKey)
+	return ok && !common.GetContextKeyBool(c, constant.ContextKeyRelayInputFileExpanded)
+}
 
 func CaptureRequest(c *gin.Context, model string, raw []byte) {
+	if common.GetContextKeyBool(c, constant.ContextKeyRelayInputFileExpanded) {
+		return
+	}
 	value, ok := c.Get(captureContextKey)
 	if !ok {
 		return
@@ -135,6 +143,10 @@ func InteractionCapture(p capturePublisher, maxResponseBytes int) gin.HandlerFun
 		c.Writer = writer
 		defer func() { c.Writer = original; writer.releaseCapture() }()
 		c.Next()
+		if common.GetContextKeyBool(c, constant.ContextKeyRelayInputFileExpanded) {
+			p.Drop("managed_file_input")
+			return
+		}
 		if writer.overflow {
 			p.Drop("response_limit")
 			return

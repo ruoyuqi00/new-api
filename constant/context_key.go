@@ -19,6 +19,7 @@ const (
 	ContextKeyTokenSpecificChannelId     ContextKey = "specific_channel_id"
 	ContextKeyImageSelectionRequirements ContextKey = "image_selection_requirements"
 	ContextKeyResponsesHostedToolRouting ContextKey = "responses_hosted_tool_routing"
+	ContextKeyRelayInputFileExpanded     ContextKey = "relay_input_file_expanded"
 	ContextKeyResponsesHostedTools       ContextKey = "responses_hosted_tools"
 	ContextKeyResponsesFileSearchStores  ContextKey = "responses_file_search_stores"
 	ContextKeyTokenModelLimitEnabled     ContextKey = "token_model_limit_enabled"

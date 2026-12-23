@@ -67,7 +67,7 @@
       "name": "未实现/Fine-tunes"
     },
     {
-      "name": "未实现/Files"
+      "name": "临时输入文件"
     }
   ],
   "paths": {
@@ -249,7 +249,7 @@
       "post": {
         "summary": "预估 Responses 输入 Token",
         "tags": ["OpenAI格式(Responses)"],
-        "description": "按 Key 分组选择已开启原生 Token 计数的 OpenAI 兼容渠道。发送内联 input，previous_response_id、conversation 和远程 prompt 引用暂不可用。返回上游原始计数，不产生本平台生成扣费。",
+        "description": "按 Key 分组选择已开启原生 Token 计数的 OpenAI 兼容渠道。发送内联 input。已启用临时输入文件的 Key 可在 user 消息中引用自己通过 /v1/files 上传的文本。previous_response_id、conversation 和远程 prompt 引用暂不可用。返回上游原始计数，不产生本平台生成扣费。",
         "security": [{ "BearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -272,6 +272,8 @@
             "description": "输入 Token 数",
             "content": { "application/json": { "example": { "object": "response.input_tokens", "input_tokens": 17 } } }
           },
+          "404": { "description": "引用的临时输入文件无法访问，或上游没有计数端点" },
+          "413": { "description": "请求展开临时输入文件后超过大小上限" },
           "503": { "description": "当前分组和模型没有启用原生计数的渠道" }
         }
       }
@@ -280,7 +282,7 @@
       "post": {
         "summary": "创建响应 (OpenAI Responses API)",
         "deprecated": false,
-        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给对该模型声明支持相应工具的 OpenAI 协议渠道。同一请求的多个工具必须由同一渠道支持。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。",
+        "description": "OpenAI Responses API，用于创建模型响应，支持多轮对话、工具调用和推理。启用原生工具路由的 API 密钥分组，只会将 web_search、web_search_preview 和 file_search 请求发给对该模型声明支持相应工具的 OpenAI 协议渠道。同一请求的多个工具必须由同一渠道支持。file_search 使用渠道预先授权的共享上游向量库，需提供 vector_store_ids、直接传入 input，并显式设置 store: false。支持临时输入文件的分组可以通过 /v1/files 上传文本，使用同一 Key 在 user 消息中传入 input_file.file_id。网关将文件展开为文本，再执行正常内容审核、计数和模型调用。",
         "operationId": "createResponse",
         "tags": [
           "OpenAI格式(Responses)"
@@ -293,6 +295,19 @@
                 "$ref": "#/components/schemas/ResponsesRequest"
               },
               "examples": {
+                "managedTextFile": {
+                  "summary": "使用同一 API Key 上传的临时文本文件",
+                  "value": {
+                    "model": "gpt-example",
+                    "input": [{
+                      "role": "user",
+                      "content": [
+                        { "type": "input_text", "text": "总结这份笔记" },
+                        { "type": "input_file", "file_id": "file-yu-0123456789abcdefghijklmnopqrstuv" }
+                      ]
+                    }]
+                  }
+                },
                 "webSearch": {
                   "summary": "联网搜索",
                   "value": {
@@ -328,7 +343,13 @@
             "headers": {}
           },
           "400": {
-            "description": "工具参数无效，例如文件检索请求缺少向量库 ID 或 store: false"
+            "description": "工具参数或临时输入文件引用无效"
+          },
+          "404": {
+            "description": "引用的临时输入文件无法访问"
+          },
+          "413": {
+            "description": "请求展开临时输入文件后超过大小上限"
           },
           "503": {
             "description": "当前 API 密钥分组与模型没有满足工具能力或向量库授权的渠道，错误码为 responses_tools_unavailable"
@@ -2214,25 +2235,113 @@
     },
     "/v1/files": {
       "get": {
-        "summary": "列出文件 (未实现)",
-        "deprecated": false,
-        "description": "此接口尚未实现",
+        "summary": "列出临时输入文件",
+        "description": "只返回当前 API Key 和分组下未过期文件的元数据。",
         "operationId": "listFiles",
         "tags": [
-          "未实现/Files"
+          "临时输入文件"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 10000
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "上一页的 last_id"
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "user_data"
+            }
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "未实现",
+          "200": {
+            "description": "按当前 Key 及分组列出的文件。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "list"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RelayInputFile"
+                      }
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "first_id": {
+                      "type": "string"
+                    },
+                    "last_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "排序或分页参数无效。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            },
-            "headers": {}
+            }
+          },
+          "404": {
+            "description": "文件不存在、已删除、已过期，或不属于当前 Key 及其分组。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "当前 Key 分组未启用临时输入文件，错误码为 files_not_enabled。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2242,28 +2351,32 @@
         ]
       },
       "post": {
-        "summary": "上传文件 (未实现)",
-        "deprecated": false,
-        "description": "此接口尚未实现",
+        "summary": "上传临时输入文件",
+        "description": "支持 .txt、.md、.csv 和 .json 格式的 UTF-8 文本，单文件最多 1 MiB，每个账号最多八个有效文件，文件保存 24 小时。使用上传时的 API Key 在 /v1/responses 或 /v1/responses/input_tokens 的 user 消息中传入 input_file.file_id，每个请求最多引用四次。",
         "operationId": "createFile",
         "tags": [
-          "未实现/Files"
+          "临时输入文件"
         ],
-        "parameters": [],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "file",
+                  "purpose"
+                ],
                 "properties": {
                   "file": {
                     "type": "string",
-                    "format": "binary",
-                    "example": ""
+                    "format": "binary"
                   },
                   "purpose": {
                     "type": "string",
-                    "example": ""
+                    "enum": [
+                      "user_data"
+                    ]
                   }
                 }
               }
@@ -2271,16 +2384,55 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "未实现",
+          "200": {
+            "description": "已创建临时文件。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelayInputFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "表单、purpose 或文件格式无效。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            },
-            "headers": {}
+            }
+          },
+          "413": {
+            "description": "超过文件大小上限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "已达到账号临时文件数量上限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "当前 Key 分组未启用临时输入文件，错误码为 files_not_enabled。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2292,36 +2444,52 @@
     },
     "/v1/files/{file_id}": {
       "get": {
-        "summary": "获取文件信息 (未实现)",
-        "deprecated": false,
-        "description": "此接口尚未实现",
+        "summary": "获取临时文件元数据",
         "operationId": "retrieveFile",
         "tags": [
-          "未实现/Files"
+          "临时输入文件"
         ],
         "parameters": [
           {
             "name": "file_id",
             "in": "path",
-            "description": "",
             "required": true,
-            "example": "",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "上传返回的网关文件 ID"
           }
         ],
         "responses": {
-          "501": {
-            "description": "未实现",
+          "200": {
+            "description": "文件元数据。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelayInputFile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件不存在、已删除、已过期，或不属于当前 Key 及其分组。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            },
-            "headers": {}
+            }
+          },
+          "501": {
+            "description": "当前 Key 分组未启用临时输入文件，错误码为 files_not_enabled。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2331,36 +2499,54 @@
         ]
       },
       "delete": {
-        "summary": "删除文件 (未实现)",
-        "deprecated": false,
-        "description": "此接口尚未实现",
+        "summary": "删除临时输入文件",
         "operationId": "deleteFile",
         "tags": [
-          "未实现/Files"
+          "临时输入文件"
         ],
         "parameters": [
           {
             "name": "file_id",
             "in": "path",
-            "description": "",
             "required": true,
-            "example": "",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "上传返回的网关文件 ID"
           }
         ],
         "responses": {
-          "501": {
-            "description": "未实现",
+          "200": {
+            "description": "已删除。",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "file-yu-0123456789abcdefghijklmnopqrstuv",
+                  "object": "file",
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件不存在、已删除、已过期，或不属于当前 Key 及其分组。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            },
-            "headers": {}
+            }
+          },
+          "501": {
+            "description": "当前 Key 分组未启用临时输入文件，错误码为 files_not_enabled。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2372,36 +2558,53 @@
     },
     "/v1/files/{file_id}/content": {
       "get": {
-        "summary": "获取文件内容 (未实现)",
-        "deprecated": false,
-        "description": "此接口尚未实现",
+        "summary": "下载临时输入文件",
         "operationId": "downloadFile",
         "tags": [
-          "未实现/Files"
+          "临时输入文件"
         ],
         "parameters": [
           {
             "name": "file_id",
             "in": "path",
-            "description": "",
             "required": true,
-            "example": "",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "上传返回的网关文件 ID"
           }
         ],
         "responses": {
-          "501": {
-            "description": "未实现",
+          "200": {
+            "description": "下载原始文件内容。",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件不存在、已删除、已过期，或不属于当前 Key 及其分组。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            },
-            "headers": {}
+            }
+          },
+          "501": {
+            "description": "当前 Key 分组未启用临时输入文件，错误码为 files_not_enabled。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2414,6 +2617,57 @@
   },
   "components": {
     "schemas": {
+      "RelayInputFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "purpose",
+          "status",
+          "filename",
+          "bytes",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "file-yu-0123456789abcdefghijklmnopqrstuv"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "file"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "user_data"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processed"
+            ]
+          },
+          "filename": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "properties": {

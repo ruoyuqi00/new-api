@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -141,4 +143,23 @@ func TestInteractionCapturePreservesResponsesLifecycleBytes(t *testing.T) {
 	assert.Equal(t, "prompt 2001:db8::1", sink.events[0].RequestText)
 	assert.Equal(t, " hello 192.0.2.1\n ", sink.events[0].ResponseText)
 	assert.Equal(t, "success", sink.events[0].Status)
+}
+
+func TestInteractionCaptureSkipsManagedInputFilesAndTheirOutput(t *testing.T) {
+	sink := &captureEvents{}
+	engine := gin.New()
+	engine.Use(InteractionCapture(sink, 8<<20))
+	const body = `{"output":[{"type":"message","content":[{"type":"output_text","text":"private file contents"}]}]}`
+	engine.POST("/v1/responses", func(c *gin.Context) {
+		common.SetContextKey(c, constant.ContextKeyRelayInputFileExpanded, true)
+		assert.False(t, CaptureEnabled(c))
+		CaptureRequest(c, "m", []byte(`{"input":"private file contents"}`))
+		c.Data(http.StatusOK, "application/json", []byte(body))
+	})
+	writer := httptest.NewRecorder()
+	engine.ServeHTTP(writer, httptest.NewRequest(http.MethodPost, "/v1/responses", nil))
+	assert.Equal(t, http.StatusOK, writer.Code)
+	assert.Equal(t, body, writer.Body.String())
+	assert.Empty(t, sink.events)
+	assert.Equal(t, []string{"managed_file_input"}, sink.drops)
 }

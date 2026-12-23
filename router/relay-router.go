@@ -84,6 +84,14 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 	relayV1Router.Use(middleware.UserConcurrencyLimit())
 	relayV1Router.Use(middleware.ModelRequestRateLimit())
 	{
+		files := relayV1Router.Group("/files")
+		files.POST("", controller.RelayInputFiles)
+		files.GET("", controller.RelayInputFiles)
+		files.GET("/:id", controller.RelayInputFiles)
+		files.GET("/:id/content", controller.RelayInputFiles)
+		files.DELETE("/:id", controller.RelayInputFiles)
+	}
+	{
 		// WebSocket 路由（统一到 Relay）
 		wsRouter := relayV1Router.Group("")
 		wsRouter.Use(middleware.Distribute())
@@ -111,13 +119,13 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		})
 
 		// response related routes
-		httpRouter.POST("/responses", func(c *gin.Context) {
+		httpRouter.POST("/responses", middleware.ResolveRelayInputFiles, func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIResponses)
 		})
 		httpRouter.POST("/responses/compact", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIResponsesCompaction)
 		})
-		httpRouter.POST("/responses/input_tokens", controller.RelayTokenCount)
+		httpRouter.POST("/responses/input_tokens", middleware.ResolveRelayInputFiles, controller.RelayTokenCount)
 
 		// image related routes
 		httpRouter.POST("/edits", func(c *gin.Context) {
@@ -164,11 +172,6 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 
 		// not implemented
 		httpRouter.POST("/images/variations", controller.RelayNotImplemented)
-		httpRouter.GET("/files", controller.RelayNotImplemented)
-		httpRouter.POST("/files", controller.RelayNotImplemented)
-		httpRouter.DELETE("/files/:id", controller.RelayNotImplemented)
-		httpRouter.GET("/files/:id", controller.RelayNotImplemented)
-		httpRouter.GET("/files/:id/content", controller.RelayNotImplemented)
 		httpRouter.POST("/fine-tunes", controller.RelayNotImplemented)
 		httpRouter.GET("/fine-tunes", controller.RelayNotImplemented)
 		httpRouter.GET("/fine-tunes/:id", controller.RelayNotImplemented)

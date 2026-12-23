@@ -13,7 +13,7 @@ import (
 // Responses request. File search uses explicitly granted, shared vector stores.
 func ResponsesHostedToolRequirements(body []byte) (required, stores []string, err error) {
 	names := []string{"tools", "tool_choice", "input", "store", "previous_response_id", "conversation", "prompt"}
-	if err := validateResponsesToolFields(gjson.ParseBytes(body), names...); err != nil {
+	if err := ValidateResponsesFieldNames(gjson.ParseBytes(body), names...); err != nil {
 		return nil, nil, err
 	}
 	fields := gjson.GetManyBytes(body, names...)
@@ -27,7 +27,7 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	}
 
 	for _, tool := range fields[0].Array() {
-		if err := validateResponsesToolFields(tool, "type", "vector_store_ids"); err != nil {
+		if err := ValidateResponsesFieldNames(tool, "type", "vector_store_ids"); err != nil {
 			return nil, nil, err
 		}
 		toolType := tool.Get("type").Str
@@ -50,12 +50,12 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	}
 
 	choice := fields[1]
-	if err := validateResponsesToolFields(choice, "type", "tools"); err != nil {
+	if err := ValidateResponsesFieldNames(choice, "type", "tools"); err != nil {
 		return nil, nil, err
 	}
 	add(choice.Get("type").Str)
 	for _, tool := range choice.Get("tools").Array() {
-		if err := validateResponsesToolFields(tool, "type"); err != nil {
+		if err := ValidateResponsesFieldNames(tool, "type"); err != nil {
 			return nil, nil, err
 		}
 		add(tool.Get("type").Str)
@@ -64,7 +64,7 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	hasItemReference := false
 	if fields[2].IsArray() {
 		for _, item := range fields[2].Array() {
-			if err := validateResponsesToolFields(item, "type"); err != nil {
+			if err := ValidateResponsesFieldNames(item, "type"); err != nil {
 				return nil, nil, err
 			}
 			switch item.Get("type").Str {
@@ -89,8 +89,8 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	return required, stores, nil
 }
 
-// Ambiguous routing fields could make the gateway and upstream read different tool declarations.
-func validateResponsesToolFields(object gjson.Result, fields ...string) error {
+// ValidateResponsesFieldNames rejects ambiguous fields that could be interpreted differently by gateways and providers.
+func ValidateResponsesFieldNames(object gjson.Result, fields ...string) error {
 	if !object.IsObject() {
 		return nil
 	}
