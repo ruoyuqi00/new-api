@@ -111,7 +111,14 @@ func (s ChannelOtherSettings) SupportsResponsesHostedTool(model, tool string) bo
 	if models := s.ResponsesHostedToolModels[tool]; len(models) > 0 && !slices.Contains(models, model) {
 		return false
 	}
-	return tool != BuildInToolFileSearch || (!s.DisableStore && len(s.ResponsesFileSearchStoreIDs) > 0)
+	switch tool {
+	case BuildInToolFileSearch:
+		return !s.DisableStore && len(s.ResponsesFileSearchStoreIDs) > 0
+	case BuildInToolCodeInterpreter:
+		return !s.DisableStore
+	default:
+		return true
+	}
 }
 
 func (s ChannelOtherSettings) SupportsResponsesHostedTools(model string, required, stores []string) bool {

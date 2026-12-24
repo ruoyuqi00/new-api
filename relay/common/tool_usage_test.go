@@ -127,3 +127,15 @@ func TestOnlyFinishedResponsesOutputsBecomeToolCounts(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeInterpreterCountsDistinctAllocatedContainersOnEnabledChannel(t *testing.T) {
+	info := &RelayInfo{ChannelMeta: &ChannelMeta{}}
+	first := &dto.ResponsesOutput{Type: "code_interpreter_call", ID: "call_1", ContainerID: "cntr_1", Status: "completed"}
+	assert.False(t, info.RecordResponsesToolOutput(first))
+	info.ChannelOtherSettings.ResponsesHostedTools = []string{"code_interpreter"}
+	assert.True(t, info.RecordResponsesToolOutput(first))
+	assert.False(t, info.RecordResponsesToolOutput(&dto.ResponsesOutput{Type: "code_interpreter_call", ID: "call_2", ContainerID: "cntr_1", Status: "completed"}))
+	assert.True(t, info.RecordResponsesToolOutput(&dto.ResponsesOutput{Type: "code_interpreter_call", ID: "call_3", ContainerID: "cntr_2", Status: "failed"}))
+	assert.False(t, info.RecordResponsesToolOutput(&dto.ResponsesOutput{Type: "code_interpreter_call", ID: "call_4"}))
+	assert.Equal(t, 2, info.BuiltInTools[dto.BuildInToolCodeInterpreter].CallCount)
+}

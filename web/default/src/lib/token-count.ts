@@ -41,8 +41,16 @@ export function buildTokenCountExample(
 export function buildResponsesToolExample(
   baseURL: string,
   model: string,
-  tool: 'web_search' | 'web_search_preview' | 'file_search'
+  tool: 'web_search' | 'web_search_preview' | 'file_search' | 'code_interpreter'
 ): string {
+  if (tool === 'code_interpreter') {
+    return buildExample(baseURL, '/v1/responses', {
+      model,
+      input: 'Use Python to calculate the median of 3, 7, 11, 15, and 24.',
+      store: false,
+      tools: [{ type: tool, container: { type: 'auto', memory_limit: '1g' } }],
+    })
+  }
   if (tool === 'file_search') {
     return buildExample(baseURL, '/v1/responses', {
       model,

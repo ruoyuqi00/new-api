@@ -2924,9 +2924,19 @@ Add `"service_tier": "fast"` at the top level of the request JSON for either end
 
 Fast uses the model's current site pricing. A response with `"service_tier": "priority"` confirms that Fast handled the request.
 
+### 7.2 Native Responses tools and media
+
+Use `POST /v1/responses` with a native OpenAI channel supporting the requested feature. The gateway preserves native function, custom tool, `async`, Tool Search, MCP, and Apply Patch fields. The application or upstream runs tools according to their definitions. Availability varies by upstream.
+
+- **Multi-agent beta** accepts `multi_agent: {"enabled":true,"max_concurrent_subagents":2}` over HTTP. The gateway adds the required OpenAI beta header. Return tool results after the response stream finishes.
+- **Persistent reasoning** forwards `reasoning.experimental.persistent.deadline` to native channels. Background response polling and cancellation are unavailable on standard channels. Gateway connection timeouts still apply.
+- **Audio understanding** accepts inline `input_audio` with `audio_url`. Upload WAV or MP3 with the same key to use a gateway `file_id`, which the gateway expands into inline audio.
+- **Video understanding** passes through client-mode `video_read`, `input_video_reference`, and client-supplied frames and audio. The app reads the video. Server-side reads require an upstream Files integration.
+- **Code Interpreter** requires the channel to enable `code_interpreter` in a group with hosted tool routing. Set a price per 1,000 containers. Submit inline text, `store: false`, and `{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`. The gateway counts distinct container IDs reported for the request. Container file downloads are unavailable.
+
 ## Document Upload and Search
 
-Keys in groups with temporary files enabled can call `POST /v1/files`. Supported formats are UTF-8 TXT, Markdown, CSV, JSON, and PDFs with a text layer. Repeat the `file` field for multiple uploads. Each request and each account's active files have a 64 MiB total limit. Files expire after 24 hours.
+Keys in groups with temporary files enabled can call `POST /v1/files`. Supported formats are UTF-8 TXT, Markdown, CSV, JSON, PDFs with a text layer, WAV, and MP3. Repeat the `file` field for multiple uploads. Each request and each account's active files have a 64 MiB total limit. Files expire after 24 hours.
 
 ```sh
 curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
@@ -2934,6 +2944,8 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 ```
 
 A single file returns `id`; a batch returns `data[].id`. Use the same Key to call `POST /v1/responses`. Add `{"type":"input_file","file_id":"returned file ID"}` to the `content` array of a `user` message. Extracted PDF text follows normal moderation, billing, and model context limits. Apply OCR to scanned PDFs first. Call `DELETE /v1/files/{file_id}` to delete a file early.
+
+For WAV and MP3, use `{"type":"input_audio","file_id":"returned file ID"}`. Select a channel and model that support Responses audio understanding. The expanded JSON must fit the request body limit.
 
 For cross-document retrieval, `file_search` queries an upstream vector store authorized for the channel. Supply authorized `vector_store_ids`, inline `input`, and `store: false`. Temporary files aren't indexed automatically. The channel and the model must both support the tool.
 

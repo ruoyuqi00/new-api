@@ -164,7 +164,7 @@ func TestResponsesContinuationRestartLeavesOtherRequestsUntouched(t *testing.T) 
 		{name: "body passthrough", passthrough: true},
 		{name: "global passthrough", globalPassthrough: true},
 		{name: "conversation", extra: `,"conversation":"conv_existing"`},
-		{name: "background", extra: `,"background":true`},
+		{name: "background passthrough", extra: `,"background":true`, passthrough: true},
 		{name: "builtin tool", extra: `,"tools":[{"type":"web_search"}]`},
 		{name: "tool output only", input: `[{"type":"function_call_output","call_id":"call_old","output":"result"}]`},
 		{name: "tool output with new question", input: `[{"type":"function_call_output","call_id":"call_old","output":"result"},{"role":"user","content":"continue"}]`},

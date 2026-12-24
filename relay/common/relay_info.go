@@ -270,6 +270,7 @@ type RelayInfo struct {
 	ResponsesDiagnostics              *ResponsesStreamDiagnostics
 	ResponsesStreamRetryDisabled      bool
 	ResponsesProviderStateful         bool // Final Responses body references provider response/conversation state.
+	ResponsesMultiAgent               bool
 	ResponsesContinuationRestarted    bool // One fresh submission after an explicit unavailable-parent rejection.
 	CodexRemoteCompaction             bool // Codex remote compaction capability; never bypasses request replay guards.
 	GPTGatewayRetryDisabled           bool // Final Chat/Completions body is outside safe GPT text replay.
@@ -327,6 +328,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.ResponsesDiagnostics = nil
 	info.ResponsesStreamRetryDisabled = false
 	info.ResponsesProviderStateful = false
+	info.ResponsesMultiAgent = false
 	remoteCompactionHeader := ""
 	if c != nil && c.Request != nil {
 		remoteCompactionHeader = c.GetHeader("X-Codex-Beta-Features")
@@ -1119,7 +1121,7 @@ func RemoveDisabledFields(jsonData []byte, channelOtherSettings dto.ChannelOther
 		return jsonData, nil
 	}
 
-	var data map[string]interface{}
+	var data map[string]json.RawMessage
 	if err := common.Unmarshal(jsonData, &data); err != nil {
 		common.SysError("RemoveDisabledFields Unmarshal error :" + err.Error())
 		return jsonData, nil
@@ -1162,16 +1164,17 @@ func RemoveDisabledFields(jsonData []byte, channelOtherSettings dto.ChannelOther
 
 	// 默认移除 stream_options.include_obfuscation，除非明确允许（避免关闭响应流混淆保护）
 	if !channelOtherSettings.AllowIncludeObfuscation {
-		if streamOptionsAny, exists := data["stream_options"]; exists {
-			if streamOptions, ok := streamOptionsAny.(map[string]interface{}); ok {
-				if _, includeExists := streamOptions["include_obfuscation"]; includeExists {
-					delete(streamOptions, "include_obfuscation")
+		var streamOptions map[string]json.RawMessage
+		if raw, exists := data["stream_options"]; exists && common.Unmarshal(raw, &streamOptions) == nil && streamOptions != nil {
+			delete(streamOptions, "include_obfuscation")
+			if len(streamOptions) == 0 {
+				delete(data, "stream_options")
+			} else {
+				encoded, err := common.Marshal(streamOptions)
+				if err != nil {
+					return nil, err
 				}
-				if len(streamOptions) == 0 {
-					delete(data, "stream_options")
-				} else {
-					data["stream_options"] = streamOptions
-				}
+				data["stream_options"] = encoded
 			}
 		}
 	}

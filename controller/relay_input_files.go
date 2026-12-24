@@ -219,9 +219,9 @@ func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInpu
 			name := path.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
 			extension := strings.ToLower(path.Ext(name))
 			switch extension {
-			case ".txt", ".md", ".csv", ".json", ".pdf":
+			case ".txt", ".md", ".csv", ".json", ".pdf", ".wav", ".mp3":
 			default:
-				return nil, errors.New("supported file extensions are .txt, .md, .csv, .json and .pdf")
+				return nil, errors.New("supported file extensions are .txt, .md, .csv, .json, .pdf, .wav and .mp3")
 			}
 			if len(name) > 255 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
 				return nil, errors.New("invalid filename")
@@ -257,6 +257,22 @@ func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInpu
 }
 
 func validateRelayInputFile(input io.Reader, extension string) error {
+	if audioMIME := service.RelayInputAudioMIME(extension); audioMIME != "" {
+		header, err := io.ReadAll(io.LimitReader(input, 512))
+		detectedMIME := http.DetectContentType(header)
+		if detectedMIME == "audio/wave" {
+			detectedMIME = "audio/wav"
+		}
+		// MP3 streams without an ID3 tag begin with an MPEG audio frame.
+		rawMP3 := extension == ".mp3" && len(header) >= 4 &&
+			header[0] == 0xff && header[1]&0xe0 == 0xe0 &&
+			header[1]&0x18 != 0x08 && header[1]&0x06 == 0x02 &&
+			header[2]&0xf0 != 0xf0 && header[2]&0x0c != 0x0c
+		if err != nil || (detectedMIME != audioMIME && !rawMP3) {
+			return errors.New("invalid audio file header")
+		}
+		return nil
+	}
 	if extension == ".pdf" {
 		var header [5]byte
 		if _, err := io.ReadFull(input, header[:]); err != nil || !bytes.HasPrefix(header[:], []byte("%PDF-")) {

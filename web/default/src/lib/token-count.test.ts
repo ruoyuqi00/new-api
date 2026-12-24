@@ -37,7 +37,11 @@ test('token counting examples use the API origin and native request body', () =>
 })
 
 test('Responses examples use the selected tool and an explicit shared store placeholder', () => {
-  for (const tool of ['web_search_preview', 'file_search'] as const) {
+  for (const tool of [
+    'web_search_preview',
+    'file_search',
+    'code_interpreter',
+  ] as const) {
     const command = buildResponsesToolExample(
       'https://api.example.test/v1/',
       'gpt-test',
@@ -52,6 +56,11 @@ test('Responses examples use the selected tool and an explicit shared store plac
     if (tool === 'file_search') {
       assert.deepEqual(body.tools, [
         { type: tool, vector_store_ids: ['vs_example'] },
+      ])
+      assert.equal(body.store, false)
+    } else if (tool === 'code_interpreter') {
+      assert.deepEqual(body.tools, [
+        { type: tool, container: { type: 'auto', memory_limit: '1g' } },
       ])
       assert.equal(body.store, false)
     } else {

@@ -19,6 +19,13 @@ func (info *RelayInfo) RecordResponsesToolOutput(output *dto.ResponsesOutput) bo
 	if output == nil {
 		return false
 	}
+	if output.Type == dto.BuildInCallCodeInterpreterCall {
+		if output.ContainerID == "" || info == nil || info.ChannelMeta == nil ||
+			!info.ChannelOtherSettings.SupportsResponsesHostedTool(info.OriginModelName, dto.BuildInToolCodeInterpreter) {
+			return false
+		}
+		return info.RecordToolCall(output.Type, "", output.ContainerID)
+	}
 	switch output.Status {
 	case "in_progress", "searching", "incomplete", "failed", "cancelled", "canceled":
 		return false
@@ -77,6 +84,8 @@ func (info *RelayInfo) RecordToolCall(callType, functionName, callID string) boo
 		}
 	case "code_execution_call":
 		name = "code_execution"
+	case dto.BuildInCallCodeInterpreterCall:
+		name = dto.BuildInToolCodeInterpreter
 	case "function_call", "custom_tool_call", "tool_use":
 		if functionName == "" || operation_setting.IsBuiltInToolPriceKey(functionName) {
 			return false

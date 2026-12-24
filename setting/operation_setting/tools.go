@@ -38,6 +38,7 @@ var defaultToolPrices = map[string]float64{
 	"tool_search":        0,
 	"web_fetch":          0,
 	"code_execution":     0,
+	"code_interpreter":   0, // OpenAI, priced per 1,000 automatic 1 GB containers when configured.
 }
 
 var defaultToolPriceOverrides = map[string]float64{

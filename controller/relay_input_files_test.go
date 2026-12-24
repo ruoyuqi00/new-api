@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -43,6 +44,7 @@ func TestRelayInputFilesLifecycleAndResponsesOwnership(t *testing.T) {
 	const ownerKey, alternateKey = "ManagedFilesOwnerKey", "ManagedFilesOtherKey"
 	const modelName = "gpt-4.1-mini"
 	const content = "测试文件内容\nsecond line"
+	const wavHeader = "RIFF\x24\x00\x00\x00WAVEfmt "
 	prices := ratio_setting.ModelPrice2JSONString()
 	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(prices)) })
 	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"gpt-4.1-mini":0.001}`))
@@ -56,8 +58,12 @@ func TestRelayInputFilesLifecycleAndResponsesOwnership(t *testing.T) {
 		upstreamCalls.Add(1)
 		raw, err := io.ReadAll(r.Body)
 		assert.NoError(t, err)
-		assert.Equal(t, "input_text", gjson.GetBytes(raw, "input.0.content.1.type").Str)
-		assert.Equal(t, content, gjson.GetBytes(raw, "input.0.content.1.text").Str)
+		if gjson.GetBytes(raw, "input.0.content.1.type").Str == "input_audio" {
+			assert.Equal(t, "data:audio/wav;base64,"+base64.StdEncoding.EncodeToString([]byte(wavHeader)), gjson.GetBytes(raw, "input.0.content.1.audio_url").Str)
+		} else {
+			assert.Equal(t, "input_text", gjson.GetBytes(raw, "input.0.content.1.type").Str)
+			assert.Equal(t, content, gjson.GetBytes(raw, "input.0.content.1.text").Str)
+		}
 		assert.False(t, gjson.GetBytes(raw, "input.0.content.1.file_id").Exists())
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -83,7 +89,9 @@ func TestRelayInputFilesLifecycleAndResponsesOwnership(t *testing.T) {
 	inputModerationEnabled = func() bool { return true }
 	checkInputModeration = func(_ context.Context, text string) (service.InputModerationResult, error) {
 		moderationCalls++
-		assert.Contains(t, text, content)
+		if strings.Contains(text, "Read this") {
+			assert.Contains(t, text, content)
+		}
 		return service.InputModerationResult{}, nil
 	}
 
@@ -226,4 +234,20 @@ func TestRelayInputFilesLifecycleAndResponsesOwnership(t *testing.T) {
 	require.NoError(t, db.Where("user_id = ? AND type = ?", userID, model.LogTypeConsume).Take(&consumeLog).Error)
 	assert.Equal(t, 13, consumeLog.PromptTokens)
 	assert.Equal(t, 3, consumeLog.CompletionTokens)
+
+	invalidAudio := upload("bad.wav", content)
+	require.Equal(t, http.StatusBadRequest, invalidAudio.Code, invalidAudio.Body.String())
+	audio := upload("recording.wav", wavHeader)
+	require.Equal(t, http.StatusOK, audio.Code, audio.Body.String())
+	audioID := gjson.Get(audio.Body.String(), "id").Str
+	require.True(t, model.IsRelayInputFileID(audioID))
+	audioBody := `{"model":"` + modelName + `","input":[{"role":"user","content":[{"type":"input_text","text":"Analyze the recording"},{"type":"input_audio","file_id":"` + audioID + `"}]}]}`
+	result = do(http.MethodPost, "/v1/responses", alternateKey, "application/json", strings.NewReader(audioBody))
+	assert.Equal(t, http.StatusNotFound, result.Code, result.Body.String())
+	result = do(http.MethodPost, "/v1/responses", ownerKey, "application/json", strings.NewReader(strings.Replace(audioBody, `"input_audio"`, `"input_file"`, 1)))
+	assert.Equal(t, http.StatusBadRequest, result.Code, result.Body.String())
+	result = do(http.MethodPost, "/v1/responses", ownerKey, "application/json", strings.NewReader(audioBody))
+	require.Equal(t, http.StatusOK, result.Code, result.Body.String())
+	assert.Equal(t, int32(3), upstreamCalls.Load())
+	require.Equal(t, http.StatusOK, do(http.MethodDelete, "/v1/files/"+audioID, ownerKey, "", nil).Code)
 }

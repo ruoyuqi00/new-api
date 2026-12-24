@@ -178,6 +178,9 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 
 func (a *Adaptor) SetupRequestHeader(c *gin.Context, header *http.Header, info *relaycommon.RelayInfo) error {
 	channel.SetupApiRequestHeader(info, c, header)
+	if info.ResponsesMultiAgent {
+		header.Set("OpenAI-Beta", "responses_multi_agent=v1")
+	}
 	if info.ChannelType == constant.ChannelTypeAzure {
 		header.Set("api-key", info.ApiKey)
 		return nil
@@ -613,7 +616,10 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 		if request.Reasoning == nil {
 			request.Reasoning = &dto.Reasoning{}
 		}
-		request.Reasoning.Effort = effort
+		// A persistent deadline and a fixed reasoning effort are mutually exclusive.
+		if !request.UsesExperimentalReasoning() {
+			request.Reasoning.Effort = effort
+		}
 		request.Model = originModel
 	}
 	if isGPT63Astra {

@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
 const (
@@ -51,6 +53,10 @@ func (channel *Channel) SupportsResponsesHostedTools(modelName string, required,
 		return true
 	}
 	if channel == nil || channel.Type != constant.ChannelTypeOpenAI || channel.OtherSettings == "" {
+		return false
+	}
+	if slices.Contains(required, dto.BuildInToolCodeInterpreter) &&
+		operation_setting.GetToolPriceForModel(dto.BuildInToolCodeInterpreter, modelName) <= 0 {
 		return false
 	}
 	var settings dto.ChannelOtherSettings

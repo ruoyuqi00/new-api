@@ -4120,6 +4120,10 @@ export function ChannelMutateDrawer({
                                               value: 'file_search',
                                               label: 'file_search',
                                             },
+                                            {
+                                              value: 'code_interpreter',
+                                              label: 'code_interpreter',
+                                            },
                                           ]}
                                           selected={field.value ?? []}
                                           onChange={field.onChange}

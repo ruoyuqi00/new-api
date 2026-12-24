@@ -12,14 +12,14 @@ import (
 // ResponsesHostedToolRequirements reads the tool capabilities needed by an inline
 // Responses request. File search uses explicitly granted, shared vector stores.
 func ResponsesHostedToolRequirements(body []byte) (required, stores []string, err error) {
-	names := []string{"tools", "tool_choice", "input", "store", "previous_response_id", "conversation", "prompt"}
+	names := []string{"tools", "tool_choice", "input", "store", "previous_response_id", "conversation", "prompt", "background"}
 	if err := ValidateResponsesFieldNames(gjson.ParseBytes(body), names...); err != nil {
 		return nil, nil, err
 	}
 	fields := gjson.GetManyBytes(body, names...)
 	add := func(tool string) {
 		switch tool {
-		case dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch:
+		case dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch, dto.BuildInToolCodeInterpreter:
 			if !slices.Contains(required, tool) {
 				required = append(required, tool)
 			}
@@ -27,11 +27,24 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	}
 
 	for _, tool := range fields[0].Array() {
-		if err := ValidateResponsesFieldNames(tool, "type", "vector_store_ids"); err != nil {
+		if err := ValidateResponsesFieldNames(tool, "type", "vector_store_ids", "container"); err != nil {
 			return nil, nil, err
 		}
 		toolType := tool.Get("type").Str
 		add(toolType)
+		if toolType == dto.BuildInToolCodeInterpreter {
+			container := tool.Get("container")
+			if err := ValidateResponsesFieldNames(container, "type", "memory_limit", "file_ids"); err != nil {
+				return nil, nil, err
+			}
+			memory := container.Get("memory_limit")
+			files := container.Get("file_ids")
+			if !container.IsObject() || container.Get("type").Str != "auto" ||
+				(memory.Exists() && memory.Str != "1g") ||
+				(files.Exists() && (!files.IsArray() || len(files.Array()) != 0)) {
+				return nil, nil, errors.New("code_interpreter requires a new automatic 1 GB container without upstream files")
+			}
+		}
 		if toolType != dto.BuildInToolFileSearch {
 			continue
 		}
@@ -62,10 +75,15 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	}
 
 	hasItemReference := false
+	codeInterpreter := slices.Contains(required, dto.BuildInToolCodeInterpreter)
+	inlineText := fields[2].Type == gjson.String || fields[2].IsArray()
 	if fields[2].IsArray() {
 		for _, item := range fields[2].Array() {
 			if err := ValidateResponsesFieldNames(item, "type"); err != nil {
 				return nil, nil, err
+			}
+			if codeInterpreter && !isInlineResponsesTextMessage(item) {
+				inlineText = false
 			}
 			switch item.Get("type").Str {
 			case "item_reference":
@@ -80,6 +98,13 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 		}
 	}
 
+	if codeInterpreter &&
+		(fields[3].Type != gjson.False || fields[4].Str != "" ||
+			fields[5].Type != gjson.Null || fields[6].Type != gjson.Null ||
+			(fields[7].Type != gjson.Null && fields[7].Type != gjson.False) || !inlineText) {
+		return nil, nil, errors.New("code_interpreter requires inline text, store: false and no prior container or response")
+	}
+
 	if slices.Contains(required, dto.BuildInToolFileSearch) {
 		if len(stores) == 0 || fields[3].Type != gjson.False || fields[4].Str != "" ||
 			fields[5].Type != gjson.Null || fields[6].Type != gjson.Null || hasItemReference {
@@ -87,6 +112,28 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 		}
 	}
 	return required, stores, nil
+}
+
+func isInlineResponsesTextMessage(item gjson.Result) bool {
+	if ValidateResponsesFieldNames(item, "content") != nil {
+		return false
+	}
+	if kind := item.Get("type").Str; kind != "" && kind != "message" {
+		return false
+	}
+	content := item.Get("content")
+	if content.Type == gjson.String {
+		return true
+	}
+	if !content.IsArray() {
+		return false
+	}
+	for _, part := range content.Array() {
+		if part.Get("type").Str != "input_text" || ValidateResponsesFieldNames(part, "type") != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // ValidateResponsesFieldNames rejects ambiguous fields that could be interpreted differently by gateways and providers.

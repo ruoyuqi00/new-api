@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/samber/lo"
+	"github.com/tidwall/gjson"
 
 	"github.com/gin-gonic/gin"
 )
@@ -849,17 +850,17 @@ type WebSearchOptions struct {
 
 // https://platform.openai.com/docs/api-reference/responses/create
 type OpenAIResponsesRequest struct {
-	Model   string          `json:"model"`
-	Input   json.RawMessage `json:"input,omitempty"`
-	Include json.RawMessage `json:"include,omitempty"`
-	// 在后台运行推理，暂时还不支持依赖的接口
-	// Background         json.RawMessage `json:"background,omitempty"`
+	Model              string          `json:"model"`
+	Input              json.RawMessage `json:"input,omitempty"`
+	Include            json.RawMessage `json:"include,omitempty"`
+	Background         *bool           `json:"background,omitempty"`
 	Conversation       json.RawMessage `json:"conversation,omitempty"`
 	ContextManagement  json.RawMessage `json:"context_management,omitempty"`
 	Instructions       json.RawMessage `json:"instructions,omitempty"`
 	MaxOutputTokens    *uint           `json:"max_output_tokens,omitempty"`
 	TopLogProbs        *int            `json:"top_logprobs,omitempty"`
 	Metadata           json.RawMessage `json:"metadata,omitempty"`
+	MultiAgent         json.RawMessage `json:"multi_agent,omitempty"`
 	ParallelToolCalls  json.RawMessage `json:"parallel_tool_calls,omitempty"`
 	PreviousResponseID string          `json:"previous_response_id,omitempty"`
 	Reasoning          *Reasoning      `json:"reasoning,omitempty"`
@@ -893,6 +894,14 @@ type OpenAIResponsesRequest struct {
 	Preset json.RawMessage `json:"preset,omitempty"`
 }
 
+func (r *OpenAIResponsesRequest) UsesMultiAgent() bool {
+	return gjson.GetBytes(r.MultiAgent, "enabled").Type == gjson.True
+}
+
+func (r *OpenAIResponsesRequest) UsesExperimentalReasoning() bool {
+	return r.Reasoning != nil && gjson.ParseBytes(r.Reasoning.Experimental).IsObject()
+}
+
 func (r *OpenAIResponsesRequest) GetTokenCountMeta() *types.TokenCountMeta {
 	var fileMeta = make([]*types.FileMeta, 0)
 	var texts = make([]string, 0)
@@ -915,6 +924,11 @@ func (r *OpenAIResponsesRequest) GetTokenCountMeta() *types.TokenCountMeta {
 						Source:   types.NewFileSourceFromData(input.FileUrl, ""),
 					})
 				}
+			} else if input.Type == "input_audio" && strings.HasPrefix(input.AudioURL, "data:audio/") {
+				fileMeta = append(fileMeta, &types.FileMeta{
+					FileType: types.FileTypeAudio,
+					Source:   types.NewFileSourceFromData(input.AudioURL, ""),
+				})
 			} else {
 				texts = append(texts, input.Text)
 			}
@@ -971,10 +985,11 @@ func (r *OpenAIResponsesRequest) GetToolsMap() []map[string]any {
 }
 
 type Reasoning struct {
-	Effort  string          `json:"effort,omitempty"`
-	Summary string          `json:"summary,omitempty"`
-	Mode    json.RawMessage `json:"mode,omitempty"`
-	Context json.RawMessage `json:"context,omitempty"`
+	Effort       string          `json:"effort,omitempty"`
+	Summary      string          `json:"summary,omitempty"`
+	Mode         json.RawMessage `json:"mode,omitempty"`
+	Context      json.RawMessage `json:"context,omitempty"`
+	Experimental json.RawMessage `json:"experimental,omitempty"`
 }
 
 type Input struct {
@@ -988,94 +1003,56 @@ type MediaInput struct {
 	Text     string `json:"text,omitempty"`
 	FileUrl  string `json:"file_url,omitempty"`
 	ImageUrl string `json:"image_url,omitempty"`
+	AudioURL string `json:"audio_url,omitempty"`
 	Detail   string `json:"detail,omitempty"` // 仅 input_image 有效
 }
 
-// ParseInput parses the Responses API `input` field into a normalized slice of MediaInput.
-// Reference implementation mirrors Message.ParseContent:
-//   - input can be a string, treated as an input_text item
-//   - input can be an array of objects with a `type` field
-//     supported types: input_text, input_image, input_file
+// ParseInput extracts text and media for moderation and token estimation.
+// The upstream still receives the original input, including tool outputs.
 func (r *OpenAIResponsesRequest) ParseInput() []MediaInput {
-	if r.Input == nil {
-		return nil
+	input := gjson.ParseBytes(r.Input)
+	if input.Type == gjson.String {
+		return []MediaInput{{Type: "input_text", Text: input.Str}}
 	}
 
 	var mediaInputs []MediaInput
-
-	// Try string first
-	// if str, ok := common.GetJsonType(r.Input); ok {
-	// 	inputs = append(inputs, MediaInput{Type: "input_text", Text: str})
-	// 	return inputs
-	// }
-	if common.GetJsonType(r.Input) == "string" {
-		var str string
-		_ = common.Unmarshal(r.Input, &str)
-		mediaInputs = append(mediaInputs, MediaInput{Type: "input_text", Text: str})
-		return mediaInputs
-	}
-
-	// Try array of parts
-	if common.GetJsonType(r.Input) == "array" {
-		var inputs []Input
-		_ = common.Unmarshal(r.Input, &inputs)
-		for _, input := range inputs {
-			if common.GetJsonType(input.Content) == "string" {
-				var str string
-				_ = common.Unmarshal(input.Content, &str)
-				mediaInputs = append(mediaInputs, MediaInput{Type: "input_text", Text: str})
-			}
-
-			if common.GetJsonType(input.Content) == "array" {
-				var array []any
-				_ = common.Unmarshal(input.Content, &array)
-				for _, itemAny := range array {
-					// Already parsed MediaContent
-					if media, ok := itemAny.(MediaInput); ok {
-						mediaInputs = append(mediaInputs, media)
-						continue
-					}
-
-					// Generic map
-					item, ok := itemAny.(map[string]any)
-					if !ok {
-						continue
-					}
-
-					typeVal, ok := item["type"].(string)
-					if !ok {
-						continue
-					}
-					switch typeVal {
-					case "input_text":
-						text, _ := item["text"].(string)
-						mediaInputs = append(mediaInputs, MediaInput{Type: "input_text", Text: text})
-					case "input_image":
-						// image_url may be string or object with url field
-						var imageUrl string
-						switch v := item["image_url"].(type) {
-						case string:
-							imageUrl = v
-						case map[string]any:
-							if url, ok := v["url"].(string); ok {
-								imageUrl = url
-							}
-						}
-						mediaInputs = append(mediaInputs, MediaInput{Type: "input_image", ImageUrl: imageUrl})
-					case "input_file":
-						// file_url may be string or object with url field
-						var fileUrl string
-						switch v := item["file_url"].(type) {
-						case string:
-							fileUrl = v
-						case map[string]any:
-							if url, ok := v["url"].(string); ok {
-								fileUrl = url
-							}
-						}
-						mediaInputs = append(mediaInputs, MediaInput{Type: "input_file", FileUrl: fileUrl})
-					}
+	for _, item := range input.Array() {
+		content := item.Get("content")
+		if content.Type == gjson.String {
+			mediaInputs = append(mediaInputs, MediaInput{Type: "input_text", Text: content.Str})
+		}
+		if item.Get("type").Str == "video_read_call_output" {
+			for _, frame := range item.Get("output.frames").Array() {
+				if src := frame.Get("image_url").Str; strings.HasPrefix(src, "data:image/") {
+					mediaInputs = append(mediaInputs, MediaInput{Type: "input_image", ImageUrl: src})
 				}
+			}
+			if src := item.Get("output.audio.audio_url").Str; src != "" {
+				mediaInputs = append(mediaInputs, MediaInput{Type: "input_audio", AudioURL: src})
+			}
+		}
+		parts := content.Array()
+		if !content.IsArray() {
+			parts = []gjson.Result{item}
+		}
+		for _, part := range parts {
+			switch part.Get("type").Str {
+			case "input_text":
+				mediaInputs = append(mediaInputs, MediaInput{Type: "input_text", Text: part.Get("text").Str})
+			case "input_image":
+				src := part.Get("image_url")
+				if src.IsObject() {
+					src = src.Get("url")
+				}
+				mediaInputs = append(mediaInputs, MediaInput{Type: "input_image", ImageUrl: src.Str, Detail: part.Get("detail").Str})
+			case "input_file":
+				src := part.Get("file_url")
+				if src.IsObject() {
+					src = src.Get("url")
+				}
+				mediaInputs = append(mediaInputs, MediaInput{Type: "input_file", FileUrl: src.Str})
+			case "input_audio":
+				mediaInputs = append(mediaInputs, MediaInput{Type: "input_audio", AudioURL: part.Get("audio_url").Str})
 			}
 		}
 	}

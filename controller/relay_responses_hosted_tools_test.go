@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,11 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 	webOnly := makeChannel("web", constant.ChannelTypeOpenAI, 5, "pilot,legacy", `{"responses_hosted_tools":["web_search"],"responses_hosted_tool_models":{"web_search":["responses-hosted-test"]}}`)
 	both := makeChannel("web plus file", constant.ChannelTypeOpenAI, 1, "pilot", `{"responses_hosted_tools":["web_search","file_search"],"responses_hosted_tool_models":{"web_search":["responses-hosted-test"]},"responses_file_search_store_ids":["vs_shared"]}`)
 	makeChannel("outside group", constant.ChannelTypeOpenAI, 99, "private", `{"responses_hosted_tools":["web_search_preview"]}`)
+	code := makeChannel("code", constant.ChannelTypeOpenAI, 2, "pilot", `{"responses_hosted_tools":["code_interpreter"]}`)
+	priceConfig, err := common.Marshal(operation_setting.GetToolPriceConfiguration().Overrides)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, operation_setting.LoadToolPricesFromJSONString(string(priceConfig))) })
+	require.NoError(t, operation_setting.LoadToolPricesFromJSONString(`{"code_interpreter:responses-hosted-test*":30}`))
 
 	engine := gin.New()
 	engine.Use(middleware.BodyStorageCleanup(), func(c *gin.Context) {
@@ -72,6 +78,10 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 			{"rejects ambiguous tools", "pilot", `,"tools":[{"type":"web_search"}],"Tools":[{"type":"file_search"}]`, 0, 400, 0},
 			{"unavailable in key group", "pilot", `,"tools":[{"type":"web_search_preview"}]`, 0, 503, 0},
 			{"incompatible pin", "pilot", `,"tools":[{"type":"web_search"}]`, converter.Id, 400, 0},
+			{"priced automatic code interpreter", "pilot", `,"input":"calculate a median","store":false,"tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, 0, 200, code.Id},
+			{"rejects external container", "pilot", `,"input":"calculate a median","store":false,"tools":[{"type":"code_interpreter","container":"cntr_other"}]`, 0, 400, 0},
+			{"rejects unpriced memory tier", "pilot", `,"input":"calculate a median","store":false,"tools":[{"type":"code_interpreter","container":{"type":"auto","memory_limit":"4g"}}]`, 0, 400, 0},
+			{"rejects stored container context", "pilot", `,"input":[{"type":"code_interpreter_call","container_id":"cntr_other"}],"store":false,"tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, 0, 400, 0},
 		} {
 			t.Run(test.name+"/cache="+strconv.FormatBool(cache), func(t *testing.T) {
 				req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"`+alias+`"`+test.fields+`}`))
@@ -92,6 +102,15 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 			})
 		}
 	}
+
+	require.NoError(t, operation_setting.LoadToolPricesFromJSONString(`{}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses",
+		strings.NewReader(`{"model":"`+alias+`","input":"calculate a median","store":false,"tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Test-Group", "pilot")
+	result := httptest.NewRecorder()
+	engine.ServeHTTP(result, req)
+	require.Equal(t, http.StatusServiceUnavailable, result.Code, result.Body.String())
 
 	for _, cache := range []bool{false, true} {
 		common.MemoryCacheEnabled = cache

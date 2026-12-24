@@ -74,6 +74,12 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	if err != nil {
 		return types.NewError(fmt.Errorf("failed to copy request to GeneralOpenAIRequest: %w", err), types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
 	}
+	passthrough := model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled
+	if err := configureResponsesExtensions(info, socketSession != nil,
+		!passthrough && request.Background != nil && *request.Background,
+		request.UsesMultiAgent(), request.UsesExperimentalReasoning()); err != nil {
+		return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
 
 	err = helper.ModelMappedHelper(c, info, request)
 	if err != nil {
@@ -90,7 +96,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	info.ResponsesStreamRetryDisabled = true
 	info.ResponsesProviderStateful = request.PreviousResponseID != "" || len(request.Conversation) > 0 && strings.TrimSpace(string(request.Conversation)) != "null"
 	promptCacheKey, injectPromptCacheKeyEnabled := service.GetChannelAffinityPromptCacheKey(c)
-	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
+	if passthrough {
 		storage, err := common.GetBodyStorage(c)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
@@ -185,6 +191,12 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		}
 
 		logger.LogDebug(c, "request bytes: %d", len(jsonData))
+		if err := configureResponsesExtensions(info, socketSession != nil,
+			gjson.GetBytes(jsonData, "background").Type == gjson.True,
+			gjson.GetBytes(jsonData, "multi_agent.enabled").Type == gjson.True,
+			gjson.GetBytes(jsonData, "reasoning.experimental").IsObject()); err != nil {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
 		continuationRestartAllowed = request.PreviousResponseID != "" &&
 			gjson.GetBytes(jsonData, "previous_response_id").String() == responsesReq.PreviousResponseID &&
 			restartableResponsesContinuationBody(jsonData)
@@ -305,6 +317,21 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	return nil
 }
 
+func configureResponsesExtensions(info *relaycommon.RelayInfo, websocket, background, multiAgent, experimentalReasoning bool) error {
+	if background {
+		return fmt.Errorf("background Responses require a response status and cancellation endpoint")
+	}
+	if (multiAgent || experimentalReasoning) &&
+		(info.RelayMode != relayconstant.RelayModeResponses || info.ApiType != appconstant.APITypeOpenAI) {
+		return fmt.Errorf("multi_agent and experimental reasoning require a native OpenAI Responses channel")
+	}
+	if multiAgent && websocket {
+		return fmt.Errorf("multi_agent requires HTTP Responses on this gateway")
+	}
+	info.ResponsesMultiAgent = multiAgent
+	return nil
+}
+
 // replayableGPTTextReader checks disk-backed passthrough bodies without retaining
 // another copy of the input or instructions. The capability header never
 // overrides the final body's stateful or side-effecting replay restrictions.
@@ -314,6 +341,8 @@ func replayableGPTTextReader(reader io.Reader, info *relaycommon.RelayInfo) bool
 		PreviousResponseID json.RawMessage `json:"previous_response_id,omitempty"`
 		Background         json.RawMessage `json:"background,omitempty"`
 		Conversation       json.RawMessage `json:"conversation,omitempty"`
+		MultiAgent         json.RawMessage `json:"multi_agent,omitempty"`
+		Reasoning          json.RawMessage `json:"reasoning,omitempty"`
 		Audio              json.RawMessage `json:"audio,omitempty"`
 		WebSearchOptions   json.RawMessage `json:"web_search_options,omitempty"`
 		Modalities         json.RawMessage `json:"modalities,omitempty"`
@@ -354,6 +383,10 @@ func replayableGPTTextOptions(data []byte) bool {
 	if background.Exists() && background.Type != gjson.Null && background.Type != gjson.False {
 		return false
 	}
+	if gjson.GetBytes(data, "multi_agent.enabled").Type == gjson.True ||
+		gjson.GetBytes(data, "reasoning.experimental").IsObject() {
+		return false
+	}
 	model := strings.ToLower(gjson.GetBytes(data, "model").String())
 	if strings.Contains(model, "audio") || strings.Contains(model, "image") {
 		return false
@@ -384,6 +417,18 @@ func replayableGPTTextOptions(data []byte) bool {
 	for _, tool := range tools.Array() {
 		if tool.Get("type").String() != "function" && tool.Get("type").String() != "custom" {
 			return false
+		}
+	}
+	for _, item := range gjson.GetBytes(data, "input").Array() {
+		switch item.Get("type").Str {
+		case "input_audio", "input_video_reference", "video_metadata_call_output", "video_read_call_output", "program_output":
+			return false
+		}
+		for _, part := range item.Get("content").Array() {
+			switch part.Get("type").Str {
+			case "input_audio", "input_video_reference":
+				return false
+			}
 		}
 	}
 	return true

@@ -91,6 +91,15 @@ func ResponsesRequestToChatCompletionsRequest(req *dto.OpenAIResponsesRequest) (
 
 func validateResponsesRequestChatUnsupportedFields(req *dto.OpenAIResponsesRequest) error {
 	unsupported := make([]string, 0, 4)
+	if req.Background != nil && *req.Background {
+		unsupported = append(unsupported, "background")
+	}
+	if req.UsesMultiAgent() {
+		unsupported = append(unsupported, "multi_agent")
+	}
+	if req.UsesExperimentalReasoning() {
+		unsupported = append(unsupported, "reasoning.experimental")
+	}
 	if rawJSONPresent(req.Conversation) {
 		unsupported = append(unsupported, "conversation")
 	}

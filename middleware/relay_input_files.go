@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -25,8 +26,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// ResolveRelayInputFiles turns references to gateway-owned text files into normal
-// user input before token estimation, moderation and upstream serialization.
+var errManagedFileType = errors.New("managed file type does not match the input part")
+
+// ResolveRelayInputFiles expands gateway-owned files before moderation, token
+// estimation, and upstream serialization.
 func ResolveRelayInputFiles(c *gin.Context) {
 	owner, enabled := service.RelayInputFileOwner(c)
 	if !enabled || !strings.HasPrefix(c.GetHeader("Content-Type"), "application/json") {
@@ -50,9 +53,10 @@ func ResolveRelayInputFiles(c *gin.Context) {
 		return
 	}
 
-	var references []struct{ path, id string }
+	var references []struct{ path, id, kind string }
 	for i, item := range input.Array() {
-		if item.Get("type").Str == "input_file" && strings.HasPrefix(item.Get("file_id").Str, model.RelayInputFilePrefix) {
+		if kind := item.Get("type").Str; (kind == "input_file" || kind == "input_audio") &&
+			strings.HasPrefix(item.Get("file_id").Str, model.RelayInputFilePrefix) {
 			abortWithOpenAiMessage(c, http.StatusBadRequest, "managed input files must be attached to a user message", types.ErrorCodeInvalidRequest)
 			return
 		}
@@ -62,13 +66,14 @@ func ResolveRelayInputFiles(c *gin.Context) {
 		}
 		for j, part := range content.Array() {
 			id := part.Get("file_id").Str
-			if part.Get("type").Str != "input_file" || !strings.HasPrefix(id, model.RelayInputFilePrefix) {
+			kind := part.Get("type").Str
+			if (kind != "input_file" && kind != "input_audio") || !strings.HasPrefix(id, model.RelayInputFilePrefix) {
 				continue
 			}
 			if item.Get("role").Str != "user" || (item.Get("type").Str != "" && item.Get("type").Str != "message") ||
-				part.Get("file_url").Exists() || part.Get("file_data").Exists() ||
+				part.Get("file_url").Exists() || part.Get("file_data").Exists() || part.Get("audio_url").Exists() ||
 				relaycommon.ValidateResponsesFieldNames(item, "role", "type", "content") != nil ||
-				relaycommon.ValidateResponsesFieldNames(part, "type", "file_id", "file_url", "file_data") != nil {
+				relaycommon.ValidateResponsesFieldNames(part, "type", "file_id", "file_url", "file_data", "audio_url") != nil {
 				abortWithOpenAiMessage(c, http.StatusBadRequest, "invalid managed input file reference", types.ErrorCodeInvalidRequest)
 				return
 			}
@@ -76,7 +81,7 @@ func ResolveRelayInputFiles(c *gin.Context) {
 				abortWithOpenAiMessage(c, http.StatusBadRequest, "at most four managed input files can be attached to one request", types.ErrorCodeInvalidRequest)
 				return
 			}
-			references = append(references, struct{ path, id string }{fmt.Sprintf("%d.content.%d", i, j), id})
+			references = append(references, struct{ path, id, kind string }{fmt.Sprintf("%d.content.%d", i, j), id, kind})
 		}
 	}
 	if len(references) == 0 {
@@ -95,15 +100,17 @@ func ResolveRelayInputFiles(c *gin.Context) {
 	maxBodyBytes := int64(maxMB) << 20
 	otherBytes := int64(len(body) - len(input.Raw))
 	expanded := []byte(input.Raw)
-	textByID := make(map[string][]byte, len(references))
+	contentByID := make(map[string][]byte, len(references))
 	for _, ref := range references {
-		text := textByID[ref.id]
-		if text == nil {
+		cacheKey := ref.kind + ":" + ref.id
+		content := contentByID[cacheKey]
+		if content == nil {
 			if !model.IsRelayInputFileID(ref.id) {
 				abortWithOpenAiMessage(c, http.StatusNotFound, "file not found", types.ErrorCodeFileNotFound)
 				return
 			}
-			fileText, err := readManagedFileText(c.Request.Context(), owner, ref.id, maxBodyBytes-otherBytes)
+			remaining := maxBodyBytes - otherBytes - int64(len(expanded))
+			content, err = readManagedFilePart(c.Request.Context(), owner, ref.id, ref.kind, remaining)
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				abortWithOpenAiMessage(c, http.StatusNotFound, "file not found", types.ErrorCodeFileNotFound)
 				return
@@ -120,26 +127,21 @@ func ResolveRelayInputFiles(c *gin.Context) {
 				abortWithOpenAiMessage(c, http.StatusUnprocessableEntity, err.Error(), types.ErrorCodeInvalidRequest)
 				return
 			}
+			if errors.Is(err, errManagedFileType) {
+				abortWithOpenAiMessage(c, http.StatusBadRequest, err.Error(), types.ErrorCodeInvalidRequest)
+				return
+			}
 			if err != nil {
 				abortWithOpenAiMessage(c, http.StatusInternalServerError, "could not access input file storage", types.ErrorCodeFileStorage)
 				return
 			}
-			if !managedFileTextFits(fileText, maxBodyBytes-otherBytes-int64(len(expanded))) {
-				abortWithOpenAiMessage(c, http.StatusRequestEntityTooLarge, "request exceeds the size limit after expanding input files", types.ErrorCodeReadRequestBodyFailed)
-				return
-			}
-			text, err = common.Marshal(gin.H{"type": "input_text", "text": string(fileText)})
-			if err != nil {
-				abortWithOpenAiMessage(c, http.StatusInternalServerError, "could not encode input file text", types.ErrorCodeFileStorage)
-				return
-			}
-			textByID[ref.id] = text
+			contentByID[cacheKey] = content
 		}
-		if int64(len(expanded)+len(text))+otherBytes > maxBodyBytes {
+		if int64(len(expanded)+len(content))+otherBytes > maxBodyBytes {
 			abortWithOpenAiMessage(c, http.StatusRequestEntityTooLarge, "request exceeds the size limit after expanding input files", types.ErrorCodeReadRequestBodyFailed)
 			return
 		}
-		expanded, err = sjson.SetRawBytes(expanded, ref.path, text)
+		expanded, err = sjson.SetRawBytes(expanded, ref.path, content)
 		if err != nil {
 			abortWithOpenAiMessage(c, http.StatusBadRequest, "invalid managed input file request", types.ErrorCodeInvalidRequest)
 			return
@@ -196,9 +198,10 @@ func managedFileTextFits(text []byte, remaining int64) bool {
 	return remaining >= 0
 }
 
-func readManagedFileText(ctx context.Context, owner model.RelayInputFileOwner, id string, remainingBytes int64) ([]byte, error) {
-	var text bytes.Buffer
+func readManagedFilePart(ctx context.Context, owner model.RelayInputFileOwner, id, kind string, remainingBytes int64) ([]byte, error) {
+	var content bytes.Buffer
 	var pdf *os.File
+	var audioEncoder io.WriteCloser
 	defer func() {
 		if pdf != nil {
 			_ = pdf.Close()
@@ -206,6 +209,21 @@ func readManagedFileText(ctx context.Context, owner model.RelayInputFileOwner, i
 		}
 	}()
 	err := owner.CopyContent(ctx, id, func(file *model.RelayInputFile) (io.Writer, error) {
+		audioMIME := service.RelayInputAudioMIME(path.Ext(file.Filename))
+		if (audioMIME != "") != (kind == "input_audio") {
+			return nil, errManagedFileType
+		}
+		if audioMIME != "" {
+			prefix := `{"type":"input_audio","audio_url":"data:` + audioMIME + `;base64,`
+			size := len(prefix) + base64.StdEncoding.EncodedLen(file.Size) + len(`"}`)
+			if int64(size) > remainingBytes {
+				return nil, common.ErrRequestBodyTooLarge
+			}
+			content.Grow(size)
+			content.WriteString(prefix)
+			audioEncoder = base64.NewEncoder(base64.StdEncoding, &content)
+			return audioEncoder, nil
+		}
 		if strings.EqualFold(path.Ext(file.Filename), ".pdf") {
 			var err error
 			pdf, err = os.CreateTemp("", "yuapi-relay-pdf-*")
@@ -214,14 +232,31 @@ func readManagedFileText(ctx context.Context, owner model.RelayInputFileOwner, i
 		if int64(file.Size) > remainingBytes {
 			return nil, common.ErrRequestBodyTooLarge
 		}
-		text.Grow(file.Size)
-		return &text, nil
+		content.Grow(file.Size)
+		return &content, nil
 	})
-	if err != nil || pdf == nil {
-		return text.Bytes(), err
-	}
-	if _, err := pdf.Seek(0, io.SeekStart); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	return service.ExtractRelayPDFText(ctx, pdf)
+	if audioEncoder != nil {
+		if err := audioEncoder.Close(); err != nil {
+			return nil, err
+		}
+		content.WriteString(`"}`)
+		return content.Bytes(), nil
+	}
+	text := content.Bytes()
+	if pdf != nil {
+		if _, err := pdf.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		text, err = service.ExtractRelayPDFText(ctx, pdf)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !managedFileTextFits(text, remainingBytes) {
+		return nil, common.ErrRequestBodyTooLarge
+	}
+	return common.Marshal(gin.H{"type": "input_text", "text": string(text)})
 }

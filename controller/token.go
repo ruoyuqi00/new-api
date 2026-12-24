@@ -172,7 +172,10 @@ func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
 			}
 			settingsByChannel[ability.ChannelId] = settings
 		}
-		for _, tool := range []string{dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch} {
+		for _, tool := range []string{dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch, dto.BuildInToolCodeInterpreter} {
+			if tool == dto.BuildInToolCodeInterpreter && operation_setting.GetToolPriceForModel(tool, ability.Model) <= 0 {
+				continue
+			}
 			if settings.SupportsResponsesHostedTool(ability.Model, tool) {
 				seen[endpoint{Model: ability.Model, Path: "/v1/responses", Tool: tool}] = struct{}{}
 			}

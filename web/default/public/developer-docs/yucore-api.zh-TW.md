@@ -2924,9 +2924,19 @@ curl --fail-with-body "$YUAPI_BASE_URL/responses" \
 
 Fast 沿用站內目前的模型計費規則。若回應顯示 `"service_tier": "priority"`，表示該次請求實際使用了 Fast。
 
+### 7.2 原生 Responses 工具與媒體輸入
+
+使用 `POST /v1/responses` 與支援所需能力的 OpenAI 相容渠道。閘道保留函式、自訂工具、`async`、Tool Search、MCP 和 Apply Patch 等原生欄位。工具的執行位置由工具定義決定，實際可用性取決於模型與渠道。
+
+- **多代理預覽**可透過 HTTP 傳入 `multi_agent: {"enabled":true,"max_concurrent_subagents":2}`，閘道會加入所需的 OpenAI Beta 標頭。應用程式可在串流結束後提交工具結果。
+- **持續推理**將 `reasoning.experimental.persistent.deadline` 轉送到原生渠道。一般渠道尚未開放背景回應查詢與取消，仍適用閘道連線時限。
+- **音訊理解**可使用帶有 `audio_url` 的內聯 `input_audio`。也可以用同一把 Key 上傳 WAV 或 MP3，再使用站內 `file_id`，閘道會將它展開成內聯音訊。
+- **影片理解**可轉送用戶端模式的 `video_read`、`input_video_reference`，以及用戶端回傳的影格與音訊。由應用程式讀取影片，託管影片上傳暫未接入。
+- **Code Interpreter** 需要在啟用託管工具路由的群組中，於原生渠道啟用 `code_interpreter`，並設定每千個容器的價格。傳入內聯文字、`store: false` 和 `{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`。依該次回應回報的不同容器 ID 計數。容器檔案下載暫未開放。
+
 ## 文件上傳與檢索
 
-群組啟用暫存檔案功能後，可呼叫 `POST /v1/files`。支援 UTF-8 的 TXT、Markdown、CSV、JSON 及含文字層的 PDF。單次請求可重複提交 `file`，檔案總量上限為 64 MiB。同一帳號下未到期的檔案總量上限亦為 64 MiB，檔案保留 24 小時。
+群組啟用暫存檔案功能後，可呼叫 `POST /v1/files`。支援 UTF-8 的 TXT、Markdown、CSV、JSON、含文字層的 PDF、WAV 和 MP3。單次請求可重複提交 `file`，檔案總量上限為 64 MiB。同一帳號下未到期的檔案總量上限亦為 64 MiB，檔案保留 24 小時。
 
 ```sh
 curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
@@ -2934,6 +2944,8 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 ```
 
 單檔回傳 `id`，多檔回傳 `data[].id`。呼叫 `POST /v1/responses` 時，在 `user` 訊息的 `content` 陣列加入 `{"type":"input_file","file_id":"上傳回傳的 ID"}`，並使用原本的 Key。閘道會擷取 PDF 文字，再依一般輸入審核與計費，仍受模型上下文上限限制。純掃描檔需要先做 OCR。用完可呼叫 `DELETE /v1/files/{file_id}` 提前刪除。
+
+WAV 和 MP3 使用 `{"type":"input_audio","file_id":"上傳回傳的 ID"}`。請選擇支援 Responses 音訊理解的模型與渠道，展開後的 JSON 仍受請求主體上限約束。
 
 跨文件檢索可透過 `file_search` 使用已授權的向量庫。傳入已授權的 `vector_store_ids`、內聯 `input` 與 `store: false`。暫存檔案不會自動加入向量庫。渠道與模型皆須支援此工具。
 

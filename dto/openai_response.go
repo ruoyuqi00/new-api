@@ -377,18 +377,19 @@ type IncompleteDetails struct {
 }
 
 type ResponsesOutput struct {
-	Type      string                   `json:"type"`
-	ID        string                   `json:"id"`
-	Status    string                   `json:"status"`
-	Role      string                   `json:"role"`
-	Content   []ResponsesOutputContent `json:"content"`
-	Quality   string                   `json:"quality"`
-	Size      string                   `json:"size"`
-	CallId    string                   `json:"call_id,omitempty"`
-	Name      string                   `json:"name,omitempty"`
-	Arguments json.RawMessage          `json:"arguments,omitempty"`
-	Input     *string                  `json:"input,omitempty"`
-	Namespace string                   `json:"namespace,omitempty"`
+	Type        string                   `json:"type"`
+	ID          string                   `json:"id"`
+	Status      string                   `json:"status"`
+	ContainerID string                   `json:"container_id,omitempty"`
+	Role        string                   `json:"role"`
+	Content     []ResponsesOutputContent `json:"content"`
+	Quality     string                   `json:"quality"`
+	Size        string                   `json:"size"`
+	CallId      string                   `json:"call_id,omitempty"`
+	Name        string                   `json:"name,omitempty"`
+	Arguments   json.RawMessage          `json:"arguments,omitempty"`
+	Input       *string                  `json:"input,omitempty"`
+	Namespace   string                   `json:"namespace,omitempty"`
 }
 
 // ArgumentsString returns function call arguments in the string form expected by Chat Completions.
@@ -419,11 +420,13 @@ const (
 	BuildInToolWebSearchPreview = "web_search_preview"
 	BuildInToolWebSearch        = "web_search"
 	BuildInToolFileSearch       = "file_search"
+	BuildInToolCodeInterpreter  = "code_interpreter"
 )
 
 const (
-	BuildInCallWebSearchCall  = "web_search_call"
-	BuildInCallFileSearchCall = "file_search_call"
+	BuildInCallWebSearchCall       = "web_search_call"
+	BuildInCallFileSearchCall      = "file_search_call"
+	BuildInCallCodeInterpreterCall = "code_interpreter_call"
 )
 
 const (

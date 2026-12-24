@@ -19,6 +19,17 @@ import (
 
 const maxRelayPDFTextBytes = 4 << 20
 
+func RelayInputAudioMIME(extension string) string {
+	switch strings.ToLower(extension) {
+	case ".wav":
+		return "audio/wav"
+	case ".mp3":
+		return "audio/mpeg"
+	default:
+		return ""
+	}
+}
+
 var (
 	ErrRelayPDFUnavailable = errors.New("PDF text extraction is temporarily unavailable")
 	ErrRelayPDFTextLimit   = errors.New("the PDF text is too large for one model request")

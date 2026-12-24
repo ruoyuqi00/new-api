@@ -2930,9 +2930,19 @@ curl --fail-with-body "$YUAPI_BASE_URL/responses" \
 
 Fast 沿用站内当前模型计费规则。若响应显示 `"service_tier": "priority"`，表示该次请求实际使用了 Fast。
 
+### 7.2 原生 Responses 工具和媒体输入
+
+使用 `POST /v1/responses` 和支持该能力的 OpenAI 兼容渠道。网关保留函数与自定义工具、`async`、Tool Search、MCP、Apply Patch 等原生字段。工具的执行位置由工具定义决定，具体可用性取决于模型和渠道。
+
+- **多代理预览**可在 HTTP 请求中传入 `multi_agent: {"enabled":true,"max_concurrent_subagents":2}`，网关自动设置所需的 OpenAI Beta 请求头。应用可以在流式响应结束后提交工具结果。
+- **持续推理参数**使用 `reasoning.experimental.persistent.deadline`，原生渠道会收到此字段。普通渠道暂未开放 `background: true` 的查询和取消流程，长任务仍受网关连接时限约束。
+- **音频理解**可直接用 `input_audio` 和 `audio_url` 内联音频，也可以用同一 Key 上传 WAV 或 MP3 后传入站内 `file_id`。网关会将站内音频展开为内联音频。
+- **视频理解**的客户端模式可透传 `video_read`、`input_video_reference` 和客户端返回的帧与音频。视频由应用读取，托管视频文件上传暂未接入。
+- **Code Interpreter** 由管理员在已开启托管工具路由的分组内，给原生渠道启用 `code_interpreter` 并设置每千个容器的价格。当前接入使用 `store: false`、内联文本和 `{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`。按本次响应返回的不同容器 ID 计数。容器文件读取暂未开放。
+
 ## 文档上传与检索
 
-分组开启临时文件能力后，可调用 `POST /v1/files`。支持 UTF-8 的 TXT、Markdown、CSV、JSON 和带文本层的 PDF。一个请求可重复提交 `file`，文件总计最多 64 MiB。同一账号下未过期的文件总计也最多 64 MiB，文件保留 24 小时。
+分组开启临时文件能力后，可调用 `POST /v1/files`。支持 UTF-8 的 TXT、Markdown、CSV、JSON、带文本层的 PDF、WAV 和 MP3。一个请求可重复提交 `file`，文件总计最多 64 MiB。同一账号下未过期的文件总计也最多 64 MiB，文件保留 24 小时。
 
 ```sh
 curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
@@ -2940,6 +2950,8 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 ```
 
 单文件返回 `id`，多文件返回 `data[].id`。调用 `POST /v1/responses` 时，在 `user` 消息的 `content` 数组中加入 `{"type":"input_file","file_id":"上传返回的 ID"}`，并使用上传时的 Key。网关提取 PDF 文本后按普通输入审核和计费，仍受模型上下文上限约束。纯扫描件需要先做 OCR。用完可调用 `DELETE /v1/files/{file_id}` 提前删除。
+
+对 WAV 和 MP3 使用 `{"type":"input_audio","file_id":"上传返回的 ID"}`。模型和渠道需要支持 Responses 音频理解，展开后的 JSON 仍受请求体上限约束。
 
 需要跨文档检索时，`file_search` 使用已授权的向量库。传入获授权的 `vector_store_ids`、内联 `input` 和 `store: false`。临时文件不会自动入库。渠道和模型须同时支持该工具。
 
