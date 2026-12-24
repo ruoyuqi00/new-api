@@ -3455,7 +3455,7 @@
     "No models to remove": "削除するモデルがありません",
     "No monitored groups or saved history": "監視グループや保存済み履歴はありません",
     "No monitoring plans yet": "監視プランはまだありません",
-    "No native token counting or search tools are configured for this key.": "このキーにはネイティブのトークン計数や検索ツールが設定されていません。",
+    "No API capabilities are available for this key.": "このキーで利用できる API 機能はありません。",
     "No native token counting paths are configured for this key.": "このキーにはネイティブのトークンカウント用パスが設定されていません。",
     "No new models to add": "追加する新しいモデルはありません",
     "No new models yet": "新しいモデルはまだありません",

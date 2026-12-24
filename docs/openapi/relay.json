@@ -1436,6 +1436,36 @@
         ]
       }
     },
+    "/v1beta/models": {
+      "get": {
+        "summary": "列出 Gemini SDK 可用模型",
+        "tags": ["Gemini格式"],
+        "description": "返回当前 Key 分组和模型权限内的 Gemini 模型与已配置的方法。模型资源名使用 models/{model}，保留平台定价别名。支持 x-goog-api-key 或 Bearer Token。",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "当前 Key 的 Gemini 模型",
+            "content": { "application/json": { "example": { "models": [{ "name": "models/gemini-example-c", "displayName": "gemini-example-c", "supportedGenerationMethods": ["countTokens", "generateContent", "streamGenerateContent"] }] } } }
+          }
+        }
+      }
+    },
+    "/v1beta/models/{model}": {
+      "get": {
+        "summary": "获取 Gemini SDK 模型",
+        "tags": ["Gemini格式"],
+        "description": "按平台模型名返回当前 Key 可见的模型。不存在或未授权的模型返回 404。",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "model", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Gemini 模型信息",
+            "content": { "application/json": { "example": { "name": "models/gemini-example-c", "displayName": "gemini-example-c", "supportedGenerationMethods": ["generateContent", "streamGenerateContent"] } } }
+          },
+          "404": { "description": "模型不可用" }
+        }
+      }
+    },
     "/v1beta/models/{model}:countTokens": {
       "post": {
         "summary": "预估 Gemini 输入 Token",

@@ -97,7 +97,7 @@ func GetTokenProtocolCapabilities(c *gin.Context) {
 	getTokenProtocolCapabilities(c, true)
 }
 
-func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
+func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		common.ApiError(c, err)
@@ -116,9 +116,11 @@ func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
 	}
 
 	type endpoint struct {
-		Model string `json:"model"`
-		Path  string `json:"path"`
-		Tool  string `json:"tool,omitempty"`
+		Model     string `json:"model"`
+		Path      string `json:"path"`
+		Tool      string `json:"tool,omitempty"`
+		Method    string `json:"method,omitempty"`
+		Transport string `json:"transport,omitempty"`
 	}
 	endpoints := make([]endpoint, 0)
 	if token.Status != common.TokenStatusEnabled ||
@@ -147,8 +149,9 @@ func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
 	}
 	modelLimits := token.GetModelLimitsMap()
 	seen := make(map[endpoint]struct{})
-	advertiseTools := includeTools && service.ResponsesHostedToolRoutingEnabled(group)
+	advertiseTools := includeProtocols && service.ResponsesHostedToolRoutingEnabled(group)
 	settingsByChannel := make(map[int]dto.ChannelOtherSettings)
+	requestSettingsByChannel := make(map[int]dto.ChannelSettings)
 	for _, ability := range abilities {
 		if ability.Model == "" || (token.ModelLimitsEnabled && !modelLimits[ratio_setting.FormatMatchingModelName(ability.Model)]) {
 			continue
@@ -161,6 +164,43 @@ func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
 				path = strings.Replace(path, "{model}", url.PathEscape(ability.Model), 1)
 			}
 			seen[endpoint{Model: ability.Model, Path: path}] = struct{}{}
+		}
+		if !includeProtocols {
+			continue
+		}
+		if methods := geminiGenerationMethods(ability); len(methods) > 0 {
+			path := "/v1beta/models/" + url.PathEscape(ability.Model)
+			seen[endpoint{Model: ability.Model, Path: path, Method: http.MethodGet}] = struct{}{}
+			for _, method := range methods {
+				if method != "countTokens" {
+					seen[endpoint{Model: ability.Model, Path: path + ":" + method, Method: http.MethodPost}] = struct{}{}
+				}
+			}
+		}
+		switch ability.ChannelType {
+		case constant.ChannelTypeOpenAI, constant.ChannelTypeCodex, constant.ChannelTypeAnthropic:
+			for _, endpointType := range common.GetEndpointTypesByChannelType(ability.ChannelType, ability.Model) {
+				switch endpointType {
+				case constant.EndpointTypeAnthropic, constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse, constant.EndpointTypeOpenAIResponseCompact:
+					info, ok := common.GetDefaultEndpointInfo(endpointType)
+					if !ok {
+						continue
+					}
+					seen[endpoint{Model: ability.Model, Path: info.Path, Method: info.Method}] = struct{}{}
+					if endpointType == constant.EndpointTypeOpenAIResponse && ability.ChannelType == constant.ChannelTypeOpenAI {
+						settings, loaded := requestSettingsByChannel[ability.ChannelId]
+						if !loaded {
+							if common.UnmarshalJsonStr(ability.RequestSettings, &settings) != nil {
+								settings = dto.ChannelSettings{}
+							}
+							requestSettingsByChannel[ability.ChannelId] = settings
+						}
+						if settings.ResponsesWebSocketEnabled {
+							seen[endpoint{Model: ability.Model, Path: info.Path, Method: http.MethodGet, Transport: "websocket"}] = struct{}{}
+						}
+					}
+				}
+			}
 		}
 		if !advertiseTools || ability.ChannelType != constant.ChannelTypeOpenAI {
 			continue
@@ -189,6 +229,12 @@ func getTokenProtocolCapabilities(c *gin.Context, includeTools bool) {
 			return cmp
 		}
 		if cmp := strings.Compare(a.Path, b.Path); cmp != 0 {
+			return cmp
+		}
+		if cmp := strings.Compare(a.Method, b.Method); cmp != 0 {
+			return cmp
+		}
+		if cmp := strings.Compare(a.Transport, b.Transport); cmp != 0 {
 			return cmp
 		}
 		return strings.Compare(a.Tool, b.Tool)

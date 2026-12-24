@@ -3455,7 +3455,7 @@
     "No models to remove": "无待删除模型",
     "No monitored groups or saved history": "暂无监测分组或历史记录",
     "No monitoring plans yet": "暂无监测计划",
-    "No native token counting or search tools are configured for this key.": "此密钥未配置原生 Token 计数或搜索工具。",
+    "No API capabilities are available for this key.": "此密钥暂无可用的 API 能力。",
     "No native token counting paths are configured for this key.": "此密钥当前没有可用的原生 Token 计数路径。",
     "No new models to add": "没有新模型可添加",
     "No new models yet": "暂无新模型",

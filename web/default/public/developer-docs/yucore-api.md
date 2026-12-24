@@ -2973,6 +2973,10 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 
 `web_search_preview` 和向量库检索会在完成支持验证并启用后提供。通过 Key 编辑页面的“API 能力与接入示例”查看当前 Key 的可用模型与路径。
 
+### Gemini SDK 模型发现
+
+Gemini SDK 可用 `GET /v1beta/models` 列出当前 Key 可用的模型，并通过 `GET /v1beta/models/{model}` 查询单个模型。两种请求都支持 `x-goog-api-key` 和 Bearer 认证。`name` 以 `models/` 开头，后面保留平台模型名及 `-c` 等别名。用 `supportedGenerationMethods` 查看该模型可调用的生成、流式、Embedding 或原生 Token 计数方法。
+
 ## 音乐与音频 API
 按 `MUSIC` 分组创建 API Key 并放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 传入相同的 JSON 查询价格，再提交到 `POST /v1/music`。保存返回的 `id`，每 5 秒查询 `GET /v1/music/{id}`。状态到 `completed` 后，使用同一账号的 API Key 下载 `data` 数组中的每个 `url`。若提交超时，使用原来的 `Idempotency-Key` 和相同参数查询原任务。`async: false` 最多等待 25 秒，然后仍可用任务 ID 继续查询。
 ```bash

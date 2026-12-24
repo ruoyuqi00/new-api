@@ -5,17 +5,78 @@ function quoteBash(value: string): string {
 function buildExample(
   baseURL: string,
   path: string,
-  body: object,
+  body?: object,
   additionalHeaders: string[] = []
 ): string {
   const origin = baseURL.replace(/\/+$/, '').replace(/\/v1$/, '')
-  return [
-    `curl ${quoteBash(origin + path)}`,
+  const command = [
+    `curl ${path.endsWith(':streamGenerateContent?alt=sse') ? '--no-buffer ' : ''}${quoteBash(origin + path)}`,
     '  -H "Authorization: Bearer $YUCORE_API_KEY"',
-    '  -H "Content-Type: application/json"',
-    ...additionalHeaders,
-    `  --data-raw ${quoteBash(JSON.stringify(body))}`,
-  ].join(' \\\n')
+  ]
+  if (body) {
+    command.push(
+      '  -H "Content-Type: application/json"',
+      ...additionalHeaders,
+      `  --data-raw ${quoteBash(JSON.stringify(body))}`
+    )
+  }
+  return command.join(' \\\n')
+}
+
+export function buildProtocolExample(
+  baseURL: string,
+  model: string,
+  path: string,
+  method?: 'GET' | 'POST',
+  transport?: 'websocket'
+): string {
+  const text = 'Hello'
+  if (transport === 'websocket') {
+    const origin = baseURL
+      .replace(/\/+$/, '')
+      .replace(/\/v1$/, '')
+      .replace(/^http/, 'ws')
+    return [
+      `wscat --connect ${quoteBash(origin + path)}`,
+      '  --header "Authorization: Bearer $YUCORE_API_KEY"',
+      `  --execute ${quoteBash(JSON.stringify({ type: 'response.create', model, input: text }))}`,
+      '  --wait -1',
+    ].join(' \\\n')
+  }
+  if (method === 'GET') {
+    return buildExample(baseURL, path)
+  }
+  switch (path) {
+    case '/v1/messages':
+      return buildExample(
+        baseURL,
+        path,
+        { model, max_tokens: 128, messages: [{ role: 'user', content: text }] },
+        ['  -H "anthropic-version: 2023-06-01"']
+      )
+    case '/v1/chat/completions':
+      return buildExample(baseURL, path, {
+        model,
+        messages: [{ role: 'user', content: text }],
+      })
+  }
+  const content = { role: 'user', parts: [{ text }] }
+  switch (path.split(':').at(-1)) {
+    case 'generateContent':
+      return buildExample(baseURL, path, { contents: [content] })
+    case 'streamGenerateContent':
+      return buildExample(baseURL, `${path}?alt=sse`, { contents: [content] })
+    case 'embedContent':
+      return buildExample(baseURL, path, { content: { parts: content.parts } })
+    case 'batchEmbedContents':
+      return buildExample(baseURL, path, {
+        requests: [
+          { model: `models/${model}`, content: { parts: content.parts } },
+        ],
+      })
+    default:
+      return buildTokenCountExample(baseURL, model, path)
+  }
 }
 
 export function buildTokenCountExample(

@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,12 +19,52 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+func TestClaudeEffortAliasesPreserveStructuredOutputUpstream(t *testing.T) {
+	configureStreamRecoveryBillingTest(t)
+	service.InitHttpClient()
+	settings := model_setting.GetClaudeSettings()
+	original := settings.ThinkingAdapterEnabled
+	settings.ThinkingAdapterEnabled = true
+	t.Cleanup(func() { settings.ThinkingAdapterEnabled = original })
+
+	for _, fixture := range []struct{ alias, effort string }{
+		{"claude-opus-4-7-medium", "medium"},
+		{"claude-opus-4-7-thinking", "high"},
+	} {
+		t.Run(fixture.alias, func(t *testing.T) {
+			forwarded := make(chan []byte, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				assert.NoError(t, err)
+				forwarded <- body
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"msg_test","type":"message","role":"assistant","model":"claude-opus-4-7","content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+			}))
+			defer server.Close()
+			c, info, _ := newClaudeStreamRecoveryFixture(t, server.URL, false)
+			info.OriginModelName = fixture.alias
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, fixture.alias)
+			request := info.Request.(*dto.ClaudeRequest)
+			request.Model = fixture.alias
+			request.OutputConfig = []byte(`{"effort":"low","format":{"type":"json_schema","schema":{"type":"object","properties":{},"additionalProperties":false}}}`)
+			require.Nil(t, ClaudeHelper(c, info))
+			var actual dto.ClaudeRequest
+			require.Len(t, forwarded, 1)
+			require.NoError(t, common.Unmarshal(<-forwarded, &actual))
+			assert.Equal(t, "claude-opus-4-7", actual.Model)
+			assert.JSONEq(t, `{"effort":"`+fixture.effort+`","format":{"type":"json_schema","schema":{"type":"object","properties":{},"additionalProperties":false}}}`, string(actual.OutputConfig))
+		})
+	}
+}
 
 func configureStreamRecoveryBillingTest(t *testing.T) {
 	t.Helper()

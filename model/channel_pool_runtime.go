@@ -415,11 +415,14 @@ func channelPoolPathAllowed(channelID int, channel *Channel, requestPath string)
 	if relayconstant.IsTokenCountPath(requestPath) {
 		return channel.SupportsNativeTokenCount(requestPath)
 	}
-	if requestPath == "" || channel == nil || channel.Type != constant.ChannelTypeAdvancedCustom {
+	if requestPath == "" {
 		return true
 	}
-	config := channel2advancedCustomConfig[channelID]
-	return config != nil && config.SupportsPath(requestPath)
+	if channel != nil && channel.Type == constant.ChannelTypeAdvancedCustom {
+		config := channel2advancedCustomConfig[channelID]
+		return config != nil && config.SupportsPath(requestPath)
+	}
+	return !relayconstant.IsCustomGeminiModelAction(requestPath)
 }
 
 func (channel *Channel) SupportsNativeTokenCount(requestPath string) bool {

@@ -33,6 +33,7 @@ type AbilityWithChannel struct {
 	ChannelType     int    `json:"channel_type"`
 	ChannelStatus   int    `json:"-" gorm:"column:channel_status"`
 	ChannelSettings string `json:"-" gorm:"column:channel_settings"`
+	RequestSettings string `json:"-" gorm:"column:request_settings"`
 }
 
 func (ability AbilityWithChannel) NativeTokenCountPath() string {
@@ -63,7 +64,7 @@ func GetActiveAbilitiesForGroups(groups []string) ([]AbilityWithChannel, error) 
 		return abilities, nil
 	}
 	err := DB.Table("abilities").
-		Select("abilities.*, channels.type as channel_type, channels.status as channel_status, channels.settings as channel_settings, channels.base_url as channel_base_url").
+		Select("abilities.*, channels.type as channel_type, channels.status as channel_status, channels.settings as channel_settings, channels.base_url as channel_base_url, channels.setting as request_settings").
 		Joins("join channels on abilities.channel_id = channels.id").
 		Where("abilities.enabled = ? and channels.status = ?", true, common.ChannelStatusEnabled).
 		Where("abilities."+commonGroupCol+" IN ?", groups).
@@ -224,9 +225,10 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 	}
 
 	countRequest := relayconstant.IsTokenCountPath(requestPath)
+	customGeminiAction := relayconstant.IsCustomGeminiModelAction(requestPath)
 	var channels []*Channel
 	if err := DB.Where("id IN ?", channelIds).Find(&channels).Error; err != nil {
-		if countRequest {
+		if countRequest || customGeminiAction {
 			return nil
 		}
 		// On error, fall back to unfiltered candidates to avoid blocking selection
@@ -246,7 +248,7 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 	filtered := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
 		allowed, restricted := pathAllowed[ability.ChannelId]
-		if allowed || (!restricted && !countRequest) {
+		if allowed || (!restricted && !countRequest && !customGeminiAction) {
 			filtered = append(filtered, ability)
 		}
 	}

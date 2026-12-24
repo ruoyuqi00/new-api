@@ -2967,6 +2967,10 @@ WAV 和 MP3 使用 `{"type":"input_audio","file_id":"上傳回傳的 ID"}`。請
 
 `web_search_preview` 與向量庫檢索會在完成支援驗證並啟用後提供。可在 Key 編輯頁面的「API capabilities and examples」查看目前 Key 的可用模型與路徑。
 
+### Gemini SDK 模型探索
+
+Gemini SDK 可用 `GET /v1beta/models` 列出目前 Key 可用的模型，再以 `GET /v1beta/models/{model}` 查詢單一模型。兩種請求皆支援 `x-goog-api-key` 和 Bearer 驗證。`name` 以 `models/` 開頭，後面保留平台模型名稱與 `-c` 等別名。可從 `supportedGenerationMethods` 查看該模型可呼叫的生成、串流、Embedding 或原生 Token 計數方法。
+
 ## 音樂與音訊 API
 按 `MUSIC` 分組建立 API Key 並放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 傳入相同的 JSON 查詢價格，再提交到 `POST /v1/music`。保存回傳的 `id`，每 5 秒查詢 `GET /v1/music/{id}`。狀態到 `completed` 後，使用同一帳號的 API Key 下載 `data` 数組中的每個 `url`。若提交超時，使用原来的 `Idempotency-Key` 和相同參數查詢原任務。`async: false` 最多等待 25 秒，然後仍可用任務 ID 继续查詢。
 ```bash

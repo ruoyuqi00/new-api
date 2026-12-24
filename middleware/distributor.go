@@ -75,6 +75,10 @@ func Distribute() func(c *gin.Context) {
 				abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "token counting is not enabled for this channel", types.ErrorCodeModelNotFound)
 				return
 			}
+			if relayconstant.IsCustomGeminiModelAction(c.Request.URL.Path) && !channelSupportsRequestPath(channel, c.Request.URL.Path) {
+				abortWithOpenAiMessage(c, http.StatusBadRequest, "the selected channel does not support this Gemini model action", types.ErrorCodeInvalidRequest)
+				return
+			}
 			if !channel.SupportsResponsesHostedTools(modelRequest.Model, requiredTools, fileSearchStores) {
 				abortWithOpenAiMessage(c, http.StatusBadRequest, "the selected channel does not support the requested Responses tools", types.ErrorCodeInvalidRequest)
 				return
@@ -363,14 +367,13 @@ func responsesSocketPinnedChannel(c *gin.Context, channelID int, group, modelNam
 }
 
 // channelSupportsRequestPath reports whether a channel can serve the request path.
-// Only Advanced Custom (type 58) channels are path-checked; all other channel types
-// always pass. A type-58 channel is usable only when one of its routes matches.
+// Custom Gemini actions require an explicitly configured Advanced Custom route.
 func channelSupportsRequestPath(channel *model.Channel, requestPath string) bool {
 	if channel == nil {
 		return false
 	}
 	if channel.Type != constant.ChannelTypeAdvancedCustom {
-		return true
+		return !relayconstant.IsCustomGeminiModelAction(requestPath)
 	}
 	config := channel.GetOtherSettings().AdvancedCustom
 	return config != nil && config.SupportsPath(requestPath)

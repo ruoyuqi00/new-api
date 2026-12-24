@@ -25,11 +25,12 @@ func GetAndValidateRequest(c *gin.Context, format types.RelayFormat) (request dt
 	case types.RelayFormatOpenAI:
 		request, err = GetAndValidateTextRequest(c, relayMode)
 	case types.RelayFormatGemini:
-		if strings.Contains(c.Request.URL.Path, ":embedContent") {
+		switch relayconstant.GeminiModelAction(c.Request.URL.Path) {
+		case "embedContent":
 			request, err = GetAndValidateGeminiEmbeddingRequest(c)
-		} else if strings.Contains(c.Request.URL.Path, ":batchEmbedContents") {
+		case "batchEmbedContents":
 			request, err = GetAndValidateGeminiBatchEmbeddingRequest(c)
-		} else {
+		default:
 			request, err = GetAndValidateGeminiRequest(c)
 		}
 	case types.RelayFormatClaude:

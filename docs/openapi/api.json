@@ -3551,7 +3551,7 @@
     "/api/token/{id}/protocol-capabilities": {
       "get": {
         "summary": "查看 API Key 各模型的协议能力",
-        "description": "登录后的 Key 所有者可查询已配置的原生 Token 计数及 Responses 搜索工具。结果根据当前启用的渠道、已保存的分组和模型限制生成。每条记录表示一种独立能力，不保证多个工具可以在同一次请求中组合。返回值不包含上游凭证、渠道 ID 或向量库 ID。",
+        "description": "登录后的 Key 所有者可查询 OpenAI、Claude 和 Gemini 的已配置端点、原生 Token 计数及 Responses 托管工具。结果根据启用的渠道、已保存的分组和模型限制生成。method 缺省时为 POST，transport 为 websocket 时需建立 WebSocket 连接。每条记录表示独立能力，上游实时可用性和工具组合能力以请求结果为准。返回值不含渠道 ID、上游凭证和向量库 ID。",
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
@@ -3564,6 +3564,10 @@
                   "success": true,
                   "message": "",
                   "data": [
+                    { "model": "claude-example", "path": "/v1/messages", "method": "POST" },
+                    { "model": "gemini-example-c", "path": "/v1beta/models/gemini-example-c", "method": "GET" },
+                    { "model": "gemini-example-c", "path": "/v1beta/models/gemini-example-c:streamGenerateContent", "method": "POST" },
+                    { "model": "gpt-example", "path": "/v1/responses", "method": "GET", "transport": "websocket" },
                     { "model": "gpt-example", "path": "/v1/responses", "tool": "web_search" },
                     { "model": "gpt-example", "path": "/v1/responses/input_tokens" }
                   ]

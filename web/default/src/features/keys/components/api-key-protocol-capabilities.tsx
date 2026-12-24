@@ -13,15 +13,21 @@ import {
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import {
+  buildProtocolExample,
   buildResponsesToolExample,
-  buildTokenCountExample,
 } from '@/lib/token-count'
 
 import { getKeyProtocolCapabilities } from '../api'
 import type { KeyProtocolCapability } from '../types'
 
 function endpointValue(endpoint: KeyProtocolCapability): string {
-  return JSON.stringify([endpoint.model, endpoint.path, endpoint.tool])
+  return JSON.stringify([
+    endpoint.model,
+    endpoint.path,
+    endpoint.method,
+    endpoint.transport,
+    endpoint.tool,
+  ])
 }
 
 export function ApiKeyProtocolCapabilities({
@@ -51,7 +57,13 @@ export function ApiKeyProtocolCapabilities({
   if (entry) {
     request = entry.tool
       ? buildResponsesToolExample(baseURL, entry.model, entry.tool)
-      : buildTokenCountExample(baseURL, entry.model, entry.path)
+      : buildProtocolExample(
+          baseURL,
+          entry.model,
+          entry.path,
+          entry.method,
+          entry.transport
+        )
   }
 
   let content: ReactNode
@@ -100,14 +112,18 @@ export function ApiKeyProtocolCapabilities({
               key={endpointValue(option)}
               value={endpointValue(option)}
             >
-              {option.model} · {option.path}
+              {option.model} ·{' '}
+              {option.transport ? 'WebSocket' : (option.method ?? 'POST')}{' '}
+              {option.path}
               {option.tool && ` · ${option.tool}`}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         <div className='bg-muted/30 overflow-hidden rounded-md border'>
           <div className='flex items-center justify-between gap-2 border-b px-3 py-1'>
-            <span className='text-sm font-medium'>cURL · Bash</span>
+            <span className='text-sm font-medium'>
+              {entry.transport === 'websocket' ? 'wscat' : 'cURL'} · Bash
+            </span>
             <Button
               type='button'
               variant='ghost'
@@ -137,9 +153,7 @@ export function ApiKeyProtocolCapabilities({
   } else {
     content = (
       <p className='text-muted-foreground text-xs'>
-        {t(
-          'No native token counting or search tools are configured for this key.'
-        )}
+        {t('No API capabilities are available for this key.')}
       </p>
     )
   }

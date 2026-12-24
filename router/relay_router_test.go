@@ -26,3 +26,14 @@ func TestNativeTokenCountRoutesRequireAPIKey(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, recorder.Code, path)
 	}
 }
+
+func TestGeminiModelDetailRequiresAPIKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	SetRelayRouter(engine)
+
+	request := httptest.NewRequest(http.MethodGet, "/v1beta/models/gemini-example-c", nil)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+}

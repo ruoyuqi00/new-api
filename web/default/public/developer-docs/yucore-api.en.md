@@ -2967,6 +2967,10 @@ The `超级福利GPT组` group supports `web_search` for `gpt-6.1-sol`, `gpt-6-l
 
 `web_search_preview` and vector retrieval become available after support is verified and enabled. Open “API capabilities and examples” in the Key editor to see the current Key's models and API paths.
 
+### Gemini SDK Model Discovery
+
+Use `GET /v1beta/models` to list Gemini SDK models available to your Key and `GET /v1beta/models/{model}` to retrieve one. Both requests accept `x-goog-api-key` or Bearer authentication. The returned `name` starts with `models/` and keeps the platform model name, including aliases such as `-c`. The `supportedGenerationMethods` list shows the configured generation, streaming, embedding, or native token counting methods for that model.
+
 ## Music and Audio API
 Create an API key in the `MUSIC` group and export it as `YUAI_API_KEY`. Send the same JSON to `POST /v1/music/quote` for a free quote, then submit it to `POST /v1/music`. Save the returned `id` and poll `GET /v1/music/{id}` every five seconds. When the status is `completed`, download each `data[].url` with a key for the same account. If a submission times out, reuse the same `Idempotency-Key` and body to recover its task. `async: false` waits up to 25 seconds before returning the task ID.
 ```bash

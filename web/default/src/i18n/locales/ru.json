@@ -3455,7 +3455,7 @@
     "No models to remove": "Нет моделей для удаления",
     "No monitored groups or saved history": "Нет отслеживаемых групп или истории",
     "No monitoring plans yet": "Планов мониторинга пока нет",
-    "No native token counting or search tools are configured for this key.": "Для этого ключа не настроены встроенный подсчёт токенов и инструменты поиска.",
+    "No API capabilities are available for this key.": "Для этого ключа нет доступных функций API.",
     "No native token counting paths are configured for this key.": "Для этого ключа не настроены пути нативного подсчёта токенов.",
     "No new models to add": "Нет новых моделей для добавления",
     "No new models yet": "Новых моделей пока нет",

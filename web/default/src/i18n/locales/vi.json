@@ -3455,7 +3455,7 @@
     "No models to remove": "Không có mô hình để xóa",
     "No monitored groups or saved history": "Chưa có nhóm giám sát hoặc lịch sử",
     "No monitoring plans yet": "Chưa có kế hoạch giám sát",
-    "No native token counting or search tools are configured for this key.": "Khóa này chưa được cấu hình đếm token gốc hoặc công cụ tìm kiếm.",
+    "No API capabilities are available for this key.": "Khóa này chưa có tính năng API khả dụng.",
     "No native token counting paths are configured for this key.": "Khóa này chưa có đường dẫn đếm token qua API gốc.",
     "No new models to add": "Không có mô hình mới để thêm",
     "No new models yet": "Chưa có mô hình mới",

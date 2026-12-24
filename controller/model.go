@@ -3,6 +3,7 @@ package controller
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,9 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
@@ -276,23 +279,16 @@ func ListModels(c *gin.Context, modelType int) {
 				Type:        "model",
 			}
 		}
-		c.JSON(200, gin.H{
-			"data":     useranthropicModels,
-			"first_id": useranthropicModels[0].ID,
-			"has_more": false,
-			"last_id":  useranthropicModels[len(useranthropicModels)-1].ID,
-		})
-	case constant.ChannelTypeGemini:
-		userGeminiModels := make([]dto.GeminiModel, len(userOpenAiModels))
-		for i, model := range userOpenAiModels {
-			userGeminiModels[i] = dto.GeminiModel{
-				Name:        model.Id,
-				DisplayName: model.Id,
-			}
+		firstID, lastID := "", ""
+		if len(useranthropicModels) > 0 {
+			firstID = useranthropicModels[0].ID
+			lastID = useranthropicModels[len(useranthropicModels)-1].ID
 		}
 		c.JSON(200, gin.H{
-			"models":        userGeminiModels,
-			"nextPageToken": nil,
+			"data":     useranthropicModels,
+			"first_id": firstID,
+			"has_more": false,
+			"last_id":  lastID,
 		})
 	default:
 		c.JSON(200, gin.H{
@@ -301,6 +297,113 @@ func ListModels(c *gin.Context, modelType int) {
 			"object":  "list",
 		})
 	}
+}
+
+// GeminiModels serves the native SDK catalog using the model aliases available to the Key.
+func GeminiModels(c *gin.Context) {
+	type catalogModel struct {
+		Name                       string   `json:"name"`
+		DisplayName                string   `json:"displayName"`
+		SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
+	}
+	requestedModel := c.Param("model")
+	groups, err := getModelListGroups(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": 500, "status": "INTERNAL", "message": "Could not load model groups"}})
+		return
+	}
+	abilities, err := model.GetActiveAbilitiesForGroups(groups.ownerGroups)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": 500, "status": "INTERNAL", "message": "Could not load models"}})
+		return
+	}
+	acceptUnsetRatioModel := operation_setting.SelfUseModeEnabled
+	if !acceptUnsetRatioModel && c.GetInt("id") > 0 {
+		settings, _ := model.GetUserSetting(c.GetInt("id"), false)
+		acceptUnsetRatioModel = settings.AcceptUnsetRatioModel
+	}
+	rawLimits, _ := common.GetContextKey(c, constant.ContextKeyTokenModelLimit)
+	modelLimits, _ := rawLimits.(map[string]bool)
+	enforceLimits := common.GetContextKeyBool(c, constant.ContextKeyTokenModelLimitEnabled)
+	methodsByModel := make(map[string][]string)
+	for _, ability := range abilities {
+		if requestedModel != "" && requestedModel != ability.Model {
+			continue
+		}
+		if enforceLimits && !modelLimits[ratio_setting.FormatMatchingModelName(ability.Model)] {
+			continue
+		}
+		methods := geminiGenerationMethods(ability)
+		if len(methods) == 0 || (!acceptUnsetRatioModel && !helper.HasModelBillingConfig(ability.Model)) {
+			continue
+		}
+		for _, method := range methods {
+			if !slices.Contains(methodsByModel[ability.Model], method) {
+				methodsByModel[ability.Model] = append(methodsByModel[ability.Model], method)
+			}
+		}
+	}
+	if requestedModel != "" {
+		if methods := methodsByModel[requestedModel]; len(methods) > 0 {
+			slices.Sort(methods)
+			c.JSON(http.StatusOK, catalogModel{"models/" + requestedModel, requestedModel, methods})
+			return
+		}
+		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": 404, "status": "NOT_FOUND", "message": "Model is not available for this API key"}})
+		return
+	}
+	catalog := make([]catalogModel, 0, len(methodsByModel))
+	for name, methods := range methodsByModel {
+		slices.Sort(methods)
+		catalog = append(catalog, catalogModel{"models/" + name, name, methods})
+	}
+	slices.SortFunc(catalog, func(a, b catalogModel) int { return strings.Compare(a.Name, b.Name) })
+	c.JSON(http.StatusOK, gin.H{"models": catalog})
+}
+
+func geminiGenerationMethods(ability model.AbilityWithChannel) []string {
+	name := ability.Model
+	if name == "" || strings.ContainsAny(name, "/:") || strings.HasPrefix(name, "imagen") ||
+		common.IsVideoGenerationModel(ability.ChannelType, name) {
+		return nil
+	}
+	var methods []string
+	switch ability.ChannelType {
+	case constant.ChannelTypeGemini:
+		if common.IsEmbeddingModel(name) {
+			methods = []string{"embedContent", "batchEmbedContents"}
+		} else {
+			methods = []string{"generateContent", "streamGenerateContent"}
+		}
+	case constant.ChannelTypeVertexAi, constant.ChannelTypeOpenAI:
+		if !strings.HasPrefix(name, "gemini-") || common.IsEmbeddingModel(name) {
+			return nil
+		}
+		if ability.ChannelType == constant.ChannelTypeOpenAI {
+			var settings dto.ChannelSettings
+			if ability.RequestSettings != "" {
+				_ = common.UnmarshalJsonStr(ability.RequestSettings, &settings)
+			}
+			if model_setting.GetGlobalSettings().PassThroughRequestEnabled || settings.PassThroughBodyEnabled {
+				return nil
+			}
+		}
+		methods = []string{"generateContent", "streamGenerateContent"}
+	case constant.ChannelTypeAdvancedCustom:
+		var settings dto.ChannelOtherSettings
+		if common.UnmarshalJsonStr(ability.ChannelSettings, &settings) != nil || settings.AdvancedCustom == nil {
+			return nil
+		}
+		for _, method := range []string{"generateContent", "streamGenerateContent", "embedContent", "batchEmbedContents"} {
+			if settings.AdvancedCustom.SupportsPath("/v1beta/models/" + name + ":" + method) {
+				methods = append(methods, method)
+			}
+		}
+	}
+	if ability.NativeTokenCountPath() != "" && ability.ChannelType == constant.ChannelTypeGemini {
+		methods = append(methods, "countTokens")
+	}
+	return methods
 }
 
 func ChannelListModels(c *gin.Context) {

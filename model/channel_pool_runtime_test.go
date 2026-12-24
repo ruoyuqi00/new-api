@@ -51,6 +51,42 @@ func resetChannelPoolSelectionCacheForTest(t *testing.T) {
 	})
 }
 
+func TestGeminiCustomActionOnlySelectsAnExplicitRoute(t *testing.T) {
+	db := setupGroupCatalogModelTestDB(t)
+	resetChannelPoolRuntimeForTest(t)
+	resetChannelPoolSelectionCacheForTest(t)
+	native := &Channel{Id: 101, Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-fixture",
+		Status: common.ChannelStatusEnabled, Priority: common.GetPointer[int64](10)}
+	custom := &Channel{Id: 102, Type: constant.ChannelTypeAdvancedCustom, Group: "default", Models: "gemini-fixture",
+		Status:        common.ChannelStatusEnabled,
+		OtherSettings: `{"advanced_custom":{"advanced_routes":[{"incoming_path":"/v1beta/models/{model}:customGenerate","upstream_path":"/v1beta/models/{model}:customGenerate"}]}}`}
+	for _, ch := range []*Channel{native, custom} {
+		require.NoError(t, db.Create(ch).Error)
+		require.NoError(t, ch.AddAbilities(nil))
+		channelsIDM[ch.Id] = ch
+	}
+	group2model2channels["default"] = map[string][]int{"gemini-fixture": {native.Id, custom.Id}}
+	channel2advancedCustomConfig[custom.Id] = custom.GetOtherSettings().AdvancedCustom
+
+	for _, memoryCache := range []bool{false, true} {
+		common.MemoryCacheEnabled = memoryCache
+		const basePath = "/v1beta/models/gemini-fixture:"
+		ordinary, err := GetRandomSatisfiedChannel("default", "gemini-fixture", 0, basePath+"generateContent")
+		require.NoError(t, err)
+		require.NotNil(t, ordinary)
+		assert.Equal(t, native.Id, ordinary.Id)
+
+		routed, err := GetRandomSatisfiedChannel("default", "gemini-fixture", 0, basePath+"customGenerate")
+		require.NoError(t, err)
+		require.NotNil(t, routed)
+		assert.Equal(t, custom.Id, routed.Id)
+
+		unsupported, err := GetRandomSatisfiedChannel("default", "gemini-fixture", 0, basePath+"batchGenerateContent")
+		require.NoError(t, err)
+		assert.Nil(t, unsupported)
+	}
+}
+
 func TestChannelPoolMemoryLeaseHonorsLimitAndRelease(t *testing.T) {
 	resetChannelPoolRuntimeForTest(t)
 

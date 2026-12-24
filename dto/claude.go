@@ -242,6 +242,27 @@ type OutputConfigForEffort struct {
 	Effort string `json:"effort,omitempty"`
 }
 
+// SetOutputEffort updates the reasoning level while preserving the output schema
+// and any other provider fields in output_config.
+func (c *ClaudeRequest) SetOutputEffort(effort string) error {
+	var config map[string]json.RawMessage
+	if len(c.OutputConfig) != 0 {
+		if err := common.Unmarshal(c.OutputConfig, &config); err != nil {
+			return err
+		}
+	}
+	if config == nil {
+		config = make(map[string]json.RawMessage)
+	}
+	value, err := common.Marshal(effort)
+	if err != nil {
+		return err
+	}
+	config["effort"] = value
+	c.OutputConfig, err = common.Marshal(config)
+	return err
+}
+
 func (c *ClaudeRequest) GetTokenCountMeta() *types.TokenCountMeta {
 	maxTokens := 0
 	if c.MaxTokens != nil {

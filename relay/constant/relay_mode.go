@@ -56,13 +56,29 @@ const (
 	RelayModeTokenCount
 )
 
-func IsGeminiTokenCountPath(path string) bool {
+func GeminiModelAction(path string) string {
 	modelAction, ok := strings.CutPrefix(path, "/v1beta/models/")
 	if !ok {
 		modelAction, ok = strings.CutPrefix(path, "/v1/models/")
 	}
-	modelName, hasAction := strings.CutSuffix(modelAction, ":countTokens")
-	return ok && hasAction && modelName != "" && !strings.ContainsAny(modelName, "/:")
+	modelName, action, hasAction := strings.Cut(modelAction, ":")
+	if !ok || !hasAction || modelName == "" || strings.ContainsAny(action, "/:") {
+		return ""
+	}
+	return action
+}
+
+func IsGeminiTokenCountPath(path string) bool {
+	return GeminiModelAction(path) == "countTokens" && strings.Count(path, "/") == 3
+}
+
+func IsCustomGeminiModelAction(path string) bool {
+	switch GeminiModelAction(path) {
+	case "", "countTokens", "generateContent", "streamGenerateContent", "embedContent", "batchEmbedContents", "predict":
+		return false
+	default:
+		return true
+	}
 }
 
 func IsTokenCountPath(path string) bool {

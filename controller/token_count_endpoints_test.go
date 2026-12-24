@@ -128,15 +128,58 @@ func TestKeyProtocolCapabilitiesOnlyAdvertiseAuthorizedModelTools(t *testing.T) 
 	}
 	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "private")
 	assert.JSONEq(t, `[
+		{"model":"gpt-plain","path":"/v1/chat/completions","method":"POST"},
 		{"model":"gpt-plain","path":"/v1/responses/input_tokens"},
+		{"model":"gpt-search","path":"/v1/chat/completions","method":"POST"},
 		{"model":"gpt-search","path":"/v1/responses/input_tokens"}
 	]`, string(request(user.Id).Data))
 	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "default")
 	assert.JSONEq(t, `[
+		{"model":"gpt-plain","path":"/v1/chat/completions","method":"POST"},
 		{"model":"gpt-plain","path":"/v1/responses/input_tokens"},
+		{"model":"gpt-search","path":"/v1/chat/completions","method":"POST"},
 		{"model":"gpt-search","path":"/v1/responses","tool":"file_search"},
 		{"model":"gpt-search","path":"/v1/responses","tool":"web_search"},
 		{"model":"gpt-search","path":"/v1/responses/input_tokens"}
 	]`, string(request(user.Id).Data))
 	assert.False(t, request(user.Id+1).Success)
+}
+
+func TestKeyProtocolCapabilitiesIncludeNativeProviderRoutes(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Token{}))
+	user := model.User{Username: "native-protocol-owner", Password: "unused", Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(&user).Error)
+	key := seedToken(t, db, user.Id, "native key", "protocol-test-key")
+	for _, channel := range []model.Channel{
+		{Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c", Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"native_token_count_enabled":true}`},
+		{Type: constant.ChannelTypeAnthropic, Group: "default", Models: "claude-example", Status: common.ChannelStatusEnabled},
+		{Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gpt-5.4", Status: common.ChannelStatusEnabled,
+			Setting: common.GetPointer(`{"responses_websocket_enabled":true}`)},
+	} {
+		require.NoError(t, db.Create(&channel).Error)
+		require.NoError(t, channel.AddAbilities(nil))
+	}
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/token/"+strconv.Itoa(key.Id)+"/protocol-capabilities", nil)
+	ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(key.Id)}}
+	ctx.Set("id", user.Id)
+	GetTokenProtocolCapabilities(ctx)
+	var response tokenAPIResponse
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Success)
+	assert.JSONEq(t, `[
+		{"model":"claude-example","path":"/v1/chat/completions","method":"POST"},
+		{"model":"claude-example","path":"/v1/messages","method":"POST"},
+		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c","method":"GET"},
+		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:countTokens"},
+		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:generateContent","method":"POST"},
+		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:streamGenerateContent","method":"POST"},
+		{"model":"gpt-5.4","path":"/v1/chat/completions","method":"POST"},
+		{"model":"gpt-5.4","path":"/v1/responses","method":"GET","transport":"websocket"},
+		{"model":"gpt-5.4","path":"/v1/responses","method":"POST"}
+	]`, string(response.Data))
 }

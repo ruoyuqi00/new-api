@@ -53,6 +53,8 @@ export type ApiKey = z.infer<typeof apiKeySchema>
 export type KeyProtocolCapability = {
   model: string
   path: string
+  method?: 'GET' | 'POST'
+  transport?: 'websocket'
   tool?:
     | 'web_search'
     | 'web_search_preview'

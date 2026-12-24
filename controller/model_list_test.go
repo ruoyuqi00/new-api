@@ -34,6 +34,55 @@ type userModelsResponse struct {
 	Data    []string `json:"data"`
 }
 
+func TestGeminiCatalogListsAndRetrievesAuthorizedModelAliases(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	selfUse := operation_setting.SelfUseModeEnabled
+	operation_setting.SelfUseModeEnabled = true
+	t.Cleanup(func() { operation_setting.SelfUseModeEnabled = selfUse })
+	for _, channel := range []model.Channel{
+		{Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c,gemini-unlisted,gemini-embedding-001", Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"native_token_count_enabled":true}`},
+		{Type: constant.ChannelTypeGemini, Group: "private", Models: "gemini-private", Status: common.ChannelStatusEnabled},
+		{Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gpt-5.4", Status: common.ChannelStatusEnabled},
+		{Type: constant.ChannelTypeAdvancedCustom, Group: "default", Models: "custom-gemini-alias", Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"advanced_custom":{"advanced_routes":[{"incoming_path":"/v1beta/models/{model}:generateContent","upstream_path":"/v1beta/models/{model}:generateContent"}]}}`},
+	} {
+		require.NoError(t, db.Create(&channel).Error)
+		require.NoError(t, channel.AddAbilities(nil))
+	}
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		common.SetContextKey(c, constant.ContextKeyUserGroup, "default")
+		common.SetContextKey(c, constant.ContextKeyTokenModelLimitEnabled, true)
+		common.SetContextKey(c, constant.ContextKeyTokenModelLimit, map[string]bool{
+			"gemini-example-c": true, "gemini-embedding-001": true, "gemini-private": true, "gpt-5.4": true,
+			"custom-gemini-alias": true,
+		})
+	})
+	router.GET("/v1beta/models", GeminiModels)
+	router.GET("/v1beta/models/:model", GeminiModels)
+	request := func(path string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		return response
+	}
+	list := request("/v1beta/models")
+	require.Equal(t, http.StatusOK, list.Code)
+	assert.JSONEq(t, `{"models":[
+		{"name":"models/custom-gemini-alias","displayName":"custom-gemini-alias","supportedGenerationMethods":["generateContent","streamGenerateContent"]},
+		{"name":"models/gemini-embedding-001","displayName":"gemini-embedding-001","supportedGenerationMethods":["batchEmbedContents","countTokens","embedContent"]},
+		{"name":"models/gemini-example-c","displayName":"gemini-example-c","supportedGenerationMethods":["countTokens","generateContent","streamGenerateContent"]}
+	]}`, list.Body.String())
+	alias := request("/v1beta/models/gemini-example-c")
+	require.Equal(t, http.StatusOK, alias.Code)
+	assert.JSONEq(t, `{"name":"models/gemini-example-c","displayName":"gemini-example-c","supportedGenerationMethods":["countTokens","generateContent","streamGenerateContent"]}`, alias.Body.String())
+	for _, name := range []string{"gemini-unlisted", "gemini-private", "gpt-5.4"} {
+		denied := request("/v1beta/models/" + name)
+		assert.Equal(t, http.StatusNotFound, denied.Code)
+		assert.Contains(t, denied.Body.String(), `"status":"NOT_FOUND"`)
+	}
+}
+
 func setupModelListControllerTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 

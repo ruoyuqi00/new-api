@@ -1,13 +1,14 @@
 package router
 
 import (
-	"strings"
+	"net/http"
 
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/pkg/interactioncapture"
 	"github.com/QuantumNous/new-api/relay"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -31,7 +32,7 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 			case c.GetHeader("x-api-key") != "" && c.GetHeader("anthropic-version") != "":
 				controller.ListModels(c, constant.ChannelTypeAnthropic)
 			case c.GetHeader("x-goog-api-key") != "" || c.Query("key") != "": // 单独的适配
-				controller.RetrieveModel(c, constant.ChannelTypeGemini)
+				controller.GeminiModels(c)
 			default:
 				controller.ListModels(c, constant.ChannelTypeOpenAI)
 			}
@@ -41,6 +42,8 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 			switch {
 			case c.GetHeader("x-api-key") != "" && c.GetHeader("anthropic-version") != "":
 				controller.RetrieveModel(c, constant.ChannelTypeAnthropic)
+			case c.GetHeader("x-goog-api-key") != "" || c.Query("key") != "":
+				controller.GeminiModels(c)
 			default:
 				controller.RetrieveModel(c, constant.ChannelTypeOpenAI)
 			}
@@ -51,9 +54,8 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 	geminiRouter.Use(middleware.RouteTag("relay"))
 	geminiRouter.Use(middleware.TokenAuth())
 	{
-		geminiRouter.GET("", func(c *gin.Context) {
-			controller.ListModels(c, constant.ChannelTypeGemini)
-		})
+		geminiRouter.GET("", controller.GeminiModels)
+		geminiRouter.GET("/:model", controller.GeminiModels)
 	}
 
 	geminiCompatibleRouter := router.Group("/v1beta/openai/models")
@@ -163,7 +165,7 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		httpRouter.POST("/engines/:model/embeddings", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatGemini)
 		})
-		httpRouter.POST("/models/*path", relayGeminiModelAction)
+		relayV1Router.POST("/models/*path", validateGeminiModelAction, middleware.Distribute(), relayGeminiModelAction)
 
 		// other relay routes
 		httpRouter.POST("/moderations", func(c *gin.Context) {
@@ -207,15 +209,24 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 	relayGeminiRouter.Use(middleware.TokenAuth())
 	relayGeminiRouter.Use(middleware.UserConcurrencyLimit())
 	relayGeminiRouter.Use(middleware.ModelRequestRateLimit())
-	relayGeminiRouter.Use(middleware.Distribute())
 	{
 		// Gemini API 路径格式: /v1beta/models/{model_name}:{action}
-		relayGeminiRouter.POST("/models/*path", relayGeminiModelAction)
+		relayGeminiRouter.POST("/models/*path", validateGeminiModelAction, middleware.Distribute(), relayGeminiModelAction)
+	}
+}
+
+func validateGeminiModelAction(c *gin.Context) {
+	path := c.Request.URL.Path
+	action := relayconstant.GeminiModelAction(path)
+	if action == "" || (action == "countTokens" && !relayconstant.IsGeminiTokenCountPath(path)) {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": gin.H{
+			"code": http.StatusBadRequest, "status": "INVALID_ARGUMENT", "message": "Expected a Gemini model and action in the request path",
+		}})
 	}
 }
 
 func relayGeminiModelAction(c *gin.Context) {
-	if strings.HasSuffix(c.Request.URL.Path, ":countTokens") {
+	if relayconstant.IsGeminiTokenCountPath(c.Request.URL.Path) {
 		controller.RelayTokenCount(c)
 		return
 	}

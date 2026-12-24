@@ -2,9 +2,54 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  buildProtocolExample,
   buildResponsesToolExample,
   buildTokenCountExample,
 } from './token-count'
+
+test('protocol examples distinguish discovery, streaming, and native Messages', () => {
+  const baseURL = 'https://api.example.test/v1/'
+  const path = '/v1beta/models/gemini-example-c'
+  const get = buildProtocolExample(baseURL, 'gemini-example-c', path, 'GET')
+  assert.ok(get.startsWith(`curl 'https://api.example.test${path}'`))
+  assert.ok(!get.includes('--data-raw'))
+
+  const stream = buildProtocolExample(
+    baseURL,
+    'gemini-example-c',
+    `${path}:streamGenerateContent`,
+    'POST'
+  )
+  assert.ok(
+    stream.startsWith(
+      `curl --no-buffer 'https://api.example.test${path}:streamGenerateContent?alt=sse'`
+    )
+  )
+  assert.ok(
+    stream.includes('"contents":[{"role":"user","parts":[{"text":"Hello"}]}]')
+  )
+
+  const claude = buildProtocolExample(
+    baseURL,
+    'claude-example',
+    '/v1/messages',
+    'POST'
+  )
+  assert.ok(claude.includes('anthropic-version: 2023-06-01'))
+  assert.ok(claude.includes('"model":"claude-example","max_tokens":128'))
+
+  const ws = buildProtocolExample(
+    baseURL,
+    'gpt-5.4',
+    '/v1/responses',
+    'GET',
+    'websocket'
+  )
+  assert.ok(
+    ws.startsWith("wscat --connect 'wss://api.example.test/v1/responses'")
+  )
+  assert.ok(ws.includes('"type":"response.create","model":"gpt-5.4"'))
+})
 
 test('token counting examples use the API origin and native request body', () => {
   const baseURL = 'https://api.example.test/v1/'
