@@ -420,6 +420,9 @@ func channelPoolPathAllowed(channelID int, channel *Channel, requestPath string)
 	if relayconstant.IsTokenCountPath(requestPath) {
 		return channel.SupportsNativeTokenCount(requestPath)
 	}
+	if relayconstant.IsGeminiInteractionsPath(requestPath) {
+		return channel.SupportsGeminiInteractions()
+	}
 	if requestPath == "" {
 		return true
 	}
@@ -428,6 +431,14 @@ func channelPoolPathAllowed(channelID int, channel *Channel, requestPath string)
 		return config != nil && config.SupportsPath(requestPath)
 	}
 	return !relayconstant.IsCustomGeminiModelAction(requestPath)
+}
+
+func (channel *Channel) SupportsGeminiInteractions() bool {
+	if channel == nil || channel.Type != constant.ChannelTypeGemini || channel.OtherSettings == "" {
+		return false
+	}
+	var settings dto.ChannelOtherSettings
+	return common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil && settings.GeminiInteractionsEnabled
 }
 
 func (channel *Channel) SupportsNativeTokenCount(requestPath string) bool {

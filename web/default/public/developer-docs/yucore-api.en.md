@@ -2977,6 +2977,16 @@ In a group with Claude Files enabled, send `POST /v1/files` with one multipart `
 
 With the same Key, attach `{"type":"document","source":{"type":"file","file_id":"returned file ID"}}` to a user message in `/v1/messages`. For an image, use `image` as the outer `type`. The gateway expands the file into native Claude input and selects a native Claude channel in the group. The expanded body remains subject to request and model context limits. On a channel with native counting enabled, the same reference works in `/v1/messages/count_tokens`.
 
+### Gemini Interactions
+
+Check your API Key's available endpoints for models that support `POST /v1beta/interactions`. Send `x-goog-api-key` or `Authorization: Bearer` and use the platform model name.
+
+```json
+{"model":"gemini-example-c","input":"Summarize this in one sentence.","store":true}
+```
+
+Text requests can declare `function` tools for the client to execute. Set `stream: true` for SSE deltas and read final usage from `interaction.completed`. With the same Key, retrieve a completed interaction at `GET /v1beta/interactions/{id}` or pass the returned `id` as `previous_interaction_id` in a later request to the same model. Use `DELETE /v1beta/interactions/{id}` to delete a saved interaction. `store: false` returns a one-time result. Creation follows the model's pricing and Token adjustments. Retrieval and deletion incur no generation charges. Background jobs, stream resumption, multimedia and hosted tools are unavailable.
+
 Use `GET /v1/files` to list files, `GET /v1/files/{id}` for metadata, and `DELETE /v1/files/{id}` to delete a file early. Use `next_page` to continue listing. Temporary input files support Messages attachments. Code execution containers and generated artifact downloads require separate upstream capabilities.
 
 ## Music and Audio API

@@ -5170,6 +5170,8 @@
     "Streaming": "Streaming",
     "Streaming response": "Streaming response",
     "Strict Responses tool conversion": "Strict Responses tool conversion",
+    "Gemini Interactions": "Gemini Interactions",
+    "Enable text and streaming through the Gemini Interactions API on this channel.": "Enable text and streaming through the Gemini Interactions API on this channel.",
     "String Replace": "String Replace",
     "Stripe": "Stripe",
     "Stripe API key (leave blank unless updating)": "Stripe API key (leave blank unless updating)",

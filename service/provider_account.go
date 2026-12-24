@@ -27,6 +27,14 @@ type ProviderAccountRoute struct {
 }
 
 func ResolveChannelProviderAccount(c *gin.Context, channel *model.Channel) (ProviderAccountRoute, bool, *types.NewAPIError) {
+	requiredAccountID := 0
+	if resource := BoundRelayProviderResource(c); resource != nil {
+		// Direct credentials stay direct if an account pool is added later.
+		if resource.ProviderAccountID == 0 {
+			return ProviderAccountRoute{}, false, nil
+		}
+		requiredAccountID = resource.ProviderAccountID
+	}
 	// A retry may move from a pooled channel to an unbound channel. Clear only
 	// the selected route metadata here; the per-request failed-account set must
 	// survive so a bad account cannot be selected again.
@@ -46,6 +54,7 @@ func ResolveChannelProviderAccount(c *gin.Context, channel *model.Channel) (Prov
 	skippedAccountIDs, _ := failedAccountIDs.(map[int]struct{})
 	lease, bound, err := model.AcquireProviderAccountWithOptions(channel.Id, channel.Type, group, model.ProviderAccountSelectionOptions{
 		SkipAccountIDs:                   skippedAccountIDs,
+		RequiredAccountID:                requiredAccountID,
 		RequireGrokMediaGenerationAccess: requiresGrokMediaGenerationAccess(c, channel),
 	})
 	if err != nil {

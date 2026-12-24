@@ -616,9 +616,10 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	requestClient := client
 	var responseHeaderTimeout int
 	if info != nil && info.IsStream && c != nil && c.Request != nil &&
-		groupavailability.IsTextRequestPath(c.Request.URL.Path) {
+		(groupavailability.IsTextRequestPath(c.Request.URL.Path) || info.RelayMode == constant.RelayModeGeminiInteractions) {
 		responseHeaderTimeout = common2.RelayResponseHeaderTimeout
-	} else if info != nil && !info.IsStream && service.IsNativeGeminiTextSettlementRequest(c, info) {
+	} else if info != nil && !info.IsStream &&
+		(service.IsNativeGeminiTextSettlementRequest(c, info) || info.RelayMode == constant.RelayModeGeminiInteractions) {
 		responseHeaderTimeout = common2.GeminiNonStreamResponseHeaderTimeout
 	}
 	if responseHeaderTimeout > 0 {
@@ -633,7 +634,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 		requestClient = &clientCopy
 	}
-	if info != nil && (info.RelayMode == constant.RelayModeTokenCount ||
+	if info != nil && (info.RelayMode == constant.RelayModeTokenCount || info.RelayMode == constant.RelayModeGeminiInteractions ||
 		info.TaskRelayInfo != nil && info.Action == globalconstant.TaskActionMusic ||
 		common2.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl)) {
 		scopedClient := *requestClient
@@ -676,8 +677,12 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		c.Set(common2.UpstreamRequestIdKey, upID)
 	}
 
-	_ = req.Body.Close()
-	_ = c.Request.Body.Close()
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	if c.Request.Body != nil {
+		_ = c.Request.Body.Close()
+	}
 	helper.AdjustChannelUsageResponse(c, info, resp)
 	return resp, nil
 }

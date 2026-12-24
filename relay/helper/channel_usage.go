@@ -85,9 +85,16 @@ func (b *channelUsageBody) Read(p []byte) (int, error) {
 			data = strings.TrimSpace(line[5:])
 		} else {
 			b.finished = true
-			body, err := io.ReadAll(b.ReadCloser)
+			var reader io.Reader = b.ReadCloser
+			if b.info.RelayMode == relayconstant.RelayModeGeminiInteractions {
+				reader = io.LimitReader(reader, relayconstant.MaxGeminiInteractionResponseBytes+1)
+			}
+			body, err := io.ReadAll(reader)
 			if err != nil {
 				return 0, err
+			}
+			if b.info.RelayMode == relayconstant.RelayModeGeminiInteractions && len(body) > relayconstant.MaxGeminiInteractionResponseBytes {
+				return 0, fmt.Errorf("Gemini interaction response is too large")
 			}
 			data = string(body)
 		}
@@ -118,7 +125,12 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 		return data, nil
 	}
 	root, protocol := "usage", "openai"
-	if gjson.Get(data, "usageMetadata").IsObject() {
+	if info.RelayMode == relayconstant.RelayModeGeminiInteractions {
+		protocol = "gemini_interactions"
+		if gjson.Get(data, "interaction.usage").IsObject() {
+			root = "interaction.usage"
+		}
+	} else if gjson.Get(data, "usageMetadata").IsObject() {
 		root, protocol = "usageMetadata", "gemini"
 	} else if gjson.Get(data, "response.usage").IsObject() {
 		root = "response.usage"
@@ -128,8 +140,14 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 		return data, nil
 	}
 	inputPath, outputPath := "prompt_tokens", "completion_tokens"
-	if protocol == "gemini" {
+	isGeminiUsage := protocol == "gemini" || protocol == "gemini_interactions"
+	totalPath, cachePath, toolsPath, thoughtsPath := "total_tokens", "cachedContentTokenCount", "toolUsePromptTokenCount", "thoughtsTokenCount"
+	if protocol == "gemini_interactions" {
+		inputPath, outputPath = "total_input_tokens", "total_output_tokens"
+		cachePath, toolsPath, thoughtsPath = "total_cached_tokens", "total_tool_use_tokens", "total_thought_tokens"
+	} else if protocol == "gemini" {
 		inputPath, outputPath = "promptTokenCount", "candidatesTokenCount"
+		totalPath = "totalTokenCount"
 	} else if !usage.Get(inputPath).Exists() {
 		// Anthropic exclusive counters are adjusted by its own adapter. They
 		// have no total_tokens; never apply the inclusive OpenAI rules to them.
@@ -145,8 +163,8 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 		"input_tokens_details.text_tokens", "input_tokens_details.audio_tokens", "input_tokens_details.image_tokens",
 		"completion_tokens_details.text_tokens", "completion_tokens_details.audio_tokens", "completion_tokens_details.image_tokens", "completion_tokens_details.reasoning_tokens",
 		"output_tokens_details.text_tokens", "output_tokens_details.audio_tokens", "output_tokens_details.image_tokens", "output_tokens_details.reasoning_tokens"}
-	if protocol == "gemini" {
-		paths = []string{"promptTokenCount", "toolUsePromptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "totalTokenCount", "cachedContentTokenCount"}
+	if isGeminiUsage {
+		paths = []string{inputPath, outputPath, totalPath, cachePath, toolsPath, thoughtsPath}
 	}
 	original, adjusted := map[string]int64{}, map[string]int64{}
 	ioFactor, cacheFactor := info.ChannelSetting.GetClaudeInputOutputTokenMultiplier(), info.ChannelSetting.GetClaudeCacheTokenMultiplier()
@@ -160,7 +178,7 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 			return "", fmt.Errorf("invalid upstream token count")
 		}
 		factor := ioFactor
-		if strings.Contains(path, "cached_") || strings.Contains(path, "cache_write") || path == "prompt_cache_hit_tokens" || path == "cachedContentTokenCount" {
+		if strings.Contains(path, "cached_") || strings.Contains(path, "cache_write") || path == "prompt_cache_hit_tokens" || path == cachePath {
 			factor = cacheFactor
 		}
 		scaled, err := scaleChannelTokenCount(count, factor)
@@ -171,17 +189,17 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 	}
 	input, output := original[inputPath], original[outputPath]
 	cacheRead, cacheWrite := int64(0), int64(0)
-	for _, path := range []string{"prompt_cache_hit_tokens", "prompt_tokens_details.cached_tokens", "input_tokens_details.cached_tokens", "cachedContentTokenCount"} {
+	for _, path := range []string{"prompt_cache_hit_tokens", "prompt_tokens_details.cached_tokens", "input_tokens_details.cached_tokens", cachePath} {
 		cacheRead = max(cacheRead, original[path])
 	}
 	for _, path := range []string{"prompt_tokens_details.cached_creation_tokens", "prompt_tokens_details.cache_write_tokens", "input_tokens_details.cached_creation_tokens", "input_tokens_details.cache_write_tokens"} {
 		cacheWrite = max(cacheWrite, original[path])
 	}
-	totalPath := "total_tokens"
-	if protocol == "gemini" {
-		input += original["toolUsePromptTokenCount"]
-		output += original["thoughtsTokenCount"]
-		totalPath = "totalTokenCount"
+	if isGeminiUsage {
+		if protocol == "gemini" {
+			input += original[toolsPath]
+		}
+		output += original[thoughtsPath]
 		if output == 0 && original[totalPath] > input {
 			output = original[totalPath] - input
 		}
@@ -204,7 +222,7 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 	if input+output == 0 {
 		return data, nil
 	}
-	if protocol != "gemini" && (original[totalPath] == 0 || original[totalPath] != input+output) {
+	if !isGeminiUsage && (original[totalPath] == 0 || original[totalPath] != input+output) {
 		return data, nil
 	}
 	if cacheRead+cacheWrite > input {
@@ -227,10 +245,14 @@ func adjustChannelUsageJSON(c *gin.Context, info *relaycommon.RelayInfo, data st
 	if err != nil {
 		return "", err
 	}
-	if protocol == "gemini" {
-		adjusted[inputPath] = adjustedInput - adjusted["toolUsePromptTokenCount"]
+	if isGeminiUsage {
+		adjusted[toolsPath] = min(adjusted[toolsPath], adjustedInput)
+		adjusted[inputPath] = adjustedInput
+		if protocol == "gemini" {
+			adjusted[inputPath] -= adjusted[toolsPath]
+		}
 		if _, exists := original[outputPath]; exists {
-			adjusted[outputPath] = adjustedOutput - adjusted["thoughtsTokenCount"]
+			adjusted[outputPath] = adjustedOutput - adjusted[thoughtsPath]
 		}
 		for _, field := range []string{"promptTokensDetails", "toolUsePromptTokensDetails", "candidatesTokensDetails"} {
 			for index, detail := range usage.Get(field).Array() {

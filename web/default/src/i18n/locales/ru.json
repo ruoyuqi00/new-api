@@ -5170,6 +5170,8 @@
     "Streaming": "Стриминг",
     "Streaming response": "Потоковый ответ",
     "Strict Responses tool conversion": "Строгое преобразование инструментов Responses",
+    "Gemini Interactions": "Gemini Interactions",
+    "Enable text and streaming through the Gemini Interactions API on this channel.": "Включает текстовые запросы и потоковые ответы через Gemini Interactions API для этого канала.",
     "String Replace": "Замена строки",
     "Stripe": "Stripe",
     "Stripe API key (leave blank unless updating)": "Ключ API Stripe (оставьте пустым, если не обновляете)",

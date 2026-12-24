@@ -177,6 +177,9 @@ func StartRelayInputFileCleanup() {
 			if err := model.DeleteExpiredRelayInputFiles(); err != nil {
 				common.SysError("failed to clean up expired relay input files: " + err.Error())
 			}
+			if err := model.DeleteExpiredRelayProviderResources(); err != nil {
+				common.SysError("failed to clean up expired relay provider resources: " + err.Error())
+			}
 			<-ticker.C
 		}
 	}()

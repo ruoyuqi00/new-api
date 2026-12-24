@@ -47,6 +47,7 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'allow_service_tier',
   'native_token_count_enabled',
   'gemini_responses_strict_tools',
+  'gemini_interactions_enabled',
   'responses_hosted_tools',
   'responses_hosted_tool_models',
   'responses_file_search_store_ids',

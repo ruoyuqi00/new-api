@@ -2977,6 +2977,16 @@ Gemini SDK 可用 `GET /v1beta/models` 列出目前 Key 可用的模型，再以
 
 使用上傳時的 Key，在 `/v1/messages` 的使用者訊息中送出 `{"type":"document","source":{"type":"file","file_id":"上傳回傳的 ID"}}`。圖片使用 `image` 作為外層 `type`。閘道會將檔案展開為 Claude 原生輸入，並選擇目前群組的原生 Claude 渠道。展開後仍受請求大小與模型上下文限制。已啟用原生計數的渠道可在 `/v1/messages/count_tokens` 使用相同引用。
 
+### Gemini Interactions
+
+在 API Key 的接入資訊中查看哪些模型支援 `POST /v1beta/interactions`。請求標頭使用 `x-goog-api-key` 或 `Authorization: Bearer`，模型填寫站內名稱。
+
+```json
+{"model":"gemini-example-c","input":"Summarize this in one sentence.","store":true}
+```
+
+文字請求可宣告由客戶端執行的 `function` 工具。加上 `stream: true` 可透過 SSE 接收增量，並從 `interaction.completed` 取得最終用量。使用建立時的 Key 呼叫 `GET /v1beta/interactions/{id}` 讀取已完成的互動，或在下一次建立請求中以 `previous_interaction_id` 傳入回傳的 `id` 續接同一模型。`DELETE /v1beta/interactions/{id}` 刪除已儲存的互動。`store: false` 只回傳本次結果。建立沿用目前模型的計費和 Token 調整，讀取和刪除不計生成費用。背景工作、串流續傳、多媒體和託管工具尚未開放。
+
 使用 `GET /v1/files` 查看檔案，`GET /v1/files/{id}` 查看中繼資料，`DELETE /v1/files/{id}` 提前刪除。清單可透過 `next_page` 繼續分頁。暫存輸入檔案適用於 Messages 附件，程式碼執行容器與產物下載需要獨立的服務能力。
 
 ## 音樂與音訊 API

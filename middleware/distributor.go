@@ -372,6 +372,9 @@ func channelSupportsRequestPath(channel *model.Channel, requestPath string) bool
 	if channel == nil {
 		return false
 	}
+	if relayconstant.IsGeminiInteractionsPath(requestPath) {
+		return channel.SupportsGeminiInteractions()
+	}
 	if channel.Type != constant.ChannelTypeAdvancedCustom {
 		return !relayconstant.IsCustomGeminiModelAction(requestPath)
 	}
@@ -681,6 +684,9 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 	if service.RequiresNativeClaudeFiles(c) && channel.Type != constant.ChannelTypeAnthropic {
 		return types.NewErrorWithStatusCode(errors.New("Claude Files requires a native Claude channel"), types.ErrorCodeInvalidRequest, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
 	}
+	if relayconstant.IsGeminiInteractionsPath(c.Request.URL.Path) && !channel.SupportsGeminiInteractions() {
+		return types.NewErrorWithStatusCode(errors.New("Gemini Interactions is not enabled for the selected channel"), types.ErrorCodeInvalidRequest, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+	}
 	common.SetContextKey(c, constant.ContextKeyChannelId, channel.Id)
 	common.SetContextKey(c, constant.ContextKeyChannelName, channel.Name)
 	common.SetContextKey(c, constant.ContextKeyChannelType, channel.Type)
@@ -708,6 +714,16 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 	if accountPoolBound {
 		key = accountRoute.Credential
 		common.SetContextKey(c, constant.ContextKeyChannelIsMultiKey, false)
+	} else if resource := service.BoundRelayProviderResource(c); resource != nil && channel.ChannelInfo.IsMultiKey {
+		index := resource.ChannelKeyIndex
+		keys := channel.GetKeys()
+		status := channel.ChannelInfo.MultiKeyStatusList[index]
+		if index < 0 || index >= len(keys) || (status != 0 && status != common.ChannelStatusEnabled) {
+			return types.NewErrorWithStatusCode(errors.New("the bound channel key is disabled"), types.ErrorCodeGetChannelFailed, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+		}
+		key = keys[index]
+		common.SetContextKey(c, constant.ContextKeyChannelIsMultiKey, true)
+		common.SetContextKey(c, constant.ContextKeyChannelMultiKeyIndex, index)
 	} else {
 		var index int
 		var newAPIError *types.NewAPIError
@@ -762,6 +778,11 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 		c.Set("api_version", channel.Other)
 	case constant.ChannelTypeCoze:
 		c.Set("bot_id", channel.Other)
+	}
+	if resource := service.BoundRelayProviderResource(c); resource != nil &&
+		(common.GetContextKeyInt(c, constant.ContextKeyProviderAccountId) != resource.ProviderAccountID ||
+			service.RelayProviderCredentialFingerprint(c) != resource.CredentialFingerprint) {
+		return types.NewErrorWithStatusCode(errors.New("the bound upstream credential is unavailable"), types.ErrorCodeGetChannelFailed, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
 	}
 	return nil
 }

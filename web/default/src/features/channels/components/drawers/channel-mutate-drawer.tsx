@@ -284,6 +284,7 @@ const SENSITIVE_FORM_FIELDS = [
   'responses_websocket_enabled',
   'native_token_count_enabled',
   'gemini_responses_strict_tools',
+  'gemini_interactions_enabled',
   'responses_hosted_tools',
   'responses_hosted_tool_models',
   'responses_file_search_store_ids',
@@ -351,6 +352,7 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.responses_websocket_enabled ||
     values.native_token_count_enabled ||
     values.gemini_responses_strict_tools ||
+    values.gemini_interactions_enabled ||
     values.responses_hosted_tools?.length ||
     values.system_prompt_override ||
     values.ignore_client_max_output_tokens ||
@@ -4333,6 +4335,32 @@ export function ChannelMutateDrawer({
                                         <FormDescription>
                                           {t(
                                             'Native token counting requires a verified upstream endpoint. For a trial, use a channel assigned only to a test group.'
+                                          )}
+                                        </FormDescription>
+                                      </div>
+                                      <FormControl>
+                                        <Switch
+                                          checked={field.value}
+                                          onCheckedChange={field.onChange}
+                                        />
+                                      </FormControl>
+                                    </FormItem>
+                                  )}
+                                />
+                              )}
+                              {currentType === 24 && (
+                                <FormField
+                                  control={form.control}
+                                  name='gemini_interactions_enabled'
+                                  render={({ field }) => (
+                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
+                                      <div className='space-y-0.5'>
+                                        <FormLabel>
+                                          {t('Gemini Interactions')}
+                                        </FormLabel>
+                                        <FormDescription>
+                                          {t(
+                                            'Enable text and streaming through the Gemini Interactions API on this channel.'
                                           )}
                                         </FormDescription>
                                       </div>

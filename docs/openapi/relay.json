@@ -153,6 +153,68 @@
         ]
       }
     },
+    "/v1beta/interactions": {
+      "post": {
+        "summary": "创建 Gemini Interaction",
+        "tags": ["Gemini格式"],
+        "description": "用于已启用的 Gemini 模型。支持文本、客户端函数调用和 stream: true 的 SSE。请求使用平台模型名，支持 x-goog-api-key 或 Bearer Token。保存的交互可使用同一 Key 与 previous_interaction_id 续接。创建按模型规则扣费。",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model", "input"],
+                "properties": {
+                  "model": { "type": "string" },
+                  "input": { "description": "内联文本或文本、客户端函数步骤" },
+                  "previous_interaction_id": { "type": "string" },
+                  "store": { "type": "boolean" },
+                  "stream": { "type": "boolean" },
+                  "tools": { "type": "array", "items": { "type": "object" } }
+                }
+              },
+              "example": { "model": "gemini-example-c", "input": "Hello", "store": true }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "交互结果和平台交互 ID",
+            "content": {
+              "application/json": { "schema": { "type": "object" } },
+              "text/event-stream": { "schema": { "type": "string" } }
+            }
+          },
+          "400": { "description": "不支持的请求模式或参数" },
+          "503": { "description": "当前 Key 或模型暂不可用" }
+        }
+      }
+    },
+    "/v1beta/interactions/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "summary": "读取 Gemini Interaction",
+        "tags": ["Gemini格式"],
+        "description": "使用创建时的 Key 读取已保存的交互。读取不产生生成扣费。",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "交互结果" },
+          "404": { "description": "交互不存在、已过期或不可访问" }
+        }
+      },
+      "delete": {
+        "summary": "删除 Gemini Interaction",
+        "tags": ["Gemini格式"],
+        "description": "使用创建时的 Key 删除已保存的交互。删除不产生生成扣费。",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "204": { "description": "交互已删除" },
+          "404": { "description": "交互不存在、已过期或不可访问" }
+        }
+      }
+    },
     "/v1beta/models": {
       "get": {
         "summary": "Gemini 格式获取",

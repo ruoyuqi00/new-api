@@ -73,6 +73,7 @@ const (
 type ChannelOtherSettings struct {
 	NativeTokenCountEnabled               bool                            `json:"native_token_count_enabled,omitempty"`
 	GeminiResponsesStrictTools            bool                            `json:"gemini_responses_strict_tools,omitempty"`
+	GeminiInteractionsEnabled             bool                            `json:"gemini_interactions_enabled,omitempty"`
 	ResponsesHostedTools                  []string                        `json:"responses_hosted_tools,omitempty"`
 	ResponsesHostedToolModels             map[string][]string             `json:"responses_hosted_tool_models,omitempty"`
 	ResponsesFileSearchStoreIDs           []string                        `json:"responses_file_search_store_ids,omitempty"`

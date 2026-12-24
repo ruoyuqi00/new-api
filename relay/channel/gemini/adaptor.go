@@ -185,6 +185,9 @@ func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 }
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
+	if info.RelayMode == constant.RelayModeGeminiInteractions {
+		return strings.TrimRight(info.ChannelBaseUrl, "/") + info.RequestURLPath, nil
+	}
 	if info.RelayMode == constant.RelayModeTokenCount {
 		version := model_setting.GetGeminiVersionSetting(info.UpstreamModelName)
 		return fmt.Sprintf("%s/%s/models/%s:countTokens", info.ChannelBaseUrl, version, url.PathEscape(info.UpstreamModelName)), nil

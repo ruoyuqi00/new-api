@@ -220,6 +220,7 @@ export const channelFormSchema = z
     azure_responses_version: z.string().optional(), // Azure specific
     native_token_count_enabled: z.boolean().optional(),
     gemini_responses_strict_tools: z.boolean().optional(),
+    gemini_interactions_enabled: z.boolean().optional(),
     responses_hosted_tools: z.array(z.string()).optional(),
     responses_hosted_tool_models: z
       .record(z.string(), z.array(z.string()))
@@ -374,6 +375,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   azure_responses_version: '',
   native_token_count_enabled: false,
   gemini_responses_strict_tools: false,
+  gemini_interactions_enabled: false,
   responses_hosted_tools: [],
   responses_hosted_tool_models: {},
   responses_file_search_store_ids: '',
@@ -445,6 +447,7 @@ export function transformChannelToFormDefaults(
   let awsKeyType: 'ak_sk' | 'api_key' = 'ak_sk'
   let nativeTokenCountEnabled = false
   let geminiResponsesStrictTools = false
+  let geminiInteractionsEnabled = false
   let responsesHostedTools: string[] = []
   let responsesHostedToolModels: Record<string, string[]> = {}
   let responsesFileSearchStores = ''
@@ -475,6 +478,7 @@ export function transformChannelToFormDefaults(
       awsKeyType = parsed.aws_key_type || 'ak_sk'
       nativeTokenCountEnabled = parsed.native_token_count_enabled === true
       geminiResponsesStrictTools = parsed.gemini_responses_strict_tools === true
+      geminiInteractionsEnabled = parsed.gemini_interactions_enabled === true
       if (Array.isArray(parsed.responses_hosted_tools)) {
         responsesHostedTools = parsed.responses_hosted_tools.filter(
           (tool: unknown): tool is string => typeof tool === 'string'
@@ -580,6 +584,7 @@ export function transformChannelToFormDefaults(
     aws_key_type: awsKeyType,
     native_token_count_enabled: nativeTokenCountEnabled,
     gemini_responses_strict_tools: geminiResponsesStrictTools,
+    gemini_interactions_enabled: geminiInteractionsEnabled,
     responses_hosted_tools: responsesHostedTools,
     responses_hosted_tool_models: responsesHostedToolModels,
     responses_file_search_store_ids: responsesFileSearchStores,
@@ -674,6 +679,11 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     settingsObj.gemini_responses_strict_tools = true
   } else {
     delete settingsObj.gemini_responses_strict_tools
+  }
+  if (formData.type === 24 && formData.gemini_interactions_enabled) {
+    settingsObj.gemini_interactions_enabled = true
+  } else {
+    delete settingsObj.gemini_interactions_enabled
   }
   if (formData.type === 1 && formData.responses_hosted_tools?.length) {
     settingsObj.responses_hosted_tools = formData.responses_hosted_tools

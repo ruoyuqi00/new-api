@@ -5170,6 +5170,8 @@
     "Streaming": "流式输出",
     "Streaming response": "流式响应",
     "Strict Responses tool conversion": "严格转换 Responses 工具",
+    "Gemini Interactions": "Gemini Interactions",
+    "Enable text and streaming through the Gemini Interactions API on this channel.": "为此渠道启用 Gemini Interactions API 的文本请求和流式输出。",
     "String Replace": "字符串替换",
     "Stripe": "Stripe",
     "Stripe API key (leave blank unless updating)": "Stripe API 密钥（除非更新，否则留空）",

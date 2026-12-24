@@ -226,9 +226,10 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 
 	countRequest := relayconstant.IsTokenCountPath(requestPath)
 	customGeminiAction := relayconstant.IsCustomGeminiModelAction(requestPath)
+	geminiInteractions := relayconstant.IsGeminiInteractionsPath(requestPath)
 	var channels []*Channel
 	if err := DB.Where("id IN ?", channelIds).Find(&channels).Error; err != nil {
-		if countRequest || customGeminiAction {
+		if countRequest || customGeminiAction || geminiInteractions {
 			return nil
 		}
 		// On error, fall back to unfiltered candidates to avoid blocking selection
@@ -239,6 +240,8 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 	for _, channel := range channels {
 		if countRequest {
 			pathAllowed[channel.Id] = channel.SupportsNativeTokenCount(requestPath)
+		} else if geminiInteractions {
+			pathAllowed[channel.Id] = channel.SupportsGeminiInteractions()
 		} else if channel.Type == constant.ChannelTypeAdvancedCustom {
 			config := channel.GetOtherSettings().AdvancedCustom
 			pathAllowed[channel.Id] = config != nil && config.SupportsPath(requestPath)
@@ -248,7 +251,7 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 	filtered := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
 		allowed, restricted := pathAllowed[ability.ChannelId]
-		if allowed || (!restricted && !countRequest && !customGeminiAction) {
+		if allowed || (!restricted && !countRequest && !customGeminiAction && !geminiInteractions) {
 			filtered = append(filtered, ability)
 		}
 	}

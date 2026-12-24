@@ -219,6 +219,9 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 	{
 		// Gemini API 路径格式: /v1beta/models/{model_name}:{action}
 		relayGeminiRouter.POST("/models/*path", validateGeminiModelAction, middleware.Distribute(), relayGeminiModelAction)
+		relayGeminiRouter.POST("/interactions", controller.PrepareGeminiInteraction, controller.GeminiInteractions)
+		relayGeminiRouter.GET("/interactions/:id", controller.PrepareGeminiInteraction, controller.GeminiInteractions)
+		relayGeminiRouter.DELETE("/interactions/:id", controller.PrepareGeminiInteraction, controller.GeminiInteractions)
 	}
 }
 

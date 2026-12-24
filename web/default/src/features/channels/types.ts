@@ -94,6 +94,7 @@ export interface ChannelSettings {
 export interface ChannelOtherSettings {
   native_token_count_enabled?: boolean
   gemini_responses_strict_tools?: boolean
+  gemini_interactions_enabled?: boolean
   responses_hosted_tools?: string[]
   responses_hosted_tool_models?: Record<string, string[]>
   responses_file_search_store_ids?: string[]

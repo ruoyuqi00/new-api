@@ -5170,6 +5170,8 @@
     "Streaming": "ストリーミング",
     "Streaming response": "ストリーミング応答",
     "Strict Responses tool conversion": "Responses ツールの厳密な変換",
+    "Gemini Interactions": "Gemini Interactions",
+    "Enable text and streaming through the Gemini Interactions API on this channel.": "このチャネルで Gemini Interactions API のテキストリクエストとストリーミングを有効にします。",
     "String Replace": "文字列置換",
     "Stripe": "Stripe",
     "Stripe API key (leave blank unless updating)": "Stripe APIキー（更新する場合を除き空白のままにしてください）",

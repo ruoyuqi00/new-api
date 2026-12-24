@@ -56,6 +56,7 @@ type ProviderAccountLease struct {
 
 type ProviderAccountSelectionOptions struct {
 	SkipAccountIDs                   map[int]struct{}
+	RequiredAccountID                int
 	RequireGrokMediaGenerationAccess bool
 }
 
@@ -166,6 +167,9 @@ func AcquireProviderAccountWithOptions(channelId int, adapterType int, group str
 		}
 		availableAccounts := make([]ProviderAccount, 0, len(accounts))
 		for _, account := range accounts {
+			if options.RequiredAccountID > 0 && account.Id != options.RequiredAccountID {
+				continue
+			}
 			if _, skipped := options.SkipAccountIDs[account.Id]; skipped {
 				continue
 			}

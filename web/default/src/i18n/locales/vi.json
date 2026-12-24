@@ -5170,6 +5170,8 @@
     "Streaming": "Truyền liên tục",
     "Streaming response": "Phản hồi dạng luồng",
     "Strict Responses tool conversion": "Chuyển đổi nghiêm ngặt công cụ Responses",
+    "Gemini Interactions": "Gemini Interactions",
+    "Enable text and streaming through the Gemini Interactions API on this channel.": "Bật yêu cầu văn bản và truyền trực tuyến qua API Gemini Interactions trên kênh này.",
     "String Replace": "Thay thế chuỗi",
     "Stripe": "Stripe",
     "Stripe API key (leave blank unless updating)": "Khóa API Stripe (để trống trừ khi cập nhật)",

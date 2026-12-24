@@ -47,6 +47,8 @@ export function buildProtocolExample(
     return buildExample(baseURL, path)
   }
   switch (path) {
+    case '/v1beta/interactions':
+      return buildExample(baseURL, path, { model, input: text })
     case '/v1/files': {
       const origin = baseURL.replace(/\/+$/, '').replace(/\/v1$/, '')
       return [

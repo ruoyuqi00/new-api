@@ -177,6 +177,10 @@ func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 					seen[endpoint{Model: ability.Model, Path: path + ":" + method, Method: http.MethodPost}] = struct{}{}
 				}
 			}
+			route := model.Channel{Type: ability.ChannelType, OtherSettings: ability.ChannelSettings}
+			if slices.Contains(methods, "generateContent") && route.SupportsGeminiInteractions() {
+				seen[endpoint{Model: ability.Model, Path: geminiInteractionPath, Method: http.MethodPost}] = struct{}{}
+			}
 		}
 		switch ability.ChannelType {
 		case constant.ChannelTypeOpenAI, constant.ChannelTypeCodex, constant.ChannelTypeAnthropic:

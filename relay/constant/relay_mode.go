@@ -54,7 +54,15 @@ const (
 	RelayModeResponsesCompact
 
 	RelayModeTokenCount
+
+	RelayModeGeminiInteractions
 )
+
+const MaxGeminiInteractionResponseBytes = 8 << 20
+
+func IsGeminiInteractionsPath(path string) bool {
+	return path == "/v1beta/interactions" || strings.HasPrefix(path, "/v1beta/interactions/")
+}
 
 func GeminiModelAction(path string) string {
 	modelAction, ok := strings.CutPrefix(path, "/v1beta/models/")
@@ -89,6 +97,8 @@ func Path2RelayMode(path string) int {
 	relayMode := RelayModeUnknown
 	if IsTokenCountPath(path) {
 		relayMode = RelayModeTokenCount
+	} else if IsGeminiInteractionsPath(path) {
+		relayMode = RelayModeGeminiInteractions
 	} else if strings.HasPrefix(path, "/v1/chat/completions") || strings.HasPrefix(path, "/pg/chat/completions") {
 		relayMode = RelayModeChatCompletions
 	} else if strings.HasPrefix(path, "/v1/completions") {

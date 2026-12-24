@@ -153,7 +153,7 @@ func TestKeyProtocolCapabilitiesIncludeNativeProviderRoutes(t *testing.T) {
 	key := seedToken(t, db, user.Id, "native key", "protocol-test-key")
 	for _, channel := range []model.Channel{
 		{Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c", Status: common.ChannelStatusEnabled,
-			OtherSettings: `{"native_token_count_enabled":true}`},
+			OtherSettings: `{"native_token_count_enabled":true,"gemini_interactions_enabled":true}`},
 		{Type: constant.ChannelTypeAnthropic, Group: "default", Models: "claude-example", Status: common.ChannelStatusEnabled},
 		{Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gpt-5.4", Status: common.ChannelStatusEnabled,
 			Setting: common.GetPointer(`{"responses_websocket_enabled":true}`)},
@@ -174,6 +174,7 @@ func TestKeyProtocolCapabilitiesIncludeNativeProviderRoutes(t *testing.T) {
 	assert.JSONEq(t, `[
 		{"model":"claude-example","path":"/v1/chat/completions","method":"POST"},
 		{"model":"claude-example","path":"/v1/messages","method":"POST"},
+		{"model":"gemini-example-c","path":"/v1beta/interactions","method":"POST"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c","method":"GET"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:countTokens"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:generateContent","method":"POST"},
