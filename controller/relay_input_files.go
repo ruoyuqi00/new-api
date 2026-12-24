@@ -34,6 +34,10 @@ func relayInputFileMetadata(file model.RelayInputFile) relayInputFileResponse {
 }
 
 func RelayInputFiles(c *gin.Context) {
+	if c.GetHeader("anthropic-version") != "" || c.GetHeader("anthropic-beta") != "" {
+		relayClaudeInputFiles(c)
+		return
+	}
 	fail := func(status int, code, message string) {
 		errorType := "invalid_request_error"
 		if status >= 500 {
@@ -63,7 +67,7 @@ func RelayInputFiles(c *gin.Context) {
 			return
 		}
 		defer func() { _ = spool.Close(); _ = os.Remove(spool.Name()) }()
-		uploads, err := readRelayInputFileUpload(c, spool)
+		uploads, err := readRelayInputFileUpload(c, spool, false)
 		if err != nil {
 			var maxBody *http.MaxBytesError
 			if errors.As(err, &maxBody) {
@@ -177,11 +181,14 @@ func listRelayInputFiles(c *gin.Context, files []model.RelayInputFile, limit int
 	c.JSON(http.StatusOK, result)
 }
 
-func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInputFileUpload, error) {
+func readRelayInputFileUpload(c *gin.Context, spool *os.File, claude bool) ([]model.RelayInputFileUpload, error) {
 	const maxEnvelopeBytes = model.MaxRelayInputUploadBytes + (1 << 20)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxEnvelopeBytes)
 	reader, err := c.Request.MultipartReader()
 	if err != nil {
+		if claude {
+			return nil, errors.New("expected a multipart form with one file")
+		}
 		return nil, errors.New("expected a multipart form with file and purpose")
 	}
 	var purpose string
@@ -203,6 +210,9 @@ func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInpu
 		}
 		switch part.FormName() {
 		case "purpose":
+			if claude {
+				return nil, errors.New("Claude Files accepts a file field")
+			}
 			if seenPurpose || part.FileName() != "" {
 				return nil, errors.New("expected exactly one purpose")
 			}
@@ -213,15 +223,26 @@ func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInpu
 			purpose = string(raw)
 			seenPurpose = true
 		case "file":
+			if claude && len(uploads) != 0 {
+				return nil, errors.New("upload one file per Claude Files request")
+			}
 			if part.FileName() == "" {
 				return nil, errors.New("input file is missing a filename")
 			}
 			name := path.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
 			extension := strings.ToLower(path.Ext(name))
-			switch extension {
-			case ".txt", ".md", ".csv", ".json", ".pdf", ".wav", ".mp3":
-			default:
-				return nil, errors.New("supported file extensions are .txt, .md, .csv, .json, .pdf, .wav and .mp3")
+			claudeMIME := ""
+			if claude {
+				claudeMIME = service.ClaudeInputFileMIME(extension)
+				if claudeMIME == "" {
+					return nil, errors.New("supported files are PDF, PNG, JPEG, GIF, WebP and UTF-8 text")
+				}
+			} else {
+				switch extension {
+				case ".txt", ".md", ".csv", ".json", ".pdf", ".wav", ".mp3":
+				default:
+					return nil, errors.New("supported file extensions are .txt, .md, .csv, .json, .pdf, .wav and .mp3")
+				}
 			}
 			if len(name) > 255 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
 				return nil, errors.New("invalid filename")
@@ -241,16 +262,28 @@ func readRelayInputFileUpload(c *gin.Context, spool *os.File) ([]model.RelayInpu
 			if size == 0 {
 				return nil, errors.New("input files must not be empty")
 			}
-			if err := validateRelayInputFile(io.NewSectionReader(spool, total, size), extension); err != nil {
+			content := io.NewSectionReader(spool, total, size)
+			if strings.HasPrefix(claudeMIME, "image/") {
+				header, err := io.ReadAll(io.LimitReader(content, 512))
+				if err != nil || http.DetectContentType(header) != claudeMIME {
+					return nil, errors.New("image file does not match its extension")
+				}
+			} else if err := validateRelayInputFile(content, extension); err != nil {
 				return nil, err
 			}
 			uploads = append(uploads, model.RelayInputFileUpload{Filename: name, Size: int(size), Reader: io.NewSectionReader(spool, total, size)})
 			total += size
 		default:
+			if claude {
+				return nil, errors.New("only the file form field is supported")
+			}
 			return nil, errors.New("only file and purpose form fields are supported")
 		}
 	}
-	if len(uploads) == 0 || purpose != relayInputFilePurpose {
+	if claude && len(uploads) != 1 {
+		return nil, errors.New("one file is required")
+	}
+	if !claude && (len(uploads) == 0 || purpose != relayInputFilePurpose) {
 		return nil, errors.New("a file and purpose=user_data are required")
 	}
 	return uploads, nil

@@ -113,9 +113,11 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 		}
 	}
 	var requiredTools, fileSearchStores []string
+	requireNativeClaude := false
 	if p.Ctx != nil {
 		requiredTools = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyResponsesHostedTools)
 		fileSearchStores = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyResponsesFileSearchStores)
+		requireNativeClaude = RequiresNativeClaudeFiles(p.Ctx)
 	}
 	return model.ChannelSelectionOptions{
 		SkipChannelIDs:            skipped,
@@ -123,6 +125,7 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 		ImageModelName:            modelName,
 		ResponsesHostedTools:      requiredTools,
 		ResponsesFileSearchStores: fileSearchStores,
+		RequireNativeClaude:       requireNativeClaude,
 	}
 }
 

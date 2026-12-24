@@ -91,6 +91,13 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		files.GET("", controller.RelayInputFiles)
 		files.GET("/:id", controller.RelayInputFiles)
 		files.GET("/:id/content", controller.RelayInputFiles)
+		files.GET("/:id/download", func(c *gin.Context) {
+			if c.GetHeader("anthropic-version") == "" && c.GetHeader("anthropic-beta") == "" {
+				controller.RelayNotFound(c)
+				return
+			}
+			controller.RelayInputFiles(c)
+		})
 		files.DELETE("/:id", controller.RelayInputFiles)
 	}
 	{
@@ -107,10 +114,10 @@ func SetRelayRouter(router *gin.Engine, capture ...*interactioncapture.Client) {
 		httpRouter.Use(middleware.Distribute())
 
 		// claude related routes
-		httpRouter.POST("/messages", func(c *gin.Context) {
+		relayV1Router.POST("/messages", middleware.ResolveClaudeInputFiles, middleware.Distribute(), func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatClaude)
 		})
-		httpRouter.POST("/messages/count_tokens", controller.RelayTokenCount)
+		relayV1Router.POST("/messages/count_tokens", middleware.ResolveClaudeInputFiles, middleware.Distribute(), controller.RelayTokenCount)
 
 		// chat related routes
 		httpRouter.POST("/completions", func(c *gin.Context) {

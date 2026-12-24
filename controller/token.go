@@ -150,6 +150,7 @@ func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 	modelLimits := token.GetModelLimitsMap()
 	seen := make(map[endpoint]struct{})
 	advertiseTools := includeProtocols && service.ResponsesHostedToolRoutingEnabled(group)
+	advertiseClaudeFiles := includeProtocols && service.RelayInputFilesEnabledForGroup(group, true)
 	settingsByChannel := make(map[int]dto.ChannelOtherSettings)
 	requestSettingsByChannel := make(map[int]dto.ChannelSettings)
 	for _, ability := range abilities {
@@ -200,6 +201,9 @@ func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 						}
 					}
 				}
+			}
+			if advertiseClaudeFiles && ability.ChannelType == constant.ChannelTypeAnthropic {
+				seen[endpoint{Model: ability.Model, Path: "/v1/files", Method: http.MethodPost}] = struct{}{}
 			}
 		}
 		if !advertiseTools || ability.ChannelType != constant.ChannelTypeOpenAI {

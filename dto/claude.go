@@ -325,6 +325,12 @@ func (c *ClaudeRequest) GetTokenCountMeta() *types.TokenCountMeta {
 						Source:   source,
 					})
 				}
+			case "document":
+				if media.Source != nil && media.Source.Type == "text" {
+					texts = append(texts, common.Interface2String(media.Source.Data))
+				} else if source := media.ToFileSource(); source != nil {
+					fileMeta = append(fileMeta, &types.FileMeta{FileType: types.FileTypeFile, Source: source})
+				}
 			case "tool_use":
 				if media.Name != "" {
 					texts = append(texts, media.Name)

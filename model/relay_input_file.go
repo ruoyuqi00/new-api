@@ -16,6 +16,7 @@ import (
 
 const (
 	RelayInputFilePrefix     = "file-yu-"
+	ClaudeInputFilePrefix    = "file_yu_"
 	MaxRelayInputUploadBytes = 64 << 20
 	relayInputFileChunkSize  = 1 << 20
 	relayInputFileLifetime   = 24 * time.Hour
@@ -52,15 +53,31 @@ type RelayInputFileOwner struct {
 	UserID  int
 	TokenID int
 	Group   string
+	Claude  bool
 }
 
 func IsRelayInputFileID(id string) bool {
-	if len(id) != len(RelayInputFilePrefix)+32 || !strings.HasPrefix(id, RelayInputFilePrefix) {
+	return validInputFileID(id, RelayInputFilePrefix)
+}
+
+func IsClaudeInputFileID(id string) bool {
+	return validInputFileID(id, ClaudeInputFilePrefix)
+}
+
+func validInputFileID(id, prefix string) bool {
+	if len(id) != len(prefix)+32 || !strings.HasPrefix(id, prefix) {
 		return false
 	}
-	return !strings.ContainsFunc(id[len(RelayInputFilePrefix):], func(r rune) bool {
+	return !strings.ContainsFunc(id[len(prefix):], func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	})
+}
+
+func (owner RelayInputFileOwner) fileIDPrefix() string {
+	if owner.Claude {
+		return ClaudeInputFilePrefix
+	}
+	return RelayInputFilePrefix
 }
 
 func CreateRelayInputFiles(ctx context.Context, owner RelayInputFileOwner, uploads []RelayInputFileUpload) ([]RelayInputFile, error) {
@@ -95,7 +112,7 @@ func CreateRelayInputFiles(ctx context.Context, owner RelayInputFileOwner, uploa
 				return err
 			}
 			file := RelayInputFile{
-				ID: RelayInputFilePrefix + strings.ToLower(suffix), UserID: owner.UserID, TokenID: owner.TokenID, Scope: []byte(owner.Group),
+				ID: owner.fileIDPrefix() + strings.ToLower(suffix), UserID: owner.UserID, TokenID: owner.TokenID, Scope: []byte(owner.Group),
 				Filename: upload.Filename, Size: upload.Size, CreatedAt: now.Unix(), ExpiresAt: now.Add(relayInputFileLifetime).Unix(),
 				ChunkCount: (upload.Size + relayInputFileChunkSize - 1) / relayInputFileChunkSize,
 			}
@@ -129,7 +146,8 @@ func (owner RelayInputFileOwner) activeFiles(ctx context.Context) *gorm.DB {
 
 func (owner RelayInputFileOwner) scopeFiles(db *gorm.DB) *gorm.DB {
 	return db.Model(&RelayInputFile{}).
-		Where("user_id = ? AND token_id = ? AND scope_group = ? AND expires_at > ?", owner.UserID, owner.TokenID, []byte(owner.Group), common.GetTimestamp())
+		Where("user_id = ? AND token_id = ? AND scope_group = ? AND expires_at > ?", owner.UserID, owner.TokenID, []byte(owner.Group), common.GetTimestamp()).
+		Where("SUBSTR(id, 1, ?) = ?", len(owner.fileIDPrefix()), owner.fileIDPrefix())
 }
 
 func (owner RelayInputFileOwner) List(ctx context.Context, order string, limit int, after string) ([]RelayInputFile, error) {
@@ -158,6 +176,12 @@ func (owner RelayInputFileOwner) Get(ctx context.Context, id string) (*RelayInpu
 		return nil, err
 	}
 	return &file, nil
+}
+
+func (owner RelayInputFileOwner) GetFilesByIDs(ctx context.Context, ids []string) ([]RelayInputFile, error) {
+	files := make([]RelayInputFile, 0)
+	err := owner.activeFiles(ctx).Where("id IN ?", ids).Omit("content").Order("created_at DESC, id DESC").Find(&files).Error
+	return files, err
 }
 
 // CopyContent holds a consistent snapshot while a download or relay reads its chunks.

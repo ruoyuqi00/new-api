@@ -440,7 +440,10 @@ func TokenAuth() func(c *gin.Context) {
 			c.Request.Header.Set("Authorization", "Bearer "+key)
 		}
 		// 检查path包含/v1/messages 或 /v1/models
-		if strings.Contains(c.Request.URL.Path, "/v1/messages") || strings.Contains(c.Request.URL.Path, "/v1/models") {
+		path := c.Request.URL.Path
+		claudeFiles := (path == "/v1/files" || strings.HasPrefix(path, "/v1/files/")) &&
+			(c.GetHeader("anthropic-version") != "" || c.GetHeader("anthropic-beta") != "")
+		if strings.Contains(path, "/v1/messages") || strings.Contains(path, "/v1/models") || claudeFiles {
 			anthropicKey := c.Request.Header.Get("x-api-key")
 			if anthropicKey != "" {
 				c.Request.Header.Set("Authorization", "Bearer "+anthropicKey)

@@ -228,6 +228,9 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 		if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled {
 			continue
 		}
+		if RequiresNativeClaudeFiles(param.Ctx) && channel.Type != constant.ChannelTypeAnthropic {
+			continue
+		}
 		if !channel.SupportsResponsesHostedTools(param.ModelName, requiredTools, fileSearchStores) {
 			continue
 		}

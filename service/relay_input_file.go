@@ -105,20 +105,65 @@ func ExtractRelayPDFText(ctx context.Context, input io.Reader) ([]byte, error) {
 }
 
 func RelayInputFileOwner(c *gin.Context) (model.RelayInputFileOwner, bool) {
+	return relayInputFileOwner(c, false)
+}
+
+func ClaudeInputFileOwner(c *gin.Context) (model.RelayInputFileOwner, bool) {
+	return relayInputFileOwner(c, true)
+}
+
+func relayInputFileOwner(c *gin.Context, claude bool) (model.RelayInputFileOwner, bool) {
 	owner := model.RelayInputFileOwner{
 		UserID:  common.GetContextKeyInt(c, constant.ContextKeyUserId),
 		TokenID: common.GetContextKeyInt(c, constant.ContextKeyTokenId),
 		Group:   common.GetContextKeyString(c, constant.ContextKeyUsingGroup),
+		Claude:  claude,
 	}
 	if owner.UserID <= 0 || owner.TokenID <= 0 || owner.Group == "" {
 		return owner, false
 	}
-	for _, group := range strings.Split(common.GetEnvOrDefaultString("RELAY_INPUT_FILE_GROUPS", ""), ",") {
-		if strings.TrimSpace(group) == owner.Group {
-			return owner, true
+	return owner, RelayInputFilesEnabledForGroup(owner.Group, claude)
+}
+
+func RelayInputFilesEnabledForGroup(group string, claude bool) bool {
+	if group == "" {
+		return false
+	}
+	setting := "RELAY_INPUT_FILE_GROUPS"
+	if claude {
+		setting = "CLAUDE_INPUT_FILE_GROUPS"
+	}
+	for _, entry := range strings.Split(common.GetEnvOrDefaultString(setting, ""), ",") {
+		if strings.TrimSpace(entry) == group {
+			return true
 		}
 	}
-	return owner, false
+	return false
+}
+
+func ClaudeInputFileMIME(extension string) string {
+	switch strings.ToLower(extension) {
+	case ".pdf":
+		return "application/pdf"
+	case ".txt", ".md", ".csv", ".json":
+		return "text/plain"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	default:
+		return ""
+	}
+}
+
+func RequiresNativeClaudeFiles(c *gin.Context) bool {
+	path := c.Request.URL.Path
+	return (path == "/v1/messages" || path == "/v1/messages/count_tokens") &&
+		common.GetContextKeyBool(c, constant.ContextKeyRelayInputFileExpanded)
 }
 
 func StartRelayInputFileCleanup() {

@@ -2971,6 +2971,14 @@ WAV 和 MP3 使用 `{"type":"input_audio","file_id":"上傳回傳的 ID"}`。請
 
 Gemini SDK 可用 `GET /v1beta/models` 列出目前 Key 可用的模型，再以 `GET /v1beta/models/{model}` 查詢單一模型。兩種請求皆支援 `x-goog-api-key` 和 Bearer 驗證。`name` 以 `models/` 開頭，後面保留平台模型名稱與 `-c` 等別名。可從 `supportedGenerationMethods` 查看該模型可呼叫的生成、串流、Embedding 或原生 Token 計數方法。
 
+### Claude Files 與 Messages
+
+在已啟用 Claude Files 的群組，向 `POST /v1/files` 提交 multipart 欄位 `file`，並傳入 `anthropic-version: 2023-06-01` 和 `x-api-key` 或 Bearer Key。服務端透過 `CLAUDE_INPUT_FILE_GROUPS` 設定允許的群組。支援 PDF、PNG、JPEG、GIF、WebP 和 UTF-8 文字。帳號內有效的暫存輸入檔案合計最多 64 MiB，檔案保留 24 小時。
+
+使用上傳時的 Key，在 `/v1/messages` 的使用者訊息中送出 `{"type":"document","source":{"type":"file","file_id":"上傳回傳的 ID"}}`。圖片使用 `image` 作為外層 `type`。閘道會將檔案展開為 Claude 原生輸入，並選擇目前群組的原生 Claude 渠道。展開後仍受請求大小與模型上下文限制。已啟用原生計數的渠道可在 `/v1/messages/count_tokens` 使用相同引用。
+
+使用 `GET /v1/files` 查看檔案，`GET /v1/files/{id}` 查看中繼資料，`DELETE /v1/files/{id}` 提前刪除。清單可透過 `next_page` 繼續分頁。暫存輸入檔案適用於 Messages 附件，程式碼執行容器與產物下載需要獨立的服務能力。
+
 ## 音樂與音訊 API
 按 `MUSIC` 分組建立 API Key 並放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 傳入相同的 JSON 查詢價格，再提交到 `POST /v1/music`。保存回傳的 `id`，每 5 秒查詢 `GET /v1/music/{id}`。狀態到 `completed` 後，使用同一帳號的 API Key 下載 `data` 数組中的每個 `url`。若提交超時，使用原来的 `Idempotency-Key` 和相同參數查詢原任務。`async: false` 最多等待 25 秒，然後仍可用任務 ID 继续查詢。
 ```bash

@@ -2977,6 +2977,14 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 
 Gemini SDK 可用 `GET /v1beta/models` 列出当前 Key 可用的模型，并通过 `GET /v1beta/models/{model}` 查询单个模型。两种请求都支持 `x-goog-api-key` 和 Bearer 认证。`name` 以 `models/` 开头，后面保留平台模型名及 `-c` 等别名。用 `supportedGenerationMethods` 查看该模型可调用的生成、流式、Embedding 或原生 Token 计数方法。
 
+### Claude Files 与 Messages
+
+在已启用 Claude Files 的分组，向 `POST /v1/files` 提交 multipart 字段 `file`，携带 `anthropic-version: 2023-06-01` 和 `x-api-key` 或 Bearer Key。服务端通过 `CLAUDE_INPUT_FILE_GROUPS` 配置允许的分组。支持 PDF、PNG、JPEG、GIF、WebP 和 UTF-8 文本。账户内有效的临时输入文件合计最多 64 MiB，文件保存 24 小时。
+
+用上传时的 Key 在 `/v1/messages` 的用户消息中提交 `{"type":"document","source":{"type":"file","file_id":"上传返回的 ID"}}`。图片将外层 `type` 换成 `image`。网关把文件展开为 Claude 原生输入，并选择当前分组的原生 Claude 渠道。展开后的请求仍受请求体和模型上下文限制。支持原生计数的渠道可在 `/v1/messages/count_tokens` 使用相同引用。
+
+使用 `GET /v1/files` 查看文件，`GET /v1/files/{id}` 查看元数据，`DELETE /v1/files/{id}` 提前删除。列表通过 `next_page` 继续分页。临时输入文件用于 Messages 附件，代码执行容器和产物下载需要独立的服务能力。
+
 ## 音乐与音频 API
 按 `MUSIC` 分组创建 API Key 并放入 `YUAI_API_KEY`。先用 `POST /v1/music/quote` 传入相同的 JSON 查询价格，再提交到 `POST /v1/music`。保存返回的 `id`，每 5 秒查询 `GET /v1/music/{id}`。状态到 `completed` 后，使用同一账号的 API Key 下载 `data` 数组中的每个 `url`。若提交超时，使用原来的 `Idempotency-Key` 和相同参数查询原任务。`async: false` 最多等待 25 秒，然后仍可用任务 ID 继续查询。
 ```bash

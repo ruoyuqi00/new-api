@@ -47,6 +47,15 @@ export function buildProtocolExample(
     return buildExample(baseURL, path)
   }
   switch (path) {
+    case '/v1/files': {
+      const origin = baseURL.replace(/\/+$/, '').replace(/\/v1$/, '')
+      return [
+        `curl ${quoteBash(origin + path)}`,
+        '  -H "Authorization: Bearer $YUCORE_API_KEY"',
+        '  -H "anthropic-version: 2023-06-01"',
+        '  -F "file=@report.pdf"',
+      ].join(' \\\n')
+    }
     case '/v1/messages':
       return buildExample(
         baseURL,

@@ -2971,6 +2971,14 @@ The `超级福利GPT组` group supports `web_search` for `gpt-6.1-sol`, `gpt-6-l
 
 Use `GET /v1beta/models` to list Gemini SDK models available to your Key and `GET /v1beta/models/{model}` to retrieve one. Both requests accept `x-goog-api-key` or Bearer authentication. The returned `name` starts with `models/` and keeps the platform model name, including aliases such as `-c`. The `supportedGenerationMethods` list shows the configured generation, streaming, embedding, or native token counting methods for that model.
 
+### Claude Files and Messages
+
+In a group with Claude Files enabled, send `POST /v1/files` with one multipart `file` field, `anthropic-version: 2023-06-01`, and either `x-api-key` or Bearer authentication. The service enables groups through `CLAUDE_INPUT_FILE_GROUPS`. Supported formats include PDF, PNG, JPEG, GIF, WebP, and UTF-8 text. Active temporary input files share a 64 MiB account limit and expire after 24 hours.
+
+With the same Key, attach `{"type":"document","source":{"type":"file","file_id":"returned file ID"}}` to a user message in `/v1/messages`. For an image, use `image` as the outer `type`. The gateway expands the file into native Claude input and selects a native Claude channel in the group. The expanded body remains subject to request and model context limits. On a channel with native counting enabled, the same reference works in `/v1/messages/count_tokens`.
+
+Use `GET /v1/files` to list files, `GET /v1/files/{id}` for metadata, and `DELETE /v1/files/{id}` to delete a file early. Use `next_page` to continue listing. Temporary input files support Messages attachments. Code execution containers and generated artifact downloads require separate upstream capabilities.
+
 ## Music and Audio API
 Create an API key in the `MUSIC` group and export it as `YUAI_API_KEY`. Send the same JSON to `POST /v1/music/quote` for a free quote, then submit it to `POST /v1/music`. Save the returned `id` and poll `GET /v1/music/{id}` every five seconds. When the status is `completed`, download each `data[].url` with a key for the same account. If a submission times out, reuse the same `Idempotency-Key` and body to recover its task. `async: false` waits up to 25 seconds before returning the task ID.
 ```bash

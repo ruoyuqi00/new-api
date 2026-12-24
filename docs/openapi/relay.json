@@ -1350,6 +1350,54 @@
         ]
       }
     },
+    "/v1/files": {
+      "post": {
+        "summary": "上传临时输入文件",
+        "description": "Claude 使用 anthropic-version 和 multipart 的 file 字段。上传完成后，用同一 Key 在 Messages 的 document 或 image source 中引用。OpenAI Responses 使用 purpose=user_data。",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "anthropic-version", "in": "header", "schema": { "type": "string", "example": "2023-06-01" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "purpose": { "type": "string", "enum": ["user_data"], "description": "Responses 上传时填写" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "文件元数据" },
+          "403": { "description": "当前 Key 分组未开通 Claude Files" },
+          "413": { "description": "超出上传限额" },
+          "429": { "description": "账户有效输入文件超出存储限额" }
+        }
+      },
+      "get": {
+        "summary": "列出当前 Key 的临时输入文件",
+        "description": "Claude 使用 anthropic-version，分页游标由 next_page 返回。使用 page 参数获取下一页。",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "文件列表" } }
+      }
+    },
+    "/v1/files/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "summary": "获取临时输入文件元数据",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "文件元数据" }, "404": { "description": "文件不可用" } }
+      },
+      "delete": {
+        "summary": "删除临时输入文件",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "已删除" }, "404": { "description": "文件不可用" } }
+      }
+    },
     "/v1/messages/count_tokens": {
       "post": {
         "summary": "预估 Claude Messages 输入 Token",

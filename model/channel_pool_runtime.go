@@ -45,6 +45,7 @@ type ChannelSelectionOptions struct {
 	ImageModelName            string
 	ResponsesHostedTools      []string
 	ResponsesFileSearchStores []string
+	RequireNativeClaude       bool
 	responsesModelName        string
 }
 
@@ -361,6 +362,10 @@ func ChannelPoolSelectionSnapshotFor(group string, modelName string, requestPath
 				snapshot.MissingChannelCount++
 				continue
 			}
+			if options.RequireNativeClaude && channel.Type != constant.ChannelTypeAnthropic {
+				snapshot.SelectionSkippedCount++
+				continue
+			}
 			if !channel.SupportsResponsesHostedTools(modelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
 				snapshot.SelectionSkippedCount++
 				continue
@@ -490,12 +495,15 @@ func setChannelPoolCooldown(channelID int, group string, modelName string, expir
 }
 
 func filterChannelsBySelectionOptions(channels []int, options ChannelSelectionOptions) []int {
-	if len(channels) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0) {
+	if len(channels) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0 && !options.RequireNativeClaude) {
 		return channels
 	}
 	filtered := make([]int, 0, len(channels))
 	for _, channelID := range channels {
 		if _, skip := options.SkipChannelIDs[channelID]; skip {
+			continue
+		}
+		if options.RequireNativeClaude && ChannelNativeTextProtocol(channelsIDM[channelID]) != TextProtocolClaude {
 			continue
 		}
 		if len(options.ResponsesHostedTools) > 0 && !channelsIDM[channelID].SupportsResponsesHostedTools(options.responsesModelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
@@ -534,11 +542,11 @@ func filterChannelsByChannelPoolAvailability(channels []int, group string, model
 }
 
 func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelectionOptions) []Ability {
-	if len(abilities) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0) {
+	if len(abilities) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0 && !options.RequireNativeClaude) {
 		return abilities
 	}
 	channelByID := make(map[int]*Channel)
-	if options.ImageRequirements != nil || len(options.ResponsesHostedTools) != 0 {
+	if options.ImageRequirements != nil || len(options.ResponsesHostedTools) > 0 || options.RequireNativeClaude {
 		channelIDs := make([]int, 0, len(abilities))
 		seen := make(map[int]struct{}, len(abilities))
 		for _, ability := range abilities {
@@ -560,6 +568,9 @@ func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelec
 	filtered := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
 		if _, skip := options.SkipChannelIDs[ability.ChannelId]; skip {
+			continue
+		}
+		if options.RequireNativeClaude && ChannelNativeTextProtocol(channelByID[ability.ChannelId]) != TextProtocolClaude {
 			continue
 		}
 		if !channelByID[ability.ChannelId].SupportsResponsesHostedTools(options.responsesModelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
