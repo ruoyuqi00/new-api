@@ -324,6 +324,7 @@ export function ApiKeysTable() {
         isDisabledApiKeyRow(row.original) ? DISABLED_ROW_DESKTOP : undefined
       }
       bulkActions={<DataTableBulkActions table={table} />}
+      fixedHeight={false}
     />
   )
 }

@@ -181,7 +181,7 @@ test('scrolling from the availability monitor reaches the last API key on mobile
   await expect(firstKey).not.toBeInViewport()
 })
 
-test('desktop keeps the availability monitor visible while the key table scrolls', async ({
+test('desktop scrolls from availability monitor to the last API key', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-desktop')
@@ -198,11 +198,22 @@ test('desktop keeps the availability monitor visible while the key table scrolls
   await expect(firstKey).toBeInViewport()
   await expect(lastKey).not.toBeInViewport()
 
+  const availabilityList = page.getByRole('list', {
+    name: 'Group availability',
+  })
+  await expect
+    .poll(() =>
+      availabilityList.evaluate(
+        (element) => element.scrollWidth === element.clientWidth
+      )
+    )
+    .toBe(true)
+
   await firstKey.hover()
   await page.mouse.wheel(0, 4_000)
 
   await expect(lastKey).toBeInViewport()
-  await expect(monitorHeading).toBeInViewport()
+  await expect(monitorHeading).not.toBeInViewport()
 })
 
 test('a saved key shows copyable counting and search examples for its configured models', async ({

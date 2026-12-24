@@ -52,8 +52,9 @@ func TestGetUserGroupAvailabilityFiltersByPermissionAndMonitorSwitch(t *testing.
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	var response struct {
-		Success bool `json:"success"`
-		Data    []struct {
+		Success           bool `json:"success"`
+		MonitoringEnabled bool `json:"monitoring_enabled"`
+		Data              []struct {
 			Group        string  `json:"group"`
 			Description  string  `json:"description"`
 			RequestCount int64   `json:"request_count"`
@@ -65,6 +66,7 @@ func TestGetUserGroupAvailabilityFiltersByPermissionAndMonitorSwitch(t *testing.
 	}
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 	require.True(t, response.Success)
+	assert.True(t, response.MonitoringEnabled)
 	require.Len(t, response.Data, 1)
 	assert.Equal(t, "default", response.Data[0].Group)
 	assert.Equal(t, "Default", response.Data[0].Description)
@@ -78,4 +80,27 @@ func TestGetUserGroupAvailabilityFiltersByPermissionAndMonitorSwitch(t *testing.
 	assert.NotContains(t, string(recorder.Body.Bytes()), "latency")
 	assert.NotContains(t, string(recorder.Body.Bytes()), "channel")
 	assert.NotContains(t, string(recorder.Body.Bytes()), "secret")
+
+	require.NoError(t, ratio_setting.UpdateAvailabilityMonitoringByJSONString(
+		`{"default":false,"private":false,"secret":false}`,
+	))
+	disabledRecorder := httptest.NewRecorder()
+	disabledContext, _ := gin.CreateTestContext(disabledRecorder)
+	disabledContext.Request = httptest.NewRequest(
+		http.MethodGet,
+		"/api/user/self/group-availability",
+		nil,
+	)
+	disabledContext.Set("id", user.Id)
+
+	GetUserGroupAvailability(disabledContext)
+
+	require.Equal(t, http.StatusOK, disabledRecorder.Code)
+	var disabledResponse struct {
+		MonitoringEnabled bool  `json:"monitoring_enabled"`
+		Data              []any `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(disabledRecorder.Body.Bytes(), &disabledResponse))
+	assert.False(t, disabledResponse.MonitoringEnabled)
+	assert.Empty(t, disabledResponse.Data)
 }

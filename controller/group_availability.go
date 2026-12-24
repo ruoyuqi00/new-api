@@ -61,8 +61,9 @@ func GetUserGroupAvailability(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    items,
+		"success":            true,
+		"message":            "",
+		"monitoring_enabled": len(groups) > 0,
+		"data":               items,
 	})
 }

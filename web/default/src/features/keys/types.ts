@@ -91,6 +91,7 @@ export interface GroupAvailabilityItem {
 export interface GroupAvailabilityResponse {
   success: boolean
   message?: string
+  monitoring_enabled?: boolean
   data?: GroupAvailabilityItem[]
 }
 

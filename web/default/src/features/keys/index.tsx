@@ -34,25 +34,31 @@ export function ApiKeys() {
   const availabilityQuery = useQuery({
     queryKey: ['group-availability'],
     queryFn: getGroupAvailability,
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
+  const availabilityItems = availabilityQuery.data?.data ?? []
+  const availabilityEnabled =
+    availabilityQuery.data?.monitoring_enabled ?? availabilityItems.length > 0
+
   return (
     <ApiKeysProvider>
-      <SectionPageLayout fixedContent>
+      <SectionPageLayout>
         <SectionPageLayout.Title>{t('API Keys')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <ApiKeysPrimaryButtons />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <div className='flex h-full min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain sm:overflow-hidden'>
+          <div className='flex min-h-0 flex-col gap-3 overscroll-contain'>
             <GroupAvailabilityMonitor
-              items={availabilityQuery.data?.data ?? []}
+              enabled={availabilityEnabled}
+              items={availabilityItems}
               isLoading={availabilityQuery.isLoading}
               isFetching={availabilityQuery.isFetching}
               onRefresh={() => void availabilityQuery.refetch()}
             />
             <ApiEndpointNotice />
-            <div className='min-h-0 shrink-0 sm:flex-1'>
+            <div className='min-w-0'>
               <ApiKeysTable />
             </div>
           </div>
