@@ -269,21 +269,23 @@ type TaskPrivateData struct {
 	MoonTotalTokens           int                      `json:"moon_total_tokens,omitempty"`
 	MoonSubscriptionResetTime *int64                   `json:"moon_subscription_reset_time,omitempty"`
 	// 计费上下文：用于异步退款/差额结算（轮询阶段读取）
-	BillingSource  string              `json:"billing_source,omitempty"`  // "wallet" 或 "subscription"
-	SubscriptionId int                 `json:"subscription_id,omitempty"` // 订阅 ID，用于订阅退款
-	TokenId        int                 `json:"token_id,omitempty"`        // 令牌 ID，用于令牌额度退款
-	NodeName       string              `json:"node_name,omitempty"`       // 发起任务的节点名，轮询结算阶段据此归属日志而非最后查询节点
-	BillingContext *TaskBillingContext `json:"billing_context,omitempty"` // 计费参数快照（用于轮询阶段重新计算）
+	BillingSource      string              `json:"billing_source,omitempty"`  // "wallet" 或 "subscription"
+	SubscriptionId     int                 `json:"subscription_id,omitempty"` // 订阅 ID，用于订阅退款
+	TokenId            int                 `json:"token_id,omitempty"`        // 令牌 ID，用于令牌额度退款
+	NodeName           string              `json:"node_name,omitempty"`       // 发起任务的节点名，轮询结算阶段据此归属日志而非最后查询节点
+	BillingContext     *TaskBillingContext `json:"billing_context,omitempty"` // 计费参数快照（用于轮询阶段重新计算）
+	DeferredFinalQuota *int                `json:"deferred_final_quota,omitempty"`
 }
 
 // TaskBillingContext 记录任务提交时的计费参数，以便轮询阶段可以重新计算额度。
 type TaskBillingContext struct {
-	ModelPrice      float64            `json:"model_price,omitempty"`       // 模型单价
-	GroupRatio      float64            `json:"group_ratio,omitempty"`       // 分组倍率
-	ModelRatio      float64            `json:"model_ratio,omitempty"`       // 模型倍率
-	OtherRatios     map[string]float64 `json:"other_ratios,omitempty"`      // 附加倍率（时长、分辨率等）
-	OriginModelName string             `json:"origin_model_name,omitempty"` // 模型名称，必须为OriginModelName
-	PerCallBilling  bool               `json:"per_call_billing,omitempty"`  // 按次计费：跳过轮询阶段的差额结算
+	ModelPrice           float64            `json:"model_price,omitempty"`       // 模型单价
+	GroupRatio           float64            `json:"group_ratio,omitempty"`       // 分组倍率
+	ModelRatio           float64            `json:"model_ratio,omitempty"`       // 模型倍率
+	OtherRatios          map[string]float64 `json:"other_ratios,omitempty"`      // 附加倍率（时长、分辨率等）
+	OriginModelName      string             `json:"origin_model_name,omitempty"` // 模型名称，必须为OriginModelName
+	PerCallBilling       bool               `json:"per_call_billing,omitempty"`  // 按次计费：跳过轮询阶段的差额结算
+	DeferUntilCompletion bool               `json:"defer_until_completion,omitempty"`
 }
 
 // GetUpstreamTaskID 获取上游真实 task ID（用于与 provider 通信）
@@ -503,17 +505,31 @@ func GetUnrefundedFailedTasks(updatedBefore int64, limit int) []*Task {
 
 func GetAllUnFinishSyncTasks(limit int) []*Task {
 	var tasks []*Task
-	var err error
-	// get all tasks progress is not 100%
-	err = DB.Where("progress != ?", "100%").
+	err := taskPollingWorkQuery(DB).
 		Where("lifecycle IS NULL OR lifecycle != ?", TaskLifecycleMoonV1).
-		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess, TaskStatusUnknown}).
-		Where("submission_billing_state IS NULL OR submission_billing_state = ?", TaskSubmissionBillingFinalized).
 		Limit(limit).
 		Order("id").
 		Find(&tasks).Error
 	if err != nil {
 		return nil
+	}
+	if limit <= len(tasks) {
+		return tasks
+	}
+
+	var deferredTasks []*Task
+	err = taskDeferredBillingWorkQuery(DB).
+		Where("lifecycle IS NULL OR lifecycle != ?", TaskLifecycleMoonV1).
+		Limit(limit - len(tasks)).
+		Order("id").
+		Find(&deferredTasks).Error
+	if err != nil {
+		return tasks
+	}
+	for _, task := range deferredTasks {
+		if task != nil && task.usesDeferredBilling() {
+			tasks = append(tasks, task)
+		}
 	}
 	return tasks
 }
@@ -524,13 +540,52 @@ func GetAllUnFinishSyncTasks(limit int) []*Task {
 // the scheduler skips creating a row entirely.
 func HasUnfinishedSyncTasks() bool {
 	var id int64
-	err := DB.Model(&Task{}).
-		Where("progress != ?", "100%").
-		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess, TaskStatusUnknown}).
-		Where("submission_billing_state IS NULL OR submission_billing_state = ?", TaskSubmissionBillingFinalized).
+	err := taskPollingWorkQuery(DB.Model(&Task{})).
 		Limit(1).
 		Pluck("id", &id).Error
-	return err == nil && id != 0
+	if err != nil {
+		return false
+	}
+	if id != 0 {
+		return true
+	}
+
+	var deferredTasks []*Task
+	if err := taskDeferredBillingWorkQuery(DB.Model(&Task{})).
+		Limit(32).
+		Find(&deferredTasks).Error; err != nil {
+		return false
+	}
+	for _, task := range deferredTasks {
+		if task != nil && task.usesDeferredBilling() {
+			return true
+		}
+	}
+	return false
+}
+
+func taskPollingWorkQuery(query *gorm.DB) *gorm.DB {
+	return query.Where(
+		"progress != ? AND status NOT IN ? AND (submission_billing_state IS NULL OR submission_billing_state = ?)",
+		"100%",
+		[]TaskStatus{TaskStatusFailure, TaskStatusSuccess, TaskStatusUnknown},
+		TaskSubmissionBillingFinalized,
+	)
+}
+
+func taskDeferredBillingWorkQuery(query *gorm.DB) *gorm.DB {
+	return query.
+		Where("submission_billing_state IN ?", []TaskSubmissionBillingState{
+			TaskSubmissionBillingPending,
+			TaskSubmissionBillingFinalizing,
+		}).
+		Where("submission_stage = ?", TaskSubmissionStageCompleted).
+		Where("status IN ?", []TaskStatus{TaskStatusFailure, TaskStatusSuccess})
+}
+
+func (task *Task) usesDeferredBilling() bool {
+	return task.PrivateData.BillingContext != nil &&
+		task.PrivateData.BillingContext.DeferUntilCompletion
 }
 
 // HasTaskPollingWork reports whether polling has either an unfinished task or

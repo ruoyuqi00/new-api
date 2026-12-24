@@ -28,6 +28,13 @@ func UsesDurableTaskBilling(info *relaycommon.RelayInfo) bool {
 	return IsMoonTaskSubmission(info) || (info != nil && info.TaskRelayInfo != nil && info.Action == constant.TaskActionMusic) || (info != nil && info.ChannelMeta != nil && common.IsCangyuanVideoChannel(info.ChannelType, info.ChannelBaseUrl))
 }
 
+func UsesDeferredTaskBilling(info *relaycommon.RelayInfo) bool {
+	if info == nil || info.TaskPerCallBilling {
+		return false
+	}
+	return constant.IsVideoTaskAction(info.Action) || info.Action == constant.TaskActionMusic
+}
+
 // PersistTaskSubmissionIntent records the frozen task and billing context
 // before any upstream request may be written. A request may refresh its own
 // pending intent while retrying an explicit rejection; another request may not
@@ -140,6 +147,7 @@ func sameTaskSubmissionBillingContext(existing, candidate *model.TaskBillingCont
 		existing.ModelRatio == candidate.ModelRatio &&
 		existing.OriginModelName == candidate.OriginModelName &&
 		existing.PerCallBilling == candidate.PerCallBilling &&
+		existing.DeferUntilCompletion == candidate.DeferUntilCompletion &&
 		maps.Equal(existing.OtherRatios, candidate.OtherRatios)
 }
 
@@ -239,12 +247,13 @@ func taskSubmissionRecord(info *relaycommon.RelayInfo, platform constant.TaskPla
 	task.PrivateData.CangyuanQuotedQuota = info.CangyuanQuotedQuota
 	task.PrivateData.CangyuanMeterUnitPrice = info.CangyuanMeterUnitPrice
 	task.PrivateData.BillingContext = &model.TaskBillingContext{
-		ModelPrice:      info.PriceData.ModelPrice,
-		GroupRatio:      info.PriceData.GroupRatioInfo.GroupRatio,
-		ModelRatio:      info.PriceData.ModelRatio,
-		OtherRatios:     maps.Clone(info.PriceData.OtherRatios),
-		OriginModelName: info.OriginModelName,
-		PerCallBilling:  info.TaskPerCallBilling,
+		ModelPrice:           info.PriceData.ModelPrice,
+		GroupRatio:           info.PriceData.GroupRatioInfo.GroupRatio,
+		ModelRatio:           info.PriceData.ModelRatio,
+		OtherRatios:          maps.Clone(info.PriceData.OtherRatios),
+		OriginModelName:      info.OriginModelName,
+		PerCallBilling:       info.TaskPerCallBilling,
+		DeferUntilCompletion: UsesDeferredTaskBilling(info),
 	}
 	task.Quota = quota
 	task.Data = taskData

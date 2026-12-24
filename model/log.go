@@ -475,21 +475,22 @@ func RecordConsumeLogWithError(c *gin.Context, userId int, params RecordConsumeL
 }
 
 type RecordTaskBillingLogParams struct {
-	UserId    int
-	LogType   int
-	Content   string
-	ChannelId int
-	ModelName string
-	Quota     int
-	TokenId   int
-	Group     string
-	Other     map[string]interface{}
-	NodeName  string // 任务发起节点；为空时回退当前节点
+	SubmissionKey string
+	UserId        int
+	LogType       int
+	Content       string
+	ChannelId     int
+	ModelName     string
+	Quota         int
+	TokenId       int
+	Group         string
+	Other         map[string]interface{}
+	NodeName      string // 任务发起节点；为空时回退当前节点
 }
 
-func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
+func RecordTaskBillingLog(params RecordTaskBillingLogParams) error {
 	if params.LogType == LogTypeConsume && !common.LogConsumeEnabled {
-		return
+		return nil
 	}
 	username, _ := GetUsernameById(params.UserId, false)
 	tokenName := ""
@@ -513,11 +514,39 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 		Group:     params.Group,
 		Other:     common.MapToJsonStr(params.Other),
 	}
-	err := createLog(log)
-	if err != nil {
+	inserted := true
+	if params.SubmissionKey != "" {
+		log.SubmissionKey = &params.SubmissionKey
+		if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+			var count int64
+			if err := LOG_DB.Model(&Log{}).
+				Where("submission_key = ?", params.SubmissionKey).
+				Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				inserted = false
+			} else if err := createLog(log); err != nil {
+				common.SysLog("failed to record task billing log: " + err.Error())
+				return err
+			}
+		} else {
+			ensureLogRequestId(log)
+			result := LOG_DB.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "submission_key"}},
+				DoNothing: true,
+			}).Create(log)
+			if result.Error != nil {
+				common.SysLog("failed to record task billing log: " + result.Error.Error())
+				return result.Error
+			}
+			inserted = result.RowsAffected == 1
+		}
+	} else if err := createLog(log); err != nil {
 		common.SysLog("failed to record task billing log: " + err.Error())
+		return err
 	}
-	if params.LogType == LogTypeConsume && common.DataExportEnabled {
+	if inserted && params.LogType == LogTypeConsume && common.DataExportEnabled {
 		nodeName := params.NodeName
 		if nodeName == "" {
 			nodeName = common.NodeName
@@ -534,6 +563,7 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 			NodeName:  nodeName,
 		})
 	}
+	return nil
 }
 
 func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string) (logs []*Log, total int64, err error) {

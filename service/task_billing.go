@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -44,10 +45,16 @@ func FinalizePersistedTaskSubmissionBilling(c *gin.Context, info *relaycommon.Re
 		return fmt.Errorf("missing public task submission identity")
 	}
 	var persisted model.Task
-	if err := model.DB.Select("lifecycle").Where("submission_key = ?", info.PublicTaskID).First(&persisted).Error; err != nil {
+	if err := model.DB.Select("lifecycle", "private_data").
+		Where("submission_key = ?", info.PublicTaskID).
+		First(&persisted).Error; err != nil {
 		return err
 	}
 	if persisted.Lifecycle == model.TaskLifecycleMoonV1 {
+		return nil
+	}
+	if persisted.PrivateData.BillingContext != nil &&
+		persisted.PrivateData.BillingContext.DeferUntilCompletion {
 		return nil
 	}
 	billingState, err := model.GetTaskSubmissionBillingState(info.PublicTaskID)
@@ -464,20 +471,24 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 // 当任务成功且返回了 totalTokens 时，根据模型倍率和分组倍率重新计算实际扣费额度，
 // 与预扣费的差额进行补扣或退还。支持钱包和订阅计费来源。
 func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTokens int) {
-	if totalTokens <= 0 {
+	actualQuota, clamp, ok := calculateTaskQuotaByTokens(task, totalTokens)
+	if !ok {
 		return
 	}
 
+	reason := fmt.Sprintf("token重算：tokens=%d", totalTokens)
+	RecalculateTaskQuota(ctx, task, actualQuota, reason, clamp.WithOp("task_token_recalculation"))
+}
+
+func calculateTaskQuotaByTokens(task *model.Task, totalTokens int) (int, *common.QuotaClamp, bool) {
+	if task == nil || totalTokens <= 0 {
+		return 0, nil, false
+	}
 	modelName := taskModelName(task)
-
-	// 获取模型价格和倍率
 	modelRatio, hasRatioSetting, _ := ratio_setting.GetModelRatio(modelName)
-	// 只有配置了倍率(非固定价格)时才按 token 重新计费
 	if !hasRatioSetting || modelRatio <= 0 {
-		return
+		return 0, nil, false
 	}
-
-	// 获取用户和组的倍率信息
 	group := task.Group
 	if group == "" {
 		user, err := model.GetUserById(task.UserId, false)
@@ -486,20 +497,14 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		}
 	}
 	if group == "" {
-		return
+		return 0, nil, false
 	}
-
 	groupRatio := ratio_setting.GetGroupRatio(group)
 	userGroupRatio, hasUserGroupRatio := ratio_setting.GetGroupGroupRatio(group, group)
-
-	var finalGroupRatio float64
+	finalGroupRatio := groupRatio
 	if hasUserGroupRatio {
 		finalGroupRatio = userGroupRatio
-	} else {
-		finalGroupRatio = groupRatio
 	}
-
-	// 计算 OtherRatios 乘积（视频折扣、时长等）
 	otherMultiplier := 1.0
 	if bc := task.PrivateData.BillingContext; bc != nil {
 		for _, r := range bc.OtherRatios {
@@ -508,12 +513,81 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 			}
 		}
 	}
-
-	// 计算实际应扣费额度: totalTokens * modelRatio * groupRatio * otherMultiplier
 	actualQuota, clamp := taskTokenRecalculatedQuotaChecked(totalTokens, modelRatio, finalGroupRatio, otherMultiplier)
+	return actualQuota, clamp, true
+}
 
-	reason := fmt.Sprintf("token重算：tokens=%d, modelRatio=%.2f, groupRatio=%.2f, otherMultiplier=%.4f", totalTokens, modelRatio, finalGroupRatio, otherMultiplier)
-	RecalculateTaskQuota(ctx, task, actualQuota, reason, clamp.WithOp("task_token_recalculation"))
+func FinalizeDeferredTaskBilling(ctx context.Context, task *model.Task, actualQuota int, success bool, completionTokens int, quotaClamp ...*common.QuotaClamp) error {
+	if task == nil || task.PrivateData.BillingContext == nil ||
+		!task.PrivateData.BillingContext.DeferUntilCompletion {
+		return nil
+	}
+	if actualQuota < 0 {
+		return fmt.Errorf("negative deferred task quota: %d", actualQuota)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reservedQuota := task.Quota
+
+	settled, err := model.SettleDeferredTaskQuota(task, actualQuota, success)
+	if err != nil {
+		return err
+	}
+	if settled.SubmissionLogRecordedAt != nil {
+		return nil
+	}
+
+	other := taskBillingOther(settled)
+	other["task_id"] = settled.TaskID
+	other["is_task"] = true
+	if completionTokens > 0 {
+		other["completion_tokens"] = completionTokens
+	}
+	attachQuotaClampAdminInfo(other, firstQuotaClamp(quotaClamp...))
+	attachTaskNodeAdminInfo(other, settled)
+
+	if success {
+		c, _ := gin.CreateTestContext(nil)
+		c.Request, _ = http.NewRequestWithContext(ctx, http.MethodGet, "/v1/videos/"+settled.TaskID, nil)
+		if err := model.RecordConsumeLogWithError(c, settled.UserId, model.RecordConsumeLogParams{
+			SubmissionKey:    stringValue(settled.SubmissionKey),
+			ChannelId:        settled.ChannelId,
+			CompletionTokens: completionTokens,
+			ModelName:        taskModelName(settled),
+			Quota:            settled.Quota,
+			Content:          "异步任务完成",
+			TokenId:          settled.PrivateData.TokenId,
+			Group:            settled.Group,
+			Other:            other,
+		}); err != nil {
+			return err
+		}
+	} else {
+		if err := model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
+			SubmissionKey: stringValue(settled.SubmissionKey),
+			UserId:        settled.UserId,
+			LogType:       model.LogTypeRefund,
+			Content:       settled.FailReason,
+			ChannelId:     settled.ChannelId,
+			ModelName:     taskModelName(settled),
+			Quota:         reservedQuota,
+			TokenId:       settled.PrivateData.TokenId,
+			Group:         settled.Group,
+			Other:         other,
+			NodeName:      settled.PrivateData.NodeName,
+		}); err != nil {
+			return err
+		}
+	}
+	return model.MarkDeferredTaskBillingFinalized(settled.ID)
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func taskTokenRecalculatedQuota(totalTokens int, modelRatio, groupRatio, otherMultiplier float64) int {

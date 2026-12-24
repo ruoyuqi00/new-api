@@ -265,6 +265,22 @@ func updateSunoTasks(ctx context.Context, channelId int, taskIds []string, taskM
 		for _, upstreamID := range taskIds {
 			if t, ok := taskM[upstreamID]; ok {
 				failedIDs = append(failedIDs, t.ID)
+				if deferredTaskBillingPending(t) {
+					previousStatus := t.Status
+					t.Status = model.TaskStatusFailure
+					t.Progress = "100%"
+					t.FailReason = fmt.Sprintf("获取渠道信息失败，请联系管理员，渠道ID：%d", channelId)
+					finalQuota := 0
+					t.PrivateData.DeferredFinalQuota = &finalQuota
+					won, updateErr := t.UpdateWithStatus(previousStatus)
+					if updateErr != nil {
+						common.SysLog(fmt.Sprintf("UpdateSunoTask error: %v", updateErr))
+					} else if won {
+						if settleErr := FinalizeDeferredTaskBilling(ctx, t, 0, false, 0); settleErr != nil {
+							common.SysLog(fmt.Sprintf("deferred Suno task refund failed: %v", settleErr))
+						}
+					}
+				}
 			}
 		}
 		err = model.TaskBulkUpdateByID(failedIDs, map[string]any{
@@ -319,6 +335,23 @@ func updateSunoTasks(ctx context.Context, channelId int, taskIds []string, taskM
 			logger.LogWarn(ctx, fmt.Sprintf("Suno task response ignored: unknown task_id=%s", responseItem.TaskID))
 			continue
 		}
+		if deferredTaskBillingPending(task) &&
+			(task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure) {
+			actualQuota := task.Quota
+			if task.PrivateData.DeferredFinalQuota != nil {
+				actualQuota = *task.PrivateData.DeferredFinalQuota
+			}
+			if err := FinalizeDeferredTaskBilling(
+				ctx,
+				task,
+				actualQuota,
+				task.Status == model.TaskStatusSuccess,
+				0,
+			); err != nil {
+				logger.LogError(ctx, fmt.Sprintf("deferred Suno task settlement failed for %s: %v", task.TaskID, err))
+			}
+			continue
+		}
 		if !taskNeedsUpdate(task, responseItem) {
 			continue
 		}
@@ -339,12 +372,35 @@ func updateSunoTasks(ctx context.Context, channelId int, taskIds []string, taskM
 			task.Progress = "100%"
 		}
 		task.Data = responseItem.Data
+		if deferredTaskBillingPending(task) &&
+			(task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure) {
+			finalQuota := task.Quota
+			if task.Status == model.TaskStatusFailure {
+				finalQuota = 0
+			}
+			task.PrivateData.DeferredFinalQuota = &finalQuota
+		}
 
 		won, err := task.UpdateWithStatus(previousStatus)
 		if err != nil {
 			logger.LogError(ctx, fmt.Sprintf("UpdateSunoTask task %s error: %v", task.TaskID, err))
 		} else if !won {
 			logger.LogWarn(ctx, fmt.Sprintf("Task %s CAS lost or no-op update, skip billing", task.TaskID))
+		} else if deferredTaskBillingPending(task) &&
+			(task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure) {
+			actualQuota := task.Quota
+			if task.PrivateData.DeferredFinalQuota != nil {
+				actualQuota = *task.PrivateData.DeferredFinalQuota
+			}
+			if err := FinalizeDeferredTaskBilling(
+				ctx,
+				task,
+				actualQuota,
+				task.Status == model.TaskStatusSuccess,
+				0,
+			); err != nil {
+				logger.LogError(ctx, fmt.Sprintf("deferred Suno task settlement failed for %s: %v", task.TaskID, err))
+			}
 		} else if isFailure && previousStatus != model.TaskStatusFailure && task.SubmissionKey == nil && task.Quota != 0 {
 			RefundTaskQuota(ctx, task, task.FailReason)
 		}
@@ -498,6 +554,20 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if task.Lifecycle == model.TaskLifecycleMoonV1 {
 		return updateMoonVideoTask(ctx, adaptor, ch, task)
 	}
+	if deferredTaskBillingPending(task) &&
+		(task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure) {
+		actualQuota := task.Quota
+		if task.PrivateData.DeferredFinalQuota != nil {
+			actualQuota = *task.PrivateData.DeferredFinalQuota
+		}
+		return FinalizeDeferredTaskBilling(
+			ctx,
+			task,
+			actualQuota,
+			task.Status == model.TaskStatusSuccess,
+			0,
+		)
+	}
 	key := ch.Key
 
 	privateData := task.PrivateData
@@ -566,6 +636,7 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 
 	shouldRefund := false
 	shouldSettle := false
+	shouldFinalizeDeferred := false
 	quota := task.Quota
 
 	task.Status = model.TaskStatus(taskResult.Status)
@@ -597,6 +668,10 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 			// No URL from adaptor — construct proxy URL using public task ID
 			task.PrivateData.ResultURL = taskcommon.BuildProxyURL(task.TaskID)
 		}
+		if deferredTaskBillingPending(task) {
+			finalQuota := resolveDeferredTaskQuota(adaptor, task, taskResult)
+			task.PrivateData.DeferredFinalQuota = &finalQuota
+		}
 		shouldSettle = true
 	case model.TaskStatusFailure:
 		logger.LogJson(ctx, fmt.Sprintf("Task %s failed", taskId), task)
@@ -608,7 +683,11 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 		task.FailReason = taskResult.Reason
 		logger.LogInfo(ctx, fmt.Sprintf("Task %s failed: %s", task.TaskID, task.FailReason))
 		taskResult.Progress = taskcommon.ProgressComplete
-		if task.SubmissionKey == nil && quota != 0 {
+		if deferredTaskBillingPending(task) {
+			finalQuota := 0
+			task.PrivateData.DeferredFinalQuota = &finalQuota
+			shouldFinalizeDeferred = true
+		} else if task.SubmissionKey == nil && quota != 0 {
 			shouldRefund = true
 		}
 	default:
@@ -642,6 +721,11 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if shouldSettle {
 		settleTaskBillingOnComplete(ctx, adaptor, task, taskResult)
 	}
+	if shouldFinalizeDeferred {
+		if err := FinalizeDeferredTaskBilling(ctx, task, 0, false, 0); err != nil {
+			logger.LogError(ctx, fmt.Sprintf("deferred task refund failed for %s: %v", task.TaskID, err))
+		}
+	}
 	if shouldRefund {
 		RefundTaskQuota(ctx, task, task.FailReason)
 	}
@@ -660,6 +744,18 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 		logger.LogInfo(ctx, fmt.Sprintf("任务 %s 按次计费，跳过差额结算", task.TaskID))
 		return
 	}
+	if deferredTaskBillingPending(task) {
+		actualQuota := task.Quota
+		if task.PrivateData.DeferredFinalQuota != nil {
+			actualQuota = *task.PrivateData.DeferredFinalQuota
+		} else {
+			actualQuota = resolveDeferredTaskQuota(adaptor, task, taskResult)
+		}
+		if err := FinalizeDeferredTaskBilling(ctx, task, actualQuota, true, taskResult.TotalTokens); err != nil {
+			logger.LogError(ctx, fmt.Sprintf("deferred task settlement failed for %s: %v", task.TaskID, err))
+		}
+		return
+	}
 	// 1. 优先让 adaptor 决定最终额度
 	if actualQuota := adaptor.AdjustBillingOnComplete(task, taskResult); actualQuota > 0 {
 		RecalculateTaskQuota(ctx, task, actualQuota, "adaptor计费调整")
@@ -671,4 +767,30 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 		return
 	}
 	// 3. 无调整，保持预扣额度
+}
+
+func deferredTaskBillingPending(task *model.Task) bool {
+	if task == nil || task.PrivateData.BillingContext == nil ||
+		!task.PrivateData.BillingContext.DeferUntilCompletion {
+		return false
+	}
+	if task.SubmissionStage == nil || *task.SubmissionStage != model.TaskSubmissionStageCompleted {
+		return false
+	}
+	return task.SubmissionBillingState == nil ||
+		*task.SubmissionBillingState != model.TaskSubmissionBillingFinalized
+}
+
+func resolveDeferredTaskQuota(adaptor TaskPollingAdaptor, task *model.Task, taskResult *relaycommon.TaskInfo) int {
+	if adaptor != nil && taskResult != nil {
+		if actualQuota := adaptor.AdjustBillingOnComplete(task, taskResult); actualQuota > 0 {
+			return actualQuota
+		}
+	}
+	if taskResult != nil && taskResult.TotalTokens > 0 {
+		if actualQuota, _, ok := calculateTaskQuotaByTokens(task, taskResult.TotalTokens); ok {
+			return actualQuota
+		}
+	}
+	return task.Quota
 }

@@ -632,6 +632,89 @@ func TestUpstreamChargedSubmissionRejectsDirectRefundAndQuotaReduction(t *testin
 	assert.Equal(t, 500_000, user.Quota)
 }
 
+func TestDeferredTaskBillingSurvivesReloadAndSettlesOnce(t *testing.T) {
+	truncate(t)
+	seedUser(t, 101, 7_000)
+	seedToken(t, 301, 101, "sk-deferred", 2_000)
+	seedChannel(t, 201)
+	require.NoError(t, model.DB.Model(&model.Token{}).Where("id = ?", 301).Update("used_quota", 3_000).Error)
+
+	pending := model.TaskSubmissionBillingPending
+	completed := model.TaskSubmissionStageCompleted
+	submissionKey := "task_deferred_reload_success"
+	task := makeTask(101, 201, 3_000, 301, BillingSourceWallet, 0)
+	task.TaskID = submissionKey
+	task.Action = "generate"
+	task.Status = model.TaskStatusSuccess
+	task.Progress = "100%"
+	task.SubmissionKey = &submissionKey
+	task.SubmissionBillingState = &pending
+	task.SubmissionStage = &completed
+	task.PrivateData.BillingContext.DeferUntilCompletion = true
+	require.NoError(t, model.DB.Create(task).Error)
+	assert.Len(t, model.GetAllUnFinishSyncTasks(10), 1)
+	assert.True(t, model.HasUnfinishedSyncTasks())
+
+	var reloaded model.Task
+	require.NoError(t, model.DB.Where("id = ?", task.ID).First(&reloaded).Error)
+	require.NoError(t, FinalizeDeferredTaskBilling(context.Background(), &reloaded, 1_000, true, 0))
+	require.NoError(t, FinalizeDeferredTaskBilling(context.Background(), &reloaded, 1_000, true, 0))
+
+	assert.Equal(t, 9_000, getUserQuota(t, 101))
+	assert.Equal(t, 4_000, getTokenRemainQuota(t, 301))
+	assert.Equal(t, 1_000, getTokenUsedQuota(t, 301))
+	assert.Equal(t, int64(1_000), getChannelUsedQuota(t, 201))
+	assert.Equal(t, int64(1), countLogs(t))
+
+	var settled model.Task
+	require.NoError(t, model.DB.Where("id = ?", task.ID).First(&settled).Error)
+	require.NotNil(t, settled.SubmissionBillingState)
+	assert.Equal(t, model.TaskSubmissionBillingFinalized, *settled.SubmissionBillingState)
+	assert.Equal(t, 1_000, settled.Quota)
+	require.NotNil(t, settled.SubmissionUsageRecordedAt)
+	require.NotNil(t, settled.SubmissionLogRecordedAt)
+}
+
+func TestDeferredTaskBillingFailureRefundsReservationOnce(t *testing.T) {
+	truncate(t)
+	seedUser(t, 101, 7_000)
+	seedToken(t, 301, 101, "sk-deferred-failure", 2_000)
+	seedChannel(t, 201)
+	require.NoError(t, model.DB.Model(&model.Token{}).Where("id = ?", 301).Update("used_quota", 3_000).Error)
+
+	pending := model.TaskSubmissionBillingPending
+	completed := model.TaskSubmissionStageCompleted
+	submissionKey := "task_deferred_reload_failure"
+	task := makeTask(101, 201, 3_000, 301, BillingSourceWallet, 0)
+	task.TaskID = submissionKey
+	task.Action = "generate"
+	task.Status = model.TaskStatusFailure
+	task.Progress = "100%"
+	task.FailReason = "upstream failed"
+	task.SubmissionKey = &submissionKey
+	task.SubmissionBillingState = &pending
+	task.SubmissionStage = &completed
+	task.PrivateData.BillingContext.DeferUntilCompletion = true
+	require.NoError(t, model.DB.Create(task).Error)
+	assert.Len(t, model.GetAllUnFinishSyncTasks(10), 1)
+	assert.True(t, model.HasUnfinishedSyncTasks())
+
+	require.NoError(t, FinalizeDeferredTaskBilling(context.Background(), task, 0, false, 0))
+	require.NoError(t, FinalizeDeferredTaskBilling(context.Background(), task, 0, false, 0))
+
+	assert.Equal(t, 10_000, getUserQuota(t, 101))
+	assert.Equal(t, 5_000, getTokenRemainQuota(t, 301))
+	assert.Equal(t, 0, getTokenUsedQuota(t, 301))
+	assert.Equal(t, int64(0), getChannelUsedQuota(t, 201))
+	assert.Equal(t, int64(1), countLogs(t))
+
+	var settled model.Task
+	require.NoError(t, model.DB.Where("id = ?", task.ID).First(&settled).Error)
+	require.NotNil(t, settled.SubmissionBillingState)
+	assert.Equal(t, model.TaskSubmissionBillingFinalized, *settled.SubmissionBillingState)
+	assert.Zero(t, settled.Quota)
+}
+
 func TestMain(m *testing.M) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -799,6 +882,13 @@ func getSubscriptionUsed(t *testing.T, id int) int64 {
 	var sub model.UserSubscription
 	require.NoError(t, model.DB.Select("amount_used").Where("id = ?", id).First(&sub).Error)
 	return sub.AmountUsed
+}
+
+func getChannelUsedQuota(t *testing.T, id int) int64 {
+	t.Helper()
+	var channel model.Channel
+	require.NoError(t, model.DB.Select("used_quota").Where("id = ?", id).First(&channel).Error)
+	return channel.UsedQuota
 }
 
 func getTaskQuota(t *testing.T, id int64) int {
