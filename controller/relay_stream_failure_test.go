@@ -157,6 +157,9 @@ func TestRelayPublishedStreamFailureAffectsNextRequestWithoutReplay(t *testing.T
 			fallback := model.Channel{Id: origin.Id + 1, Name: "fallback", Type: constant.ChannelTypeOpenAI, Key: "local-fixture", Status: common.ChannelStatusEnabled,
 				BaseURL: common.GetPointer(upstream.URL + "/fallback"), Models: "gpt-4.1-mini", Group: "default", Priority: &fallbackPriority}
 			for _, channel := range []*model.Channel{&origin, &fallback} {
+				if test.extraJSON != "" {
+					channel.OtherSettings = `{"responses_hosted_tools":["web_search"]}`
+				}
 				require.NoError(t, db.Create(channel).Error)
 				require.NoError(t, db.Create(&model.Ability{Group: "default", Model: "gpt-4.1-mini", ChannelId: channel.Id, Enabled: true, Priority: channel.Priority, Weight: 100}).Error)
 			}

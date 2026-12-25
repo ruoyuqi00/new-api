@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"github.com/tidwall/gjson"
 	"net/http"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 func inspectHostedTools(c *gin.Context, body []byte) error {

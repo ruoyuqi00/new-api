@@ -410,7 +410,7 @@ func channelSupportsRequestPath(channel *model.Channel, requestPath string) bool
 func getModelFromRequest(c *gin.Context) (*ModelRequest, error) {
 	contentType := c.ContentType()
 	path := c.Request.URL.Path
-	if contentType == "application/json" || (path == "/v1/responses" || path == "/v1/messages" || path == "/v1/chat/completions") && (contentType == "" || strings.HasSuffix(contentType, "+json")) {
+	if contentType == "application/json" || (path == "/v1/responses" || path == "/v1/messages" || path == "/v1/chat/completions") && (contentType != "application/x-www-form-urlencoded" && contentType != "multipart/form-data") {
 		modelRequest, err := getModelFromJSONBody(c)
 		if err != nil {
 			return nil, errors.New(i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))

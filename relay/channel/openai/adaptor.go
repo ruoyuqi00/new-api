@@ -643,7 +643,7 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
 	// The distributor checks the original JSON. Recheck converted Chat bodies,
 	// overrides and alternative content types before sending a paid tool.
-	if requestBody != nil && info.ChannelType == constant.ChannelTypeOpenAI && common.IsGPTTextModel(info.OriginModelName) &&
+	if requestBody != nil && !info.ChannelSetting.PassThroughBodyEnabled && info.ChannelType == constant.ChannelTypeOpenAI && common.IsGPTTextModel(info.OriginModelName) &&
 		(info.RelayMode == relayconstant.RelayModeChatCompletions || info.RelayMode == relayconstant.RelayModeResponses) &&
 		service.ResponsesHostedToolRoutingEnabled(common.GetContextKeyString(c, constant.ContextKeyUsingGroup)) &&
 		!common.GetContextKeyBool(c, constant.ContextKeyResponsesHostedToolRouting) {

@@ -297,7 +297,7 @@ func TestRelayGPTGatewayRotatesChannelsBeforeRepeatingOrigin(t *testing.T) {
 					group = test.thirdGroup
 				}
 				channel := model.Channel{Id: 97000 + caseIndex*10 + index, Name: name, Type: constant.ChannelTypeOpenAI, Key: "local-retry-fixture", Status: common.ChannelStatusEnabled,
-					BaseURL: common.GetPointer(upstream.URL + "/" + name), Models: modelName, Group: group, Priority: &priority, OtherSettings: `{"channel_pool_cooldown_seconds":-1,"channel_pool_concurrency_limit":1}`}
+					BaseURL: common.GetPointer(upstream.URL + "/" + name), Models: modelName, Group: group, Priority: &priority, OtherSettings: `{"channel_pool_cooldown_seconds":-1,"channel_pool_concurrency_limit":1,"responses_hosted_tools":["web_search"]}`}
 				if test.passThrough {
 					channel.Setting = common.GetPointer(`{"pass_through_body_enabled":true}`)
 				}
