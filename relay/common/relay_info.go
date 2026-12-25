@@ -264,6 +264,8 @@ type RelayInfo struct {
 	ChannelAffinityResponseIDObserved bool
 	StreamTerminalMarkersRequired     bool
 	StreamTerminalSuccess             bool
+	GeminiStreamOutputSent            bool
+	GeminiStreamRejected              bool
 	StreamTerminalUsageSeen           bool
 	StreamEstimatedTerminalSent       bool
 	StreamIncompleteReason            string
@@ -321,6 +323,8 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.ChannelAffinityResponseID = ""
 	info.ChannelAffinityResponseIDObserved = false
 	info.StreamTerminalMarkersRequired = false
+	info.GeminiStreamOutputSent = false
+	info.GeminiStreamRejected = false
 	info.StreamTerminalSuccess = false
 	info.StreamTerminalUsageSeen = false
 	info.StreamEstimatedTerminalSent = false
@@ -426,6 +430,8 @@ func (info *RelayInfo) DiscardUnpublishedResponsesAttempt() {
 	info.ChannelAffinityResponseID = ""
 	info.ChannelAffinityResponseIDObserved = false
 	info.StreamTerminalMarkersRequired = false
+	info.GeminiStreamOutputSent = false
+	info.GeminiStreamRejected = false
 	info.StreamTerminalSuccess = false
 	info.StreamTerminalUsageSeen = false
 	info.StreamEstimatedTerminalSent = false

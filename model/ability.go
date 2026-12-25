@@ -38,11 +38,14 @@ type AbilityWithChannel struct {
 
 func (ability AbilityWithChannel) NativeTokenCountPath() string {
 	path := NativeTokenCountPathForChannelType(ability.ChannelType)
-	if path == "" || ability.ChannelStatus != common.ChannelStatusEnabled || ability.ChannelSettings == "" {
+	if path == "" || ability.ChannelStatus != common.ChannelStatusEnabled {
 		return ""
 	}
 	var settings dto.ChannelOtherSettings
-	if common.UnmarshalJsonStr(ability.ChannelSettings, &settings) != nil || !settings.NativeTokenCountEnabled {
+	if ability.ChannelSettings != "" && common.UnmarshalJsonStr(ability.ChannelSettings, &settings) != nil {
+		return ""
+	}
+	if !settings.AllowsNativeTokenCount() || (ability.ChannelType == constant.ChannelTypeOpenAI && settings.NativeTokenCountEnabled == nil && !common.IsGPTTextModel(ability.Model)) {
 		return ""
 	}
 	return path

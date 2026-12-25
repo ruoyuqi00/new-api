@@ -46,7 +46,36 @@ type ChannelSelectionOptions struct {
 	ResponsesHostedTools      []string
 	ResponsesFileSearchStores []string
 	RequireNativeClaude       bool
+	ClaudeHostedTools         []string
+	RequireResponsesSocket    bool
+	GeminiTools               dto.GeminiToolRequirements
 	responsesModelName        string
+}
+
+func (options ChannelSelectionOptions) needsChannelSettings() bool {
+	return options.ImageRequirements != nil || options.RequireNativeClaude ||
+		options.RequireResponsesSocket || len(options.ClaudeHostedTools) > 0 || len(options.ResponsesHostedTools) > 0 || options.GeminiTools.Restricted()
+}
+
+func (options ChannelSelectionOptions) allowsTools(channel *Channel, modelName string) bool {
+	return (!options.RequireResponsesSocket || channel.SupportsResponsesSocket(modelName)) &&
+		channel.SupportsClaudeHostedTools(options.ClaudeHostedTools) && channel.SupportsGeminiTools(options.GeminiTools) &&
+		channel.SupportsResponsesHostedTools(modelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores)
+}
+
+func (channel *Channel) SupportsResponsesSocket(name string) bool {
+	return channel != nil && channel.Type == constant.ChannelTypeOpenAI && channel.GetSetting().AllowsResponsesWebSocket(name)
+}
+
+func (channel *Channel) SupportsClaudeHostedTools(required []string) bool {
+	if len(required) == 0 {
+		return true
+	}
+	if channel == nil || channel.Type != constant.ChannelTypeAnthropic {
+		return false
+	}
+	var settings dto.ChannelOtherSettings
+	return common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil && settings.AllowsClaudeHostedTools(required)
 }
 
 func (channel *Channel) SupportsResponsesHostedTools(modelName string, required, fileSearchStores []string) bool {
@@ -366,7 +395,7 @@ func ChannelPoolSelectionSnapshotFor(group string, modelName string, requestPath
 				snapshot.SelectionSkippedCount++
 				continue
 			}
-			if !channel.SupportsResponsesHostedTools(modelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+			if !options.allowsTools(channel, modelName) {
 				snapshot.SelectionSkippedCount++
 				continue
 			}
@@ -434,19 +463,30 @@ func channelPoolPathAllowed(channelID int, channel *Channel, requestPath string)
 }
 
 func (channel *Channel) SupportsGeminiInteractions() bool {
-	if channel == nil || channel.Type != constant.ChannelTypeGemini || channel.OtherSettings == "" {
+	if channel == nil || channel.Type != constant.ChannelTypeGemini {
 		return false
 	}
 	var settings dto.ChannelOtherSettings
-	return common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil && settings.GeminiInteractionsEnabled
+	return (channel.OtherSettings == "" || common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil) && settings.AllowsGeminiInteractions()
 }
 
 func (channel *Channel) SupportsNativeTokenCount(requestPath string) bool {
-	if channel == nil || channel.OtherSettings == "" || !ChannelTypeSupportsNativeTokenCount(channel.Type, requestPath) {
+	if channel == nil || !ChannelTypeSupportsNativeTokenCount(channel.Type, requestPath) {
 		return false
 	}
 	var settings dto.ChannelOtherSettings
-	return common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil && settings.NativeTokenCountEnabled
+	return (channel.OtherSettings == "" || common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil) && settings.AllowsNativeTokenCount()
+}
+
+func (channel *Channel) SupportsGeminiTools(required dto.GeminiToolRequirements) bool {
+	if !required.Restricted() {
+		return true
+	}
+	if channel == nil || channel.Type != constant.ChannelTypeGemini {
+		return false
+	}
+	var settings dto.ChannelOtherSettings
+	return common.UnmarshalJsonStr(channel.OtherSettings, &settings) == nil && settings.AllowsGeminiTools(required)
 }
 
 func ChannelTypeSupportsNativeTokenCount(channelType int, requestPath string) bool {
@@ -506,7 +546,7 @@ func setChannelPoolCooldown(channelID int, group string, modelName string, expir
 }
 
 func filterChannelsBySelectionOptions(channels []int, options ChannelSelectionOptions) []int {
-	if len(channels) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0 && !options.RequireNativeClaude) {
+	if len(channels) == 0 || (len(options.SkipChannelIDs) == 0 && !options.needsChannelSettings()) {
 		return channels
 	}
 	filtered := make([]int, 0, len(channels))
@@ -517,7 +557,7 @@ func filterChannelsBySelectionOptions(channels []int, options ChannelSelectionOp
 		if options.RequireNativeClaude && ChannelNativeTextProtocol(channelsIDM[channelID]) != TextProtocolClaude {
 			continue
 		}
-		if len(options.ResponsesHostedTools) > 0 && !channelsIDM[channelID].SupportsResponsesHostedTools(options.responsesModelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+		if !options.allowsTools(channelsIDM[channelID], options.responsesModelName) {
 			continue
 		}
 		if options.ImageRequirements != nil {
@@ -553,11 +593,11 @@ func filterChannelsByChannelPoolAvailability(channels []int, group string, model
 }
 
 func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelectionOptions) []Ability {
-	if len(abilities) == 0 || (len(options.SkipChannelIDs) == 0 && options.ImageRequirements == nil && len(options.ResponsesHostedTools) == 0 && !options.RequireNativeClaude) {
+	if len(abilities) == 0 || (len(options.SkipChannelIDs) == 0 && !options.needsChannelSettings()) {
 		return abilities
 	}
 	channelByID := make(map[int]*Channel)
-	if options.ImageRequirements != nil || len(options.ResponsesHostedTools) > 0 || options.RequireNativeClaude {
+	if options.needsChannelSettings() {
 		channelIDs := make([]int, 0, len(abilities))
 		seen := make(map[int]struct{}, len(abilities))
 		for _, ability := range abilities {
@@ -584,7 +624,7 @@ func filterAbilitiesBySelectionOptions(abilities []Ability, options ChannelSelec
 		if options.RequireNativeClaude && ChannelNativeTextProtocol(channelByID[ability.ChannelId]) != TextProtocolClaude {
 			continue
 		}
-		if !channelByID[ability.ChannelId].SupportsResponsesHostedTools(options.responsesModelName, options.ResponsesHostedTools, options.ResponsesFileSearchStores) {
+		if !options.allowsTools(channelByID[ability.ChannelId], options.responsesModelName) {
 			continue
 		}
 		if options.ImageRequirements != nil {

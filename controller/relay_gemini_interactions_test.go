@@ -65,8 +65,15 @@ func TestGeminiInteractionsBindCredentialAndBillOnlyOnCreate(t *testing.T) {
 			assert.Equal(t, mapped, gjson.GetBytes(body, "model").Str)
 			number := writes.Add(1)
 			id = "upstream-" + strconv.Itoa(int(number))
+			if number == 1 {
+				assert.Equal(t, "lookup", gjson.GetBytes(body, "tools.0.name").Str)
+				assert.Equal(t, "url_context", gjson.GetBytes(body, "tools.1.type").Str)
+				assert.Equal(t, "code_execution", gjson.GetBytes(body, "tools.2.type").Str)
+			}
 			if number == 2 {
 				assert.Equal(t, "upstream-1", gjson.GetBytes(body, "previous_interaction_id").Str)
+				assert.Equal(t, "function_result", gjson.GetBytes(body, "input.0.type").Str)
+				assert.Equal(t, "lookup-1", gjson.GetBytes(body, "input.0.call_id").Str)
 			}
 			if gjson.GetBytes(body, "stream").Bool() {
 				assert.Equal(t, "second-upstream-key", r.Header.Get("x-goog-api-key"))
@@ -98,7 +105,12 @@ func TestGeminiInteractionsBindCredentialAndBillOnlyOnCreate(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_, _ = io.WriteString(w, `{"id":"`+id+`","model":"`+mapped+`","status":"completed","usage":{"total_input_tokens":100,"total_output_tokens":20,"total_cached_tokens":10,"total_thought_tokens":5,"total_tokens":125}}`)
+		status, toolSteps := "completed", ""
+		if id == "upstream-1" {
+			status = "requires_action"
+			toolSteps = `,"steps":[{"type":"function_call","id":"lookup-1","name":"lookup","arguments":{"ref":42}}]`
+		}
+		_, _ = io.WriteString(w, `{"id":"`+id+`","model":"`+mapped+`","status":"`+status+`"`+toolSteps+`,"usage":{"total_input_tokens":100,"total_output_tokens":20,"total_cached_tokens":10,"total_thought_tokens":5,"total_tokens":125}}`)
 	}))
 	defer upstream.Close()
 
@@ -106,9 +118,8 @@ func TestGeminiInteractionsBindCredentialAndBillOnlyOnCreate(t *testing.T) {
 		Name: "Gemini Interactions test", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusEnabled,
 		BaseURL: common.GetPointer(upstream.URL), Group: "default", Models: name,
 		Key: "first-upstream-key\nsecond-upstream-key", ModelMapping: common.GetPointer(`{"` + name + `":"` + mapped + `"}`),
-		ChannelInfo:   model.ChannelInfo{IsMultiKey: true, MultiKeyMode: constant.MultiKeyModePolling, MultiKeySize: 2},
-		Setting:       common.GetPointer(`{"claude_input_output_token_multiplier":2,"claude_cache_token_multiplier":3}`),
-		OtherSettings: `{"gemini_interactions_enabled":true}`,
+		ChannelInfo: model.ChannelInfo{IsMultiKey: true, MultiKeyMode: constant.MultiKeyModePolling, MultiKeySize: 2},
+		Setting:     common.GetPointer(`{"claude_input_output_token_multiplier":2,"claude_cache_token_multiplier":3}`),
 	}
 	require.NoError(t, db.Create(&channel).Error)
 	require.NoError(t, channel.AddAbilities(nil))
@@ -125,19 +136,24 @@ func TestGeminiInteractionsBindCredentialAndBillOnlyOnCreate(t *testing.T) {
 		engine.ServeHTTP(response, request)
 		return response
 	}
-	create := send(http.MethodPost, "/v1beta/interactions?key=sk-ignored", ownerKey, `{"model":"`+name+`","input":"hello"}`)
+	create := send(http.MethodPost, "/v1beta/interactions?key=sk-ignored", ownerKey, `{"model":"`+name+`","input":"look up 42","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"ref":{"type":"integer"}}}},{"type":"url_context"},{"type":"code_execution"}]}`)
 	require.Equal(t, http.StatusOK, create.Code, create.Body.String())
 	id := gjson.Get(create.Body.String(), "id").Str
 	require.True(t, strings.HasPrefix(id, "interaction_yu_"))
 	assert.Equal(t, name, gjson.Get(create.Body.String(), "model").Str)
+	assert.Equal(t, "requires_action", gjson.Get(create.Body.String(), "status").Str)
+	assert.Equal(t, "lookup-1", gjson.Get(create.Body.String(), "steps.0.id").Str)
 	assert.EqualValues(t, 210, gjson.Get(create.Body.String(), "usage.total_input_tokens").Int())
 	assert.EqualValues(t, 50, gjson.Get(create.Body.String(), "usage.total_output_tokens").Int()+gjson.Get(create.Body.String(), "usage.total_thought_tokens").Int())
 
 	path := "/v1beta/interactions/" + id
 	assert.Equal(t, http.StatusNotFound, send(http.MethodGet, path, otherKey, "").Code)
 	assert.Equal(t, http.StatusNotFound, send(http.MethodDelete, path, otherKey, "").Code)
-	request := `{"model":"` + name + `","input":"continue","previous_interaction_id":"` + id + `"}`
+	request := `{"model":"` + name + `","input":[{"type":"function_result","name":"lookup","call_id":"lookup-1","result":{"ok":true}}],"previous_interaction_id":"` + id + `"}`
 	assert.Equal(t, http.StatusNotFound, send(http.MethodPost, "/v1beta/interactions", otherKey, request).Code)
+	paid := `{"model":"` + name + `","input":"search","previous_interaction_id":"` + id + `","tools":[{"type":"google_search"}]}`
+	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, "/v1beta/interactions", ownerKey, paid).Code)
+	assert.EqualValues(t, 1, writes.Load())
 	read := send(http.MethodGet, path, ownerKey, "")
 	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
 	assert.JSONEq(t, create.Body.String(), read.Body.String())

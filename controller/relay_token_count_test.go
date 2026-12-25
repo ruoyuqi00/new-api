@@ -92,9 +92,8 @@ func TestNativeTokenCountRoutesWithoutChargingOrCrossingGroups(t *testing.T) {
 		channel := model.Channel{
 			Name: test.modelName, Type: test.channelType, Key: "upstream-key", Status: common.ChannelStatusEnabled,
 			Group: "default", Models: test.modelName, BaseURL: common.GetPointer(server.URL),
-			ModelMapping:  common.GetPointer(`{"` + test.modelName + `":"` + test.upstream + `"}`),
-			OtherSettings: `{"native_token_count_enabled":true}`,
-			Setting:       common.GetPointer(`{"claude_input_output_token_multiplier":2}`),
+			ModelMapping: common.GetPointer(`{"` + test.modelName + `":"` + test.upstream + `"}`),
+			Setting:      common.GetPointer(`{"claude_input_output_token_multiplier":2}`),
 		}
 		require.NoError(t, db.Create(&channel).Error)
 		require.NoError(t, channel.AddAbilities(nil))
@@ -105,7 +104,8 @@ func TestNativeTokenCountRoutesWithoutChargingOrCrossingGroups(t *testing.T) {
 	}))
 	t.Cleanup(trap.Close)
 	for _, channel := range []model.Channel{
-		{Name: "disabled capability", Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c,hidden-example"},
+		{Name: "disabled capability", Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c,hidden-example",
+			OtherSettings: `{"native_token_count_enabled":false}`},
 		{Name: "foreign group", Type: constant.ChannelTypeGemini, Group: "other", Models: "hidden-example",
 			OtherSettings: `{"native_token_count_enabled":true}`},
 		{Name: "wrong protocol", Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gemini-example-c,hidden-example",

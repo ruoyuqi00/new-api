@@ -129,15 +129,19 @@ func TestKeyProtocolCapabilitiesOnlyAdvertiseAuthorizedModelTools(t *testing.T) 
 	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "private")
 	assert.JSONEq(t, `[
 		{"model":"gpt-plain","path":"/v1/chat/completions","method":"POST"},
+		{"model":"gpt-plain","path":"/v1/files","method":"POST"},
 		{"model":"gpt-plain","path":"/v1/responses/input_tokens"},
 		{"model":"gpt-search","path":"/v1/chat/completions","method":"POST"},
+		{"model":"gpt-search","path":"/v1/files","method":"POST"},
 		{"model":"gpt-search","path":"/v1/responses/input_tokens"}
 	]`, string(request(user.Id).Data))
 	t.Setenv("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", "default")
 	assert.JSONEq(t, `[
 		{"model":"gpt-plain","path":"/v1/chat/completions","method":"POST"},
+		{"model":"gpt-plain","path":"/v1/files","method":"POST"},
 		{"model":"gpt-plain","path":"/v1/responses/input_tokens"},
 		{"model":"gpt-search","path":"/v1/chat/completions","method":"POST"},
+		{"model":"gpt-search","path":"/v1/files","method":"POST"},
 		{"model":"gpt-search","path":"/v1/responses","tool":"file_search"},
 		{"model":"gpt-search","path":"/v1/responses","tool":"web_search"},
 		{"model":"gpt-search","path":"/v1/responses/input_tokens"}
@@ -152,8 +156,7 @@ func TestKeyProtocolCapabilitiesIncludeNativeProviderRoutes(t *testing.T) {
 	require.NoError(t, db.Create(&user).Error)
 	key := seedToken(t, db, user.Id, "native key", "protocol-test-key")
 	for _, channel := range []model.Channel{
-		{Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c", Status: common.ChannelStatusEnabled,
-			OtherSettings: `{"native_token_count_enabled":true,"gemini_interactions_enabled":true}`},
+		{Type: constant.ChannelTypeGemini, Group: "default", Models: "gemini-example-c", Status: common.ChannelStatusEnabled},
 		{Type: constant.ChannelTypeAnthropic, Group: "default", Models: "claude-example", Status: common.ChannelStatusEnabled},
 		{Type: constant.ChannelTypeOpenAI, Group: "default", Models: "gpt-5.4", Status: common.ChannelStatusEnabled,
 			Setting: common.GetPointer(`{"responses_websocket_enabled":true}`)},
@@ -173,14 +176,18 @@ func TestKeyProtocolCapabilitiesIncludeNativeProviderRoutes(t *testing.T) {
 	require.True(t, response.Success)
 	assert.JSONEq(t, `[
 		{"model":"claude-example","path":"/v1/chat/completions","method":"POST"},
+		{"model":"claude-example","path":"/v1/files","method":"POST"},
 		{"model":"claude-example","path":"/v1/messages","method":"POST"},
+		{"model":"claude-example","path":"/v1/messages/count_tokens"},
 		{"model":"gemini-example-c","path":"/v1beta/interactions","method":"POST"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c","method":"GET"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:countTokens"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:generateContent","method":"POST"},
 		{"model":"gemini-example-c","path":"/v1beta/models/gemini-example-c:streamGenerateContent","method":"POST"},
 		{"model":"gpt-5.4","path":"/v1/chat/completions","method":"POST"},
+		{"model":"gpt-5.4","path":"/v1/files","method":"POST"},
 		{"model":"gpt-5.4","path":"/v1/responses","method":"GET","transport":"websocket"},
-		{"model":"gpt-5.4","path":"/v1/responses","method":"POST"}
+		{"model":"gpt-5.4","path":"/v1/responses","method":"POST"},
+		{"model":"gpt-5.4","path":"/v1/responses/input_tokens"}
 	]`, string(response.Data))
 }

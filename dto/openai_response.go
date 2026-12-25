@@ -123,12 +123,13 @@ func (c *ChatCompletionsStreamResponseChoiceDelta) SetReasoningContent(s string)
 
 type ToolCallResponse struct {
 	// Index is not nil only in chat completion chunk object
-	Index     *int                    `json:"index,omitempty"`
-	ID        string                  `json:"id,omitempty"`
-	Type      any                     `json:"type"`
-	Function  FunctionResponse        `json:"function"`
-	Custom    *CustomToolCallResponse `json:"custom,omitempty"`
-	Namespace string                  `json:"namespace,omitempty"`
+	Index        *int                    `json:"index,omitempty"`
+	ID           string                  `json:"id,omitempty"`
+	Type         any                     `json:"type"`
+	Function     FunctionResponse        `json:"function"`
+	Custom       *CustomToolCallResponse `json:"custom,omitempty"`
+	Namespace    string                  `json:"namespace,omitempty"`
+	ExtraContent json.RawMessage         `json:"extra_content,omitempty"`
 }
 
 func (c ToolCallResponse) MarshalJSON() ([]byte, error) {
@@ -377,19 +378,20 @@ type IncompleteDetails struct {
 }
 
 type ResponsesOutput struct {
-	Type        string                   `json:"type"`
-	ID          string                   `json:"id"`
-	Status      string                   `json:"status"`
-	ContainerID string                   `json:"container_id,omitempty"`
-	Role        string                   `json:"role"`
-	Content     []ResponsesOutputContent `json:"content"`
-	Quality     string                   `json:"quality"`
-	Size        string                   `json:"size"`
-	CallId      string                   `json:"call_id,omitempty"`
-	Name        string                   `json:"name,omitempty"`
-	Arguments   json.RawMessage          `json:"arguments,omitempty"`
-	Input       *string                  `json:"input,omitempty"`
-	Namespace   string                   `json:"namespace,omitempty"`
+	Type         string                   `json:"type"`
+	ID           string                   `json:"id"`
+	Status       string                   `json:"status"`
+	ContainerID  string                   `json:"container_id,omitempty"`
+	Role         string                   `json:"role"`
+	Content      []ResponsesOutputContent `json:"content"`
+	Quality      string                   `json:"quality"`
+	Size         string                   `json:"size"`
+	CallId       string                   `json:"call_id,omitempty"`
+	Name         string                   `json:"name,omitempty"`
+	Arguments    json.RawMessage          `json:"arguments,omitempty"`
+	Input        *string                  `json:"input,omitempty"`
+	Namespace    string                   `json:"namespace,omitempty"`
+	ExtraContent json.RawMessage          `json:"extra_content,omitempty"`
 }
 
 // ArgumentsString returns function call arguments in the string form expected by Chat Completions.

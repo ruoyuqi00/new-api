@@ -2959,7 +2959,7 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 
 已启用计数的模型可以调用 `POST /v1/responses/input_tokens`，传入 `{"model":"模型名称","input":"待计数内容"}`。Claude 使用 `POST /v1/messages/count_tokens`，Gemini 使用 `POST /v1beta/models/{model}:countTokens`，请求体分别遵循对应协议。是否可用取决于 Key 的分组和模型权限，原生计数不产生生成扣费。
 
-“超级福利GPT组”已支持 `web_search`，支持的型号为 `gpt-6.1-sol`、`gpt-6-luna`、`gpt-6.1-terra`、`gpt-6.2-sol`、`gpt-6-sol`、`gpt-6.2-astra` 和 `gpt-6.3-astra`。通过 `POST /v1/responses` 提交以下 JSON，搜索调用和模型用量按现有计费设置结算。
+以下是已授权模型使用 `POST /v1/responses` 发起联网搜索的示例。搜索调用和模型用量按现有配置计费。
 
 ```json
 {
@@ -2971,11 +2971,29 @@ curl "$BASE_URL/v1/files" -H "Authorization: Bearer $YUCORE_API_KEY" \
 }
 ```
 
-`web_search_preview` 和向量库检索会在完成支持验证并启用后提供。通过 Key 编辑页面的“API 能力与接入示例”查看当前 Key 的可用模型与路径。
+GPT 和 Claude 原生渠道默认支持函数调用、Token 计数和临时文件输入，仍需模型支持和当前 Key 的访问权限。GPT 的 Responses WebSocket 需要渠道支持。Claude 的网页读取（`web_fetch`）和工具搜索（`tool_search`）无需额外授权。联网搜索和代码执行需要渠道授权，可在 `POST /v1/messages` 中声明 `{"type":"web_search_20250305","name":"web_search"}` 或 `{"type":"code_execution_20250825","name":"code_execution"}`。GPT 的搜索、文件检索、代码解释器、托管 Shell 和图片生成按渠道授权，本地 Shell 无需此授权。托管 Shell 使用 `store: false`、内联文本和 `{"type":"shell","environment":{"type":"container_auto"}}`，不允许引用已有容器。以 Key 的“API 能力与接入示例”为准。
 
 ### Gemini SDK 模型发现
 
 Gemini SDK 可用 `GET /v1beta/models` 列出当前 Key 可用的模型，并通过 `GET /v1beta/models/{model}` 查询单个模型。两种请求都支持 `x-goog-api-key` 和 Bearer 认证。`name` 以 `models/` 开头，后面保留平台模型名及 `-c` 等别名。用 `supportedGenerationMethods` 查看该模型可调用的生成、流式、Embedding 或原生 Token 计数方法。
+
+### Gemini 工具调用
+
+Gemini 原生渠道默认开放函数调用、`countTokens`、Interactions、网址上下文和代码执行。模型用量按原规则计费。实际支持的工具组合由所选模型决定。
+
+| 功能 | generateContent 的 tools 数组元素 | Interactions 的 tools 数组元素 | 渠道要求 |
+| --- | --- | --- | --- |
+| 网址上下文 | `{"urlContext":{}}` | `{"type":"url_context"}` | 默认开放 |
+| 代码执行 | `{"codeExecution":{}}` | `{"type":"code_execution"}` | 默认开放 |
+| Google 搜索 | `{"googleSearch":{}}` | `{"type":"google_search"}` | 需开启搜索，可能另收费 |
+| Google 地图 | `{"googleMaps":{}}` | `{"type":"google_maps"}` | 需开启地图，可能另收费 |
+| 文件检索 | `{"fileSearch":{"fileSearchStoreNames":["fileSearchStores/example"]}}` | `{"type":"file_search","file_search_store_names":["fileSearchStores/example"]}` | 仅限渠道授权的共享库 |
+
+使用 Chat 兼容接口时，可以在 `extra_body.google.tools` 中传入上表的 generateContent 工具数组。多工具请求需要同一渠道支持全部工具。续接交互时使用最初的渠道和密钥。
+
+在原生 `generateContent` 或 `streamGenerateContent` 请求中，通过 `tools[].functionDeclarations` 声明客户端函数。执行 `functionCall` 后，把完整的模型消息连同 `thoughtSignature` 放回历史，再用 `functionResponse` 提交结果。模型返回调用 `id` 时，结果须使用同一个 `id`。支持流式函数参数的模型可以设置 `toolConfig.functionCallingConfig.streamFunctionCallArguments`。
+
+使用 `/v1/chat/completions` 时，请保留助手的完整 `tool_calls`，包括返回的 `extra_content.google`，并用对应的 `tool_call_id` 提交结果。使用 `/v1/responses` 时，请回传完整的 `function_call` 项和同一 `call_id` 的 `function_call_output`。流式 Responses 可从 `response.output_item.done` 取得完整调用。Google Search、URL Context 等托管工具请使用支持它们的 Gemini 原生渠道。
 
 ### Claude Files 与 Messages
 
@@ -2991,7 +3009,7 @@ Gemini SDK 可用 `GET /v1beta/models` 列出当前 Key 可用的模型，并通
 {"model":"gemini-example-c","input":"Summarize this in one sentence.","store":true}
 ```
 
-文本请求可声明由客户端执行的 `function` 工具。加上 `stream: true` 可通过 SSE 接收增量，并从 `interaction.completed` 获取最终用量。用创建时的 Key 调用 `GET /v1beta/interactions/{id}` 读取已完成的交互，或在下一次创建请求中以 `previous_interaction_id` 传入返回的 `id` 续接同一模型。`DELETE /v1beta/interactions/{id}` 删除已保存的交互。`store: false` 只返回本次结果。创建沿用当前模型的计费和 Token 调整，读取和删除不计生成费用。后台任务、流式断点续传、多媒体和托管工具暂未开放。
+文本请求可声明由客户端执行的 `function` 工具。加上 `stream: true` 可通过 SSE 接收增量，并从 `interaction.completed` 获取最终用量。用创建时的 Key 调用 `GET /v1beta/interactions/{id}` 读取已完成的交互，或在下一次创建请求中以 `previous_interaction_id` 传入返回的 `id` 续接同一模型。`DELETE /v1beta/interactions/{id}` 删除已保存的交互。`store: false` 只返回本次结果。创建沿用当前模型的计费和 Token 调整，读取和删除不计生成费用。后台任务、流式断点续传和多媒体输入暂未开放。
 
 使用 `GET /v1/files` 查看文件，`GET /v1/files/{id}` 查看元数据，`DELETE /v1/files/{id}` 提前删除。列表通过 `next_page` 继续分页。临时输入文件用于 Messages 附件，代码执行容器和产物下载需要独立的服务能力。
 

@@ -60,6 +60,11 @@ export type KeyProtocolCapability = {
     | 'web_search_preview'
     | 'file_search'
     | 'code_interpreter'
+    | 'code_execution'
+    | 'google_search'
+    | 'google_maps'
+    | 'image_generation'
+    | 'shell'
 }
 
 // ============================================================================

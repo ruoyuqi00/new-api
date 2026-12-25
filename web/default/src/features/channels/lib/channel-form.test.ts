@@ -169,13 +169,13 @@ describe('channel client output limit control', () => {
   })
 })
 
-test('persists token counting only for supported channel types and can turn it back off', () => {
+test('persists the optional token counter for OpenAI channels and can turn it back off', () => {
   const enabled = {
     ...CHANNEL_FORM_DEFAULT_VALUES,
-    type: 24,
-    name: 'Gemini count test',
+    type: 1,
+    name: 'OpenAI count test',
     key: 'test-key',
-    models: 'gemini-example-c',
+    models: 'gpt-example',
     native_token_count_enabled: true,
   }
   const payload = transformFormDataToCreatePayload(enabled)
@@ -193,12 +193,75 @@ test('persists token counting only for supported channel types and can turn it b
   )
   assert.equal(
     JSON.parse(String(disabled.settings)).native_token_count_enabled,
-    undefined
+    false
   )
   const unsupported = transformFormDataToCreatePayload({ ...enabled, type: 57 })
   assert.equal(
     JSON.parse(String(unsupported.channel.settings)).native_token_count_enabled,
     undefined
+  )
+})
+
+test('Gemini inherits native capabilities and saves channel-specific paid tools and shared stores', () => {
+  const form = {
+    ...CHANNEL_FORM_DEFAULT_VALUES,
+    type: 24,
+    name: 'Gemini',
+    key: 'test-key',
+    models: 'gemini-example-c',
+  }
+  const { channel } = transformFormDataToCreatePayload(form)
+  const settings = JSON.parse(String(channel.settings))
+  assert.equal(settings.native_token_count_enabled, undefined)
+  assert.equal(settings.gemini_interactions_enabled, undefined)
+  assert.equal(settings.gemini_google_search, false)
+  assert.equal(settings.gemini_google_maps, false)
+  const original = {
+    ...channel,
+    id: 49,
+    status: 1,
+    channel_info: { multi_key_mode: 'random' },
+    settings: JSON.stringify({
+      gemini_interactions_enabled: false,
+      native_token_count_enabled: false,
+      gemini_google_maps: true,
+      gemini_file_search_stores: ['fileSearchStores/team'],
+      future_flag: true,
+    }),
+  } as unknown as Channel
+  const edit = transformChannelToFormDefaults(original)
+  assert.equal(edit.gemini_google_maps, true)
+  assert.equal(edit.gemini_file_search_stores, 'fileSearchStores/team')
+  const updated = transformFormDataToUpdatePayload(
+    {
+      ...edit,
+      gemini_google_maps: false,
+      gemini_google_search: true,
+      gemini_file_search_stores: 'fileSearchStores/team, fileSearchStores/team',
+    },
+    original.id
+  )
+  const saved = JSON.parse(String(updated.settings))
+  assert.equal(saved.gemini_google_search, true)
+  assert.equal(saved.gemini_google_maps, false)
+  assert.deepEqual(saved.gemini_file_search_stores, ['fileSearchStores/team'])
+  assert.equal(saved.gemini_interactions_enabled, false)
+  assert.equal(saved.native_token_count_enabled, false)
+  assert.equal(saved.future_flag, true)
+  const other = transformFormDataToUpdatePayload(
+    { ...edit, type: 1 },
+    original.id
+  )
+  assert.equal(JSON.parse(String(other.settings)).gemini_google_maps, undefined)
+  const invalid = channelFormSchema.safeParse({
+    ...form,
+    gemini_file_search_stores: 'fileSearchStores/team/other',
+  })
+  assert.equal(invalid.success, false)
+  assert.ok(
+    invalid.error?.issues.some(
+      (issue) => issue.path[0] === 'gemini_file_search_stores'
+    )
   )
 })
 
@@ -332,4 +395,31 @@ describe('Claude cache multiplier channel form', () => {
       )
     }
   })
+})
+
+test('native defaults survive edits and paid Claude grants stay on Claude', () => {
+  const values = {
+    ...CHANNEL_FORM_DEFAULT_VALUES,
+    type: 14,
+    name: 'Claude',
+    key: 'local-fixture',
+    models: 'claude-test',
+    claude_hosted_tools: ['web_search'],
+  }
+  const { channel } = transformFormDataToCreatePayload(values)
+  const settings = JSON.parse(String(channel.settings))
+  assert.equal(settings.native_token_count_enabled, undefined)
+  assert.deepEqual(settings.claude_hosted_tools, ['web_search'])
+  const edit = transformChannelToFormDefaults({
+    ...channel,
+    id: 1,
+    channel_info: { multi_key_mode: 'random' },
+  } as unknown as Channel)
+  assert.deepEqual(edit.claude_hosted_tools, ['web_search'])
+  const gpt = transformFormDataToUpdatePayload({ ...edit, type: 1 }, 1)
+  assert.equal(JSON.parse(String(gpt.settings)).claude_hosted_tools, undefined)
+  assert.equal(
+    JSON.parse(String(gpt.setting)).responses_websocket_enabled,
+    undefined
+  )
 })

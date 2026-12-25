@@ -182,3 +182,18 @@ func IsOpenAITextModel(modelName string) bool {
 	}
 	return false
 }
+
+// IsGPTTextModel scopes native OpenAI defaults to text routes. Other vendors
+// also use OpenAI-compatible channels, including image and audio providers.
+func IsGPTTextModel(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if idx := strings.LastIndexByte(name, '/'); idx >= 0 {
+		name = name[idx+1:]
+	}
+	if strings.Contains(name, "image") || strings.Contains(name, "audio") || strings.Contains(name, "realtime") || strings.Contains(name, "tts") || strings.Contains(name, "transcribe") || IsOpenAIResponseCompactModel(name) {
+		return false
+	}
+	return strings.HasPrefix(name, "gpt-") || strings.HasPrefix(name, "chatgpt-") ||
+		strings.HasPrefix(name, "codex") || name == "o1" || name == "o3" || name == "o4" ||
+		strings.HasPrefix(name, "o1-") || strings.HasPrefix(name, "o3-") || strings.HasPrefix(name, "o4-")
+}

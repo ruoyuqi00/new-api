@@ -34,6 +34,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 type Adaptor struct {
@@ -640,6 +641,30 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
+	// The distributor checks the original JSON. Recheck converted Chat bodies,
+	// overrides and alternative content types before sending a paid tool.
+	if requestBody != nil && info.ChannelType == constant.ChannelTypeOpenAI && common.IsGPTTextModel(info.OriginModelName) &&
+		(info.RelayMode == relayconstant.RelayModeChatCompletions || info.RelayMode == relayconstant.RelayModeResponses) &&
+		service.ResponsesHostedToolRoutingEnabled(common.GetContextKeyString(c, constant.ContextKeyUsingGroup)) &&
+		!common.GetContextKeyBool(c, constant.ContextKeyResponsesHostedToolRouting) {
+		data, body, err := relaycommon.InspectWireBody(requestBody)
+		if err != nil {
+			return nil, err
+		}
+		requestBody = body
+		var required, stores []string
+		if info.RelayMode == relayconstant.RelayModeResponses {
+			required, stores, err = relaycommon.ResponsesHostedToolRequirements(data)
+			if err != nil {
+				return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+			}
+		} else if gjson.GetBytes(data, "web_search_options").IsObject() {
+			required = []string{"web_search"}
+		}
+		if !info.ChannelOtherSettings.SupportsResponsesHostedTools(info.OriginModelName, required, stores) {
+			return nil, types.NewErrorWithStatusCode(errors.New("hosted tool is not enabled on this channel"), types.ErrorCodeInvalidRequest, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+	}
 	if info.RelayMode == relayconstant.RelayModeAudioTranscription ||
 		info.RelayMode == relayconstant.RelayModeAudioTranslation ||
 		(info.RelayMode == relayconstant.RelayModeImagesEdits && !isJSONRequest(c)) {

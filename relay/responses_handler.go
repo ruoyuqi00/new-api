@@ -26,7 +26,7 @@ import (
 func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
 	socketSession := relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context())
-	if socketSession != nil && (!info.ChannelSetting.ResponsesWebSocketEnabled || info.ApiType != appconstant.APITypeOpenAI) {
+	if socketSession != nil && (!info.ChannelSetting.AllowsResponsesWebSocket(info.OriginModelName) || info.ApiType != appconstant.APITypeOpenAI) {
 		return types.NewErrorWithStatusCode(fmt.Errorf("Responses WebSocket is not enabled for this channel"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	if info.RelayMode == relayconstant.RelayModeResponsesCompact {

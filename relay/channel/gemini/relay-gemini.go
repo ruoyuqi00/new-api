@@ -374,17 +374,20 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 		codeExecution := false
 		urlContext := false
 		for _, tool := range textRequest.Tools {
-			if tool.Function.Name == "googleSearch" {
-				googleSearch = true
-				continue
-			}
-			if tool.Function.Name == "codeExecution" {
-				codeExecution = true
-				continue
-			}
-			if tool.Function.Name == "urlContext" {
-				urlContext = true
-				continue
+			// Legacy shorthand uses only a name. A declared client function
+			// with its own schema must never become a paid provider tool.
+			if tool.Function.Parameters == nil && tool.Function.Description == "" {
+				switch tool.Function.Name {
+				case "googleSearch":
+					googleSearch = true
+					continue
+				case "codeExecution":
+					codeExecution = true
+					continue
+				case "urlContext":
+					urlContext = true
+					continue
+				}
 			}
 			// Clean the parameters before appending
 			cleanedParams := cleanFunctionParameters(tool.Function.Parameters)
@@ -423,6 +426,28 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 		}
 	}
 
+	if native := gjson.GetBytes(textRequest.ExtraBody, "google.tools"); native.Exists() {
+		if !native.IsArray() {
+			return nil, types.NewErrorWithStatusCode(errors.New("extra_body.google.tools must be an array"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+		var declarations []json.RawMessage
+		if len(geminiRequest.Tools) != 0 {
+			if err := common.Unmarshal(geminiRequest.Tools, &declarations); err != nil {
+				return nil, err
+			}
+		}
+		for _, tool := range native.Array() {
+			declarations = append(declarations, json.RawMessage(tool.Raw))
+		}
+		if len(declarations) != 0 {
+			tools, err := common.Marshal(declarations)
+			if err != nil {
+				return nil, err
+			}
+			geminiRequest.Tools = tools
+		}
+	}
+
 	if textRequest.ResponseFormat != nil && (textRequest.ResponseFormat.Type == "json_schema" || textRequest.ResponseFormat.Type == "json_object") {
 		geminiRequest.GenerationConfig.ResponseMimeType = "application/json"
 
@@ -435,8 +460,9 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 			}
 		}
 	}
-	tool_call_ids := make(map[string]string)
-	preserveFunctionCallIDs := info.RelayFormat == types.RelayFormatOpenAIResponses && info.ChannelOtherSettings.GeminiResponsesStrictTools
+	toolCallNames := make(map[string]string)
+	upstreamToolCallIDs := make(map[string]string)
+	preserveFunctionCallIDs := info.RelayFormat == types.RelayFormatOpenAIResponses && info.ChannelOtherSettings.StrictGeminiTools()
 	var system_content []string
 	//shouldAddDummyModelMessage := false
 	for _, message := range textRequest.Messages {
@@ -453,28 +479,27 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 			name := ""
 			if message.Name != nil {
 				name = *message.Name
-			} else if val, exists := tool_call_ids[message.ToolCallId]; exists {
+			} else if val, exists := toolCallNames[message.ToolCallId]; exists {
 				name = val
 			}
-			if preserveFunctionCallIDs && (message.ToolCallId == "" || name == "") {
+			if name == "" || (preserveFunctionCallIDs && message.ToolCallId == "") {
 				return nil, types.NewErrorWithStatusCode(
-					errors.New("Responses function output requires its preceding function_call when converting to Gemini"),
+					errors.New("Gemini function output requires a function name or its preceding function_call"),
 					types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry(),
 				)
 			}
-			var contentMap map[string]interface{}
+			var contentMap map[string]json.RawMessage
 			contentStr := message.StringContent()
-
-			// 1. 尝试解析为 JSON 对象
-			if err := json.Unmarshal([]byte(contentStr), &contentMap); err != nil {
-				// 2. 如果失败，尝试解析为 JSON 数组
-				var contentSlice []interface{}
-				if err := json.Unmarshal([]byte(contentStr), &contentSlice); err == nil {
-					// 如果是数组，包装成对象
-					contentMap = map[string]interface{}{"result": contentSlice}
+			if err := common.UnmarshalJsonStr(contentStr, &contentMap); err != nil || contentMap == nil {
+				var contentSlice []json.RawMessage
+				if err := common.UnmarshalJsonStr(contentStr, &contentSlice); err == nil && contentSlice != nil {
+					contentMap = map[string]json.RawMessage{"result": json.RawMessage(contentStr)}
 				} else {
-					// 3. 如果再次失败，作为纯文本处理
-					contentMap = map[string]interface{}{"content": contentStr}
+					content, err := common.Marshal(contentStr)
+					if err != nil {
+						return nil, err
+					}
+					contentMap = map[string]json.RawMessage{"content": content}
 				}
 			}
 
@@ -482,8 +507,8 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 				Name:     name,
 				Response: contentMap,
 			}
-			if preserveFunctionCallIDs && message.ToolCallId != "" {
-				callID, err := common.Marshal(message.ToolCallId)
+			if upstreamID := upstreamToolCallIDs[message.ToolCallId]; upstreamID != "" {
+				callID, err := common.Marshal(upstreamID)
 				if err != nil {
 					return nil, err
 				}
@@ -506,10 +531,14 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 			// message.Role = "model"
 			// isToolCall = true
 			for _, call := range message.ParseToolCalls() {
-				args := map[string]interface{}{}
+				args := json.RawMessage(`{}`)
 				if call.Function.Arguments != "" {
-					if json.Unmarshal([]byte(call.Function.Arguments), &args) != nil {
-						return nil, fmt.Errorf("invalid arguments for function %s, args: %s", call.Function.Name, call.Function.Arguments)
+					var fields map[string]json.RawMessage
+					if err := common.UnmarshalJsonStr(call.Function.Arguments, &fields); err != nil {
+						return nil, fmt.Errorf("invalid JSON object arguments for function %q", call.Function.Name)
+					}
+					if fields != nil {
+						args = json.RawMessage(call.Function.Arguments)
 					}
 				}
 				toolCall := dto.GeminiPart{
@@ -521,12 +550,23 @@ func CovertOpenAI2Gemini(c *gin.Context, textRequest dto.GeneralOpenAIRequest, i
 				if preserveFunctionCallIDs {
 					toolCall.FunctionCall.ID = call.ID
 				}
-				if shouldAttachThoughtSignature && !signatureAttached && hasFunctionCallContent(toolCall.FunctionCall) && len(toolCall.ThoughtSignature) == 0 {
+				var extra geminiToolCallExtraContent
+				if raw := call.ExtraFields["extra_content"]; len(raw) != 0 && common.Unmarshal(raw, &extra) == nil {
+					if extra.Google.FunctionCallID != "" {
+						toolCall.FunctionCall.ID = extra.Google.FunctionCallID
+					}
+					if extra.Google.ThoughtSignature != "" {
+						toolCall.ThoughtSignature = json.RawMessage(strconv.Quote(extra.Google.ThoughtSignature))
+						signatureAttached = true
+					}
+				}
+				if shouldAttachThoughtSignature && !signatureAttached && hasFunctionCallContent(toolCall.FunctionCall) {
 					toolCall.ThoughtSignature = json.RawMessage(strconv.Quote(thoughtSignatureBypassValue))
 					signatureAttached = true
 				}
 				parts = append(parts, toolCall)
-				tool_call_ids[call.ID] = call.Function.Name
+				toolCallNames[call.ID] = call.Function.Name
+				upstreamToolCallIDs[call.ID] = toolCall.FunctionCall.ID
 			}
 		}
 
@@ -1093,23 +1133,39 @@ func unescapeMapOrSlice(data interface{}) interface{} {
 	return data
 }
 
-func getResponseToolCall(item *dto.GeminiPart, preserveCallID bool) *dto.ToolCallResponse {
-	var argsBytes []byte
-	var err error
-	// 移除 unescapeMapOrSlice 调用，直接使用 json.Marshal
-	// JSON 序列化/反序列化已经正确处理了转义字符
-	argsBytes, err = json.Marshal(item.FunctionCall.Arguments)
+type geminiToolCallExtraContent struct {
+	Google struct {
+		ThoughtSignature string `json:"thought_signature,omitempty"`
+		FunctionCallID   string `json:"function_call_id,omitempty"`
+	} `json:"google"`
+}
 
+func getResponseToolCall(item *dto.GeminiPart, preserveCallID bool) *dto.ToolCallResponse {
+	arguments := item.FunctionCall.Arguments
+	if arguments == nil {
+		arguments = json.RawMessage(`{}`)
+	}
+	argsBytes, err := common.Marshal(arguments)
 	if err != nil {
 		return nil
+	}
+	var extra geminiToolCallExtraContent
+	if len(item.ThoughtSignature) != 0 {
+		_ = common.Unmarshal(item.ThoughtSignature, &extra.Google.ThoughtSignature)
+	}
+	extra.Google.FunctionCallID = item.FunctionCall.ID
+	var extraContent json.RawMessage
+	if extra.Google.ThoughtSignature != "" || extra.Google.FunctionCallID != "" {
+		extraContent, _ = common.Marshal(extra)
 	}
 	callID := item.FunctionCall.ID
 	if !preserveCallID || callID == "" {
 		callID = fmt.Sprintf("call_%s", common.GetUUID())
 	}
 	return &dto.ToolCallResponse{
-		ID:   callID,
-		Type: "function",
+		ID:           callID,
+		Type:         "function",
+		ExtraContent: extraContent,
 		Function: dto.FunctionResponse{
 			Arguments: string(argsBytes),
 			Name:      item.FunctionCall.FunctionName,
@@ -1178,7 +1234,6 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse,
 		Created: common.GetTimestamp(),
 		Choices: make([]dto.OpenAITextResponseChoice, 0, len(response.Candidates)),
 	}
-	isToolCall := false
 	for _, candidate := range response.Candidates {
 		choice := dto.OpenAITextResponseChoice{
 			Index: int(candidate.Index),
@@ -1262,7 +1317,6 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse,
 			}
 			if len(toolCalls) > 0 {
 				choice.Message.SetToolCalls(toolCalls)
-				isToolCall = true
 			}
 			choice.Message.SetStringContent(content.String())
 
@@ -1295,7 +1349,7 @@ func responseGeminiChat2OpenAI(c *gin.Context, response *dto.GeminiChatResponse,
 				choice.FinishReason = constant.FinishReasonContentFilter
 			}
 		}
-		if isToolCall {
+		if len(choice.Message.ToolCalls) != 0 && choice.FinishReason == constant.FinishReasonStop {
 			choice.FinishReason = constant.FinishReasonToolCalls
 		}
 
@@ -1337,7 +1391,6 @@ func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse, pre
 			}
 			appended++
 		}
-		isTools := false
 		isThought := false
 		if candidate.FinishReason != nil {
 			// Map Gemini FinishReason to OpenAI finish_reason
@@ -1382,7 +1435,6 @@ func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse, pre
 					content.WriteByte(')')
 				}
 			} else if part.FunctionCall != nil {
-				isTools = true
 				if call := getResponseToolCall(&part, preserveCallID); call != nil {
 					call.SetIndex(len(choice.Delta.ToolCalls))
 					choice.Delta.ToolCalls = append(choice.Delta.ToolCalls, *call)
@@ -1417,9 +1469,6 @@ func streamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse, pre
 			choice.Delta.SetReasoningContent(content.String())
 		} else {
 			choice.Delta.SetContentString(content.String())
-		}
-		if isTools {
-			choice.FinishReason = &constant.FinishReasonToolCalls
 		}
 		choices = append(choices, choice)
 	}
@@ -1555,7 +1604,7 @@ func GeminiChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *
 		if info.SendResponseCount == 0 {
 			// send first response
 			emptyResponse := helper.GenerateStartEmptyResponse(id, createAt, info.UpstreamModelName, nil)
-			if response.IsToolCall() {
+			if response.IsToolCall() && info.RelayFormat == types.RelayFormatClaude {
 				if len(emptyResponse.Choices) > 0 && len(response.Choices) > 0 {
 					toolCalls := response.Choices[0].Delta.ToolCalls
 					copiedToolCalls := make([]dto.ToolCallResponse, len(toolCalls))

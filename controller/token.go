@@ -150,6 +150,7 @@ func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 	modelLimits := token.GetModelLimitsMap()
 	seen := make(map[endpoint]struct{})
 	advertiseTools := includeProtocols && service.ResponsesHostedToolRoutingEnabled(group)
+	advertiseGPTFiles := includeProtocols && service.RelayInputFilesEnabledForGroup(group, false)
 	advertiseClaudeFiles := includeProtocols && service.RelayInputFilesEnabledForGroup(group, true)
 	settingsByChannel := make(map[int]dto.ChannelOtherSettings)
 	requestSettingsByChannel := make(map[int]dto.ChannelSettings)
@@ -200,17 +201,17 @@ func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 							}
 							requestSettingsByChannel[ability.ChannelId] = settings
 						}
-						if settings.ResponsesWebSocketEnabled {
+						if settings.AllowsResponsesWebSocket(ability.Model) {
 							seen[endpoint{Model: ability.Model, Path: info.Path, Method: http.MethodGet, Transport: "websocket"}] = struct{}{}
 						}
 					}
 				}
 			}
-			if advertiseClaudeFiles && ability.ChannelType == constant.ChannelTypeAnthropic {
+			if (advertiseClaudeFiles && ability.ChannelType == constant.ChannelTypeAnthropic) || (advertiseGPTFiles && ability.ChannelType == constant.ChannelTypeOpenAI && common.IsGPTTextModel(ability.Model)) {
 				seen[endpoint{Model: ability.Model, Path: "/v1/files", Method: http.MethodPost}] = struct{}{}
 			}
 		}
-		if !advertiseTools || ability.ChannelType != constant.ChannelTypeOpenAI {
+		if ability.ChannelType != constant.ChannelTypeOpenAI && ability.ChannelType != constant.ChannelTypeAnthropic && ability.ChannelType != constant.ChannelTypeGemini {
 			continue
 		}
 		settings, loaded := settingsByChannel[ability.ChannelId]
@@ -220,7 +221,33 @@ func getTokenProtocolCapabilities(c *gin.Context, includeProtocols bool) {
 			}
 			settingsByChannel[ability.ChannelId] = settings
 		}
-		for _, tool := range []string{dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch, dto.BuildInToolCodeInterpreter} {
+		if ability.ChannelType == constant.ChannelTypeAnthropic {
+			for _, tool := range []string{"web_search", "code_execution"} {
+				if slices.Contains(settings.ClaudeHostedTools, tool) {
+					seen[endpoint{Model: ability.Model, Path: "/v1/messages", Tool: tool}] = struct{}{}
+				}
+			}
+			continue
+		}
+		if ability.ChannelType == constant.ChannelTypeGemini {
+			if slices.Contains(geminiGenerationMethods(ability), "generateContent") {
+				path := "/v1beta/models/" + url.PathEscape(ability.Model) + ":generateContent"
+				if settings.GeminiGoogleSearch {
+					seen[endpoint{Model: ability.Model, Path: path, Tool: "google_search"}] = struct{}{}
+				}
+				if settings.GeminiGoogleMaps {
+					seen[endpoint{Model: ability.Model, Path: path, Tool: "google_maps"}] = struct{}{}
+				}
+				if len(settings.GeminiFileSearchStores) > 0 {
+					seen[endpoint{Model: ability.Model, Path: path, Tool: "file_search"}] = struct{}{}
+				}
+			}
+			continue
+		}
+		if !advertiseTools {
+			continue
+		}
+		for _, tool := range []string{dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch, dto.BuildInToolCodeInterpreter, "image_generation", "shell"} {
 			if tool == dto.BuildInToolCodeInterpreter && operation_setting.GetToolPriceForModel(tool, ability.Model) <= 0 {
 				continue
 			}

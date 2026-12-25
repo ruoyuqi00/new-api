@@ -283,8 +283,9 @@ const SENSITIVE_FORM_FIELDS = [
   'pass_through_body_enabled',
   'responses_websocket_enabled',
   'native_token_count_enabled',
-  'gemini_responses_strict_tools',
-  'gemini_interactions_enabled',
+  'gemini_google_search',
+  'gemini_google_maps',
+  'gemini_file_search_stores',
   'responses_hosted_tools',
   'responses_hosted_tool_models',
   'responses_file_search_store_ids',
@@ -351,8 +352,9 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.pass_through_body_enabled ||
     values.responses_websocket_enabled ||
     values.native_token_count_enabled ||
-    values.gemini_responses_strict_tools ||
-    values.gemini_interactions_enabled ||
+    values.gemini_google_search ||
+    values.gemini_google_maps ||
+    values.gemini_file_search_stores?.trim() ||
     values.responses_hosted_tools?.length ||
     values.system_prompt_override ||
     values.ignore_client_max_output_tokens ||
@@ -719,6 +721,9 @@ export function ChannelMutateDrawer({
   const currentGroups = form.watch('group')
   const currentType = form.watch('type')
   const currentResponsesHostedTools = form.watch('responses_hosted_tools')
+  const geminiSearch = form.watch('gemini_google_search')
+  const geminiMaps = form.watch('gemini_google_maps')
+  const geminiStores = form.watch('gemini_file_search_stores')
   const currentStatus = form.watch('status')
   const currentBaseUrl = form.watch('base_url')
   const currentKey = form.watch('key')
@@ -959,6 +964,8 @@ export function ChannelMutateDrawer({
     hasConfiguredOverrideValue(currentHeaderOverride)
   )
   const extraSettingsConfigured = Boolean(
+    (currentType === 24 &&
+      (geminiSearch || geminiMaps || geminiStores?.trim())) ||
     currentForceFormat ||
     currentThinkingToContent ||
     currentPassThroughBodyEnabled ||
@@ -4104,7 +4111,7 @@ export function ChannelMutateDrawer({
                                       </FormLabel>
                                       <FormDescription>
                                         {t(
-                                          'Select tools verified on this upstream. Capability routing applies only to enabled groups.'
+                                          'Select supported tools that may cost extra. Shell permissions apply only to hosted containers. Local shell and Responses WebSocket use native defaults.'
                                         )}
                                       </FormDescription>
                                       <FormControl>
@@ -4125,6 +4132,14 @@ export function ChannelMutateDrawer({
                                             {
                                               value: 'code_interpreter',
                                               label: 'code_interpreter',
+                                            },
+                                            {
+                                              value: 'image_generation',
+                                              label: 'image_generation',
+                                            },
+                                            {
+                                              value: 'shell',
+                                              label: 'shell (container_auto)',
                                             },
                                           ]}
                                           selected={field.value ?? []}
@@ -4294,113 +4309,129 @@ export function ChannelMutateDrawer({
                                   </FormItem>
                                 )}
                               />
-                              {currentType === 1 && (
-                                <FormField
-                                  control={form.control}
-                                  name='responses_websocket_enabled'
-                                  render={({ field }) => (
-                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
-                                      <div className='space-y-0.5'>
-                                        <FormLabel>
-                                          {t('Responses WebSocket passthrough')}
-                                        </FormLabel>
-                                        <FormDescription>
-                                          {t(
-                                            'Allow persistent Responses WebSocket connections. The upstream must support WebSocket mode. Each response is billed separately.'
-                                          )}
-                                        </FormDescription>
-                                      </div>
-                                      <FormControl>
-                                        <Switch
-                                          checked={field.value}
-                                          onCheckedChange={field.onChange}
-                                        />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
-                              )}
                               {NATIVE_TOKEN_COUNT_CHANNEL_TYPES.includes(
                                 currentType
                               ) && (
+                                <p className='text-muted-foreground px-4 py-3 text-xs leading-relaxed'>
+                                  {t(
+                                    'Function calls, native token counting and file inputs are available by default on supported models. Explicit restrictions still apply.'
+                                  )}
+                                </p>
+                              )}
+                              {currentType === 14 && (
                                 <FormField
                                   control={form.control}
-                                  name='native_token_count_enabled'
+                                  name='claude_hosted_tools'
                                   render={({ field }) => (
-                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
-                                      <div className='space-y-0.5'>
-                                        <FormLabel>
-                                          {t('Native token counting')}
-                                        </FormLabel>
-                                        <FormDescription>
-                                          {t(
-                                            'Native token counting requires a verified upstream endpoint. For a trial, use a channel assigned only to a test group.'
-                                          )}
-                                        </FormDescription>
-                                      </div>
+                                    <FormItem className='min-w-0 space-y-2 px-4 py-3'>
+                                      <FormLabel>
+                                        {t('Claude hosted tools')}
+                                      </FormLabel>
+                                      <FormDescription>
+                                        {t(
+                                          'Web search and code execution may cost extra. Web fetch and tool search need no extra permission.'
+                                        )}
+                                      </FormDescription>
                                       <FormControl>
-                                        <Switch
-                                          checked={field.value}
-                                          onCheckedChange={field.onChange}
+                                        <MultiSelect
+                                          options={[
+                                            {
+                                              value: 'web_search',
+                                              label: 'web_search',
+                                            },
+                                            {
+                                              value: 'code_execution',
+                                              label: 'code_execution',
+                                            },
+                                          ]}
+                                          selected={field.value ?? []}
+                                          onChange={field.onChange}
+                                          placeholder={t('Select tools')}
+                                          disabled={sensitiveLocked}
                                         />
                                       </FormControl>
+                                      <FormMessage />
                                     </FormItem>
                                   )}
                                 />
                               )}
                               {currentType === 24 && (
-                                <FormField
-                                  control={form.control}
-                                  name='gemini_interactions_enabled'
-                                  render={({ field }) => (
-                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
-                                      <div className='space-y-0.5'>
+                                <fieldset className='min-w-0 space-y-3 px-4 py-3'>
+                                  <legend className='text-sm font-medium'>
+                                    {t('Gemini tools')}
+                                  </legend>
+                                  <p className='text-muted-foreground text-xs leading-relaxed'>
+                                    {t(
+                                      'Function calls, token counting, Interactions, URL context and code execution are enabled by default where supported. Model usage is billed as usual.'
+                                    )}
+                                  </p>
+                                  <div className='divide-border bg-muted/30 divide-y rounded-lg border'>
+                                    {(
+                                      [
+                                        {
+                                          name: 'gemini_google_search',
+                                          label: t('Google Search'),
+                                        },
+                                        {
+                                          name: 'gemini_google_maps',
+                                          label: t('Google Maps'),
+                                        },
+                                      ] as const
+                                    ).map((tool) => (
+                                      <FormField
+                                        key={tool.name}
+                                        control={form.control}
+                                        name={tool.name}
+                                        render={({ field }) => (
+                                          <FormItem className='flex items-center justify-between gap-4 space-y-0 px-3 py-2.5'>
+                                            <FormLabel>{tool.label}</FormLabel>
+                                            <FormControl>
+                                              <Switch
+                                                checked={field.value ?? false}
+                                                disabled={
+                                                  sensitiveLocked ||
+                                                  isSubmitting
+                                                }
+                                                onCheckedChange={field.onChange}
+                                              />
+                                            </FormControl>
+                                          </FormItem>
+                                        )}
+                                      />
+                                    ))}
+                                  </div>
+                                  <p className='text-muted-foreground text-xs leading-relaxed'>
+                                    {t(
+                                      'Search and Maps may incur additional upstream fees. Enable each tool only for channels that support it.'
+                                    )}
+                                  </p>
+                                  <FormField
+                                    control={form.control}
+                                    name='gemini_file_search_stores'
+                                    render={({ field }) => (
+                                      <FormItem>
                                         <FormLabel>
-                                          {t('Gemini Interactions')}
+                                          {t(
+                                            'Shared Gemini file search stores'
+                                          )}
                                         </FormLabel>
+                                        <FormControl>
+                                          <Input
+                                            {...field}
+                                            value={field.value ?? ''}
+                                            placeholder='fileSearchStores/example'
+                                          />
+                                        </FormControl>
                                         <FormDescription>
                                           {t(
-                                            'Enable text and streaming through the Gemini Interactions API on this channel.'
+                                            'Enter comma-separated store names shared with all keys using this channel. Leave blank to deny file search.'
                                           )}
                                         </FormDescription>
-                                      </div>
-                                      <FormControl>
-                                        <Switch
-                                          checked={field.value}
-                                          onCheckedChange={field.onChange}
-                                        />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
-                              )}
-                              {currentType === 24 && (
-                                <FormField
-                                  control={form.control}
-                                  name='gemini_responses_strict_tools'
-                                  render={({ field }) => (
-                                    <FormItem className='flex items-center justify-between gap-4 px-4 py-3'>
-                                      <div className='space-y-0.5'>
-                                        <FormLabel>
-                                          {t(
-                                            'Strict Responses tool conversion'
-                                          )}
-                                        </FormLabel>
-                                        <FormDescription>
-                                          {t(
-                                            'When converting Responses to Gemini, keep function call IDs and return an error for unsupported tool types.'
-                                          )}
-                                        </FormDescription>
-                                      </div>
-                                      <FormControl>
-                                        <Switch
-                                          checked={field.value}
-                                          onCheckedChange={field.onChange}
-                                        />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
+                                        <FormMessage />
+                                      </FormItem>
+                                    )}
+                                  />
+                                </fieldset>
                               )}
                             </div>
 

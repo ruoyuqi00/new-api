@@ -1,6 +1,7 @@
 package relayconvert
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -158,12 +159,13 @@ type ChatToResponsesStreamState struct {
 }
 
 type chatToResponsesStreamTool struct {
-	ChatIndex   int
-	OutputIndex int
-	ID          string
-	Name        string
-	Arguments   strings.Builder
-	Done        bool
+	ChatIndex    int
+	OutputIndex  int
+	ID           string
+	Name         string
+	Arguments    strings.Builder
+	ExtraContent json.RawMessage
+	Done         bool
 }
 
 type chatToResponsesOutputRef struct {
@@ -320,10 +322,11 @@ func (s *ChatToResponsesStreamState) appendToolCallDelta(toolCall dto.ToolCallRe
 	events := make([]ChatToResponsesStreamEvent, 0, 2)
 	if tool == nil {
 		tool = &chatToResponsesStreamTool{
-			ChatIndex:   chatIndex,
-			OutputIndex: s.nextIndex("tool", chatIndex),
-			ID:          strings.TrimSpace(toolCall.ID),
-			Name:        strings.TrimSpace(toolCall.Function.Name),
+			ChatIndex:    chatIndex,
+			OutputIndex:  s.nextIndex("tool", chatIndex),
+			ID:           strings.TrimSpace(toolCall.ID),
+			Name:         strings.TrimSpace(toolCall.Function.Name),
+			ExtraContent: toolCall.ExtraContent,
 		}
 		if tool.ID == "" {
 			tool.ID = fmt.Sprintf("%s_call_%d", s.ID, chatIndex)
@@ -334,12 +337,13 @@ func (s *ChatToResponsesStreamState) appendToolCallDelta(toolCall dto.ToolCallRe
 			OutputIndex: intPtr(tool.OutputIndex),
 			ItemID:      tool.ID,
 			Item: &dto.ResponsesOutput{
-				Type:      responsesOutputTypeFunctionCall,
-				ID:        tool.ID,
-				Status:    "in_progress",
-				CallId:    tool.ID,
-				Name:      tool.Name,
-				Arguments: []byte(`""`),
+				Type:         responsesOutputTypeFunctionCall,
+				ID:           tool.ID,
+				Status:       "in_progress",
+				CallId:       tool.ID,
+				Name:         tool.Name,
+				Arguments:    []byte(`""`),
+				ExtraContent: tool.ExtraContent,
 			},
 		}))
 	}
@@ -348,6 +352,9 @@ func (s *ChatToResponsesStreamState) appendToolCallDelta(toolCall dto.ToolCallRe
 	}
 	if strings.TrimSpace(toolCall.Function.Name) != "" {
 		tool.Name = strings.TrimSpace(toolCall.Function.Name)
+	}
+	if len(toolCall.ExtraContent) != 0 {
+		tool.ExtraContent = toolCall.ExtraContent
 	}
 	if toolCall.Function.Arguments != "" {
 		tool.Arguments.WriteString(toolCall.Function.Arguments)
@@ -527,12 +534,13 @@ func (s *ChatToResponsesStreamState) reasoningOutput(status string) *dto.Respons
 
 func (s *ChatToResponsesStreamState) toolOutput(tool *chatToResponsesStreamTool, status string) *dto.ResponsesOutput {
 	return &dto.ResponsesOutput{
-		Type:      responsesOutputTypeFunctionCall,
-		ID:        tool.ID,
-		Status:    status,
-		CallId:    tool.ID,
-		Name:      tool.Name,
-		Arguments: chatArgumentsRawMessage(tool.Arguments.String()),
+		Type:         responsesOutputTypeFunctionCall,
+		ID:           tool.ID,
+		Status:       status,
+		CallId:       tool.ID,
+		Name:         tool.Name,
+		Arguments:    chatArgumentsRawMessage(tool.Arguments.String()),
+		ExtraContent: tool.ExtraContent,
 	}
 }
 
@@ -550,12 +558,13 @@ func chatToolCallToResponsesOutput(toolCall dto.ToolCallRequest, responseID stri
 	}
 	if toolCall.Type == "" || toolCall.Type == "function" {
 		return dto.ResponsesOutput{
-			Type:      responsesOutputTypeFunctionCall,
-			ID:        callID,
-			Status:    status,
-			CallId:    callID,
-			Name:      toolCall.Function.Name,
-			Arguments: chatArgumentsRawMessage(toolCall.Function.Arguments),
+			Type:         responsesOutputTypeFunctionCall,
+			ID:           callID,
+			Status:       status,
+			CallId:       callID,
+			Name:         toolCall.Function.Name,
+			Arguments:    chatArgumentsRawMessage(toolCall.Function.Arguments),
+			ExtraContent: toolCall.ExtraFields["extra_content"],
 		}, nil
 	}
 	return dto.ResponsesOutput{

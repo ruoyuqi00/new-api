@@ -122,6 +122,20 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
+	if requestBody != nil && info.RequestURLPath != "/v1/messages/count_tokens" {
+		data, body, err := relaycommon.InspectWireBody(requestBody)
+		if err != nil {
+			return nil, err
+		}
+		requestBody = body
+		required, err := relaycommon.ClaudeHostedToolRequirements(data)
+		if err != nil {
+			return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+		if !info.ChannelOtherSettings.AllowsClaudeHostedTools(required) {
+			return nil, types.NewErrorWithStatusCode(errors.New("Claude hosted tool is not enabled on this channel"), types.ErrorCodeInvalidRequest, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+	}
 	return channel.DoApiRequest(a, c, info, requestBody)
 }
 

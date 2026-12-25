@@ -54,7 +54,9 @@ export function buildProtocolExample(
       return [
         `curl ${quoteBash(origin + path)}`,
         '  -H "Authorization: Bearer $YUCORE_API_KEY"',
-        '  -H "anthropic-version: 2023-06-01"',
+        /(^|\/)(gpt-|chatgpt-|codex|o[134](?:-|$))/i.test(model)
+          ? '  -F "purpose=user_data"'
+          : '  -H "anthropic-version: 2023-06-01"',
         '  -F "file=@report.pdf"',
       ].join(' \\\n')
     }
@@ -113,8 +115,77 @@ export function buildTokenCountExample(
 export function buildResponsesToolExample(
   baseURL: string,
   model: string,
-  tool: 'web_search' | 'web_search_preview' | 'file_search' | 'code_interpreter'
+  tool:
+    | 'web_search'
+    | 'web_search_preview'
+    | 'file_search'
+    | 'code_interpreter'
+    | 'image_generation'
+    | 'shell'
+    | 'code_execution'
+    | 'google_search'
+    | 'google_maps',
+  path = '/v1/responses'
 ): string {
+  if (path === '/v1/messages') {
+    const code = tool === 'code_execution'
+    return buildExample(
+      baseURL,
+      path,
+      {
+        model,
+        max_tokens: 1024,
+        messages: [
+          {
+            role: 'user',
+            content: code
+              ? 'Calculate 12345 squared in Python'
+              : 'Search for public information about the Moon',
+          },
+        ],
+        tools: [
+          {
+            type: code ? 'code_execution_20250825' : 'web_search_20250305',
+            name: tool,
+          },
+        ],
+      },
+      ['  -H "anthropic-version: 2023-06-01"']
+    )
+  }
+  if (path.endsWith(':generateContent')) {
+    let declaration: object
+    if (tool === 'google_search') {
+      declaration = { googleSearch: {} }
+    } else if (tool === 'google_maps') {
+      declaration = { googleMaps: {} }
+    } else {
+      declaration = {
+        fileSearch: { fileSearchStoreNames: ['fileSearchStores/example'] },
+      }
+    }
+    return buildExample(baseURL, path, {
+      contents: [
+        { role: 'user', parts: [{ text: 'Find information about Paris' }] },
+      ],
+      tools: [declaration],
+    })
+  }
+  if (tool === 'shell') {
+    return buildExample(baseURL, path, {
+      model,
+      store: false,
+      input: 'Calculate 12345 squared',
+      tools: [{ type: tool, environment: { type: 'container_auto' } }],
+    })
+  }
+  if (tool === 'image_generation') {
+    return buildExample(baseURL, path, {
+      model,
+      input: 'Draw a mountain in ink',
+      tools: [{ type: tool }],
+    })
+  }
   if (tool === 'code_interpreter') {
     return buildExample(baseURL, '/v1/responses', {
       model,

@@ -390,7 +390,7 @@ func DoApiRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	}
 	applyHeaderOverrideToRequest(req, headerOverride)
 	if session := common.ResponsesWebSocketSessionFromContext(c.Request.Context()); session != nil {
-		if !info.ChannelSetting.ResponsesWebSocketEnabled {
+		if !info.ChannelSetting.AllowsResponsesWebSocket(info.OriginModelName) {
 			return nil, fmt.Errorf("Responses WebSocket is disabled for this channel")
 		}
 		req = req.WithContext(c.Request.Context())

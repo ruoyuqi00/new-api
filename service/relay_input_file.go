@@ -133,8 +133,21 @@ func RelayInputFilesEnabledForGroup(group string, claude bool) bool {
 	if claude {
 		setting = "CLAUDE_INPUT_FILE_GROUPS"
 	}
-	for _, entry := range strings.Split(common.GetEnvOrDefaultString(setting, ""), ",") {
-		if strings.TrimSpace(entry) == group {
+	return protocolGroupEnabled(setting, group)
+}
+
+// An explicit empty allowlist disables the feature. An omitted allowlist
+// inherits the protocol default and never bypasses token or file ownership.
+func protocolGroupEnabled(setting, group string) bool {
+	if group == "" {
+		return false
+	}
+	allowed, set := os.LookupEnv(setting)
+	if !set {
+		return true
+	}
+	for _, entry := range strings.Split(allowed, ",") {
+		if name := strings.TrimSpace(entry); name == group || name == "*" {
 			return true
 		}
 	}

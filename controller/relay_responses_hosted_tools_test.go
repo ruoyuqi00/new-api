@@ -41,6 +41,7 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 	both := makeChannel("web plus file", constant.ChannelTypeOpenAI, 1, "pilot", `{"responses_hosted_tools":["web_search","file_search"],"responses_hosted_tool_models":{"web_search":["responses-hosted-test"]},"responses_file_search_store_ids":["vs_shared"]}`)
 	makeChannel("outside group", constant.ChannelTypeOpenAI, 99, "private", `{"responses_hosted_tools":["web_search_preview"]}`)
 	code := makeChannel("code", constant.ChannelTypeOpenAI, 2, "pilot", `{"responses_hosted_tools":["code_interpreter"]}`)
+	extra := makeChannel("images and shell", constant.ChannelTypeOpenAI, 1, "pilot", `{"responses_hosted_tools":["image_generation","shell"]}`)
 	priceConfig, err := common.Marshal(operation_setting.GetToolPriceConfiguration().Overrides)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, operation_setting.LoadToolPricesFromJSONString(string(priceConfig))) })
@@ -66,6 +67,11 @@ func TestResponsesHostedToolsKeepSelectionWithinAuthorizedCapableChannels(t *tes
 			name, group, fields string
 			pin, code, channel  int
 		}{
+			{"local shell", "pilot", `,"tools":[{"type":"shell","environment":{"type":"local"}}],"tool_choice":{"type":"shell"}`, 0, 200, converter.Id},
+			{"hosted shell", "pilot", `,"input":"calculate","store":false,"tools":[{"type":"shell","environment":{"type":"container_auto"}}]`, 0, 200, extra.Id},
+			{"no remote container reuse", "pilot", `,"tools":[{"type":"shell","environment":{"type":"container_reference","container_id":"remote"}}]`, 0, 400, 0},
+			{"image generation", "pilot", `,"tools":[{"type":"image_generation"}]`, 0, 200, extra.Id},
+			{"image tool pin", "pilot", `,"tools":[{"type":"image_generation"}]`, webOnly.Id, 400, 0},
 			{"ordinary function", "pilot", `,"tools":[{"type":"function","name":"local"}]`, 0, 200, converter.Id},
 			{"preserves legacy routing", "legacy", `,"tools":[{"type":"file_search"}]`, 0, 200, converter.Id},
 			{"native web", "pilot", `,"tools":[{"type":"web_search"}]`, 0, 200, webOnly.Id},

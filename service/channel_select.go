@@ -3,12 +3,13 @@ package service
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/gin-gonic/gin"
 )
@@ -26,15 +27,7 @@ type RetryParam struct {
 }
 
 func ResponsesHostedToolRoutingEnabled(group string) bool {
-	if group == "" {
-		return false
-	}
-	for _, entry := range strings.Split(common.GetEnvOrDefaultString("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", ""), ",") {
-		if strings.TrimSpace(entry) == group {
-			return true
-		}
-	}
-	return false
+	return protocolGroupEnabled("RESPONSES_HOSTED_TOOL_ROUTING_GROUPS", group)
 }
 
 func (p *RetryParam) GetRetry() int {
@@ -113,9 +106,13 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 		}
 	}
 	var requiredTools, fileSearchStores []string
+	var claudeTools []string
+	var geminiTools dto.GeminiToolRequirements
 	requireNativeClaude := false
 	if p.Ctx != nil {
 		requiredTools = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyResponsesHostedTools)
+		claudeTools = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyClaudeHostedTools)
+		geminiTools, _ = common.GetContextKeyType[dto.GeminiToolRequirements](p.Ctx, constant.ContextKeyGeminiToolRequirements)
 		fileSearchStores = common.GetContextKeyStringSlice(p.Ctx, constant.ContextKeyResponsesFileSearchStores)
 		requireNativeClaude = RequiresNativeClaudeFiles(p.Ctx)
 	}
@@ -126,6 +123,9 @@ func (p *RetryParam) ChannelSelectionOptions() model.ChannelSelectionOptions {
 		ResponsesHostedTools:      requiredTools,
 		ResponsesFileSearchStores: fileSearchStores,
 		RequireNativeClaude:       requireNativeClaude,
+		ClaudeHostedTools:         claudeTools,
+		RequireResponsesSocket:    p.Ctx != nil && p.Ctx.Request != nil && relaycommon.ResponsesWebSocketSessionFromContext(p.Ctx.Request.Context()) != nil,
+		GeminiTools:               geminiTools,
 	}
 }
 

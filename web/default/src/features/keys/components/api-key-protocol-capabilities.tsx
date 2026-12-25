@@ -56,7 +56,7 @@ export function ApiKeyProtocolCapabilities({
   let request = ''
   if (entry) {
     request = entry.tool
-      ? buildResponsesToolExample(baseURL, entry.model, entry.tool)
+      ? buildResponsesToolExample(baseURL, entry.model, entry.tool, entry.path)
       : buildProtocolExample(
           baseURL,
           entry.model,

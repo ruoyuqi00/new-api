@@ -157,7 +157,7 @@
       "post": {
         "summary": "创建 Gemini Interaction",
         "tags": ["Gemini格式"],
-        "description": "用于已启用的 Gemini 模型。支持文本、客户端函数调用和 stream: true 的 SSE。请求使用平台模型名，支持 x-goog-api-key 或 Bearer Token。保存的交互可使用同一 Key 与 previous_interaction_id 续接。创建按模型规则扣费。",
+        "description": "Gemini 原生渠道默认开放文本交互、函数、网址上下文、代码执行和 SSE。搜索和地图需由渠道授权。文件检索只接受渠道已授权的库名。使用平台模型名和 x-goog-api-key 或 Bearer Token。使用同一 Key 与 previous_interaction_id 续接已保存的交互。创建按模型规则计费。",
         "security": [{ "BearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -172,7 +172,17 @@
                   "previous_interaction_id": { "type": "string" },
                   "store": { "type": "boolean" },
                   "stream": { "type": "boolean" },
-                  "tools": { "type": "array", "items": { "type": "object" } }
+                  "tools": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["type"],
+                      "properties": {
+                        "type": { "type": "string", "enum": ["function", "url_context", "code_execution", "google_search", "google_maps", "file_search"] },
+                        "file_search_store_names": { "type": "array", "items": { "type": "string", "example": "fileSearchStores/example" } }
+                      }
+                    }
+                  }
                 }
               },
               "example": { "model": "gemini-example-c", "input": "Hello", "store": true }
@@ -188,6 +198,7 @@
             }
           },
           "400": { "description": "不支持的请求模式或参数" },
+          "403": { "description": "绑定的渠道未授权该工具或检索库" },
           "503": { "description": "当前 Key 或模型暂不可用" }
         }
       }
@@ -1580,7 +1591,7 @@
       "post": {
         "summary": "预估 Gemini 输入 Token",
         "tags": ["Gemini格式"],
-        "description": "按 Key 分组选择已开启原生 Token 计数的 Gemini 渠道。contents 和 generateContentRequest 二选一。内层 model 如有填写，须与路径中的平台模型名一致。请使用内联内容。客户端可使用 x-goog-api-key 或 Bearer Token。",
+        "description": "Gemini 渠道默认开放原生 Token 计数，实际可用性取决于上游。contents 和 generateContentRequest 二选一。内层 model 如有填写，须与路径中的平台模型名一致。请使用内联内容。客户端可使用 x-goog-api-key 或 Bearer Token。",
         "security": [{ "BearerAuth": [] }],
         "parameters": [{ "name": "model", "in": "path", "required": true, "schema": { "type": "string" } }],
         "requestBody": {

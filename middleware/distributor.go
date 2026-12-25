@@ -48,6 +48,8 @@ func Distribute() func(c *gin.Context) {
 		}
 		requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
 		fileSearchStores := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesFileSearchStores)
+		claudeTools := common.GetContextKeyStringSlice(c, constant.ContextKeyClaudeHostedTools)
+		geminiTools, _ := common.GetContextKeyType[dto.GeminiToolRequirements](c, constant.ContextKeyGeminiToolRequirements)
 		imageRequirements, imageRequirementsErr := imageSelectionRequirementsForRequest(c.Request.URL.Path, modelRequest)
 		if imageRequirementsErr != nil {
 			abortWithOpenAiMessage(c, http.StatusBadRequest, imageRequirementsErr.Error(), types.ErrorCodeInvalidRequest)
@@ -77,6 +79,14 @@ func Distribute() func(c *gin.Context) {
 			}
 			if relayconstant.IsCustomGeminiModelAction(c.Request.URL.Path) && !channelSupportsRequestPath(channel, c.Request.URL.Path) {
 				abortWithOpenAiMessage(c, http.StatusBadRequest, "the selected channel does not support this Gemini model action", types.ErrorCodeInvalidRequest)
+				return
+			}
+			if !channel.SupportsClaudeHostedTools(claudeTools) {
+				abortWithOpenAiMessage(c, http.StatusForbidden, "Claude hosted tool is not enabled on the selected channel", types.ErrorCodeInvalidRequest)
+				return
+			}
+			if !channel.SupportsGeminiTools(geminiTools) {
+				abortWithOpenAiMessage(c, http.StatusForbidden, "Gemini tool or file search store is not enabled on the selected channel", types.ErrorCodeInvalidRequest)
 				return
 			}
 			if !channel.SupportsResponsesHostedTools(modelRequest.Model, requiredTools, fileSearchStores) {
@@ -149,7 +159,7 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					selectedByAffinity = true
-				} else if !tokenCountRequest {
+				} else if !tokenCountRequest && socketSession == nil {
 					channel, selectGroup = selectPromptRoutedChannel(c, modelRequest.Model, usingGroup, imageRequirements)
 					channelContextReady = channel != nil
 				}
@@ -160,7 +170,9 @@ func Distribute() func(c *gin.Context) {
 					preferred, err := model.CacheGetChannel(preferredChannelID)
 					if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled &&
 						channelSupportsRequestPath(preferred, c.Request.URL.Path) {
-						if !preferred.SupportsResponsesHostedTools(modelRequest.Model, requiredTools, fileSearchStores) ||
+						if (socketSession != nil && !preferred.SupportsResponsesSocket(modelRequest.Model)) ||
+							!preferred.SupportsClaudeHostedTools(claudeTools) || !preferred.SupportsGeminiTools(geminiTools) ||
+							!preferred.SupportsResponsesHostedTools(modelRequest.Model, requiredTools, fileSearchStores) ||
 							(imageRequirements != nil && !model.ChannelSupportsImageRequest(preferred, modelRequest.Model, *imageRequirements)) {
 							affinityRequestIncompatible = true
 						} else {
@@ -256,6 +268,14 @@ func Distribute() func(c *gin.Context) {
 							return
 						}
 						if channel == nil {
+							if len(claudeTools) > 0 && !poolFullSeen && !setupRejectedSeen {
+								abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no channel in this group allows the requested Claude hosted tools", types.ErrorCodeModelNotFound)
+								return
+							}
+							if geminiTools.Restricted() && !poolFullSeen && !setupRejectedSeen {
+								abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no available channel in this group allows the requested Gemini tools or file search stores", types.ErrorCodeModelNotFound)
+								return
+							}
 							if len(requiredTools) > 0 && !poolFullSeen && !setupRejectedSeen {
 								abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "no channel in the current group can serve the requested Responses tools for this model", types.ErrorCodeResponsesToolsUnavailable)
 								return
@@ -314,7 +334,7 @@ func Distribute() func(c *gin.Context) {
 			}
 		}
 		if relaycommon.ResponsesWebSocketSessionFromContext(c.Request.Context()) != nil && channel != nil &&
-			(!channel.GetSetting().ResponsesWebSocketEnabled || channel.Type != constant.ChannelTypeOpenAI) {
+			!channel.SupportsResponsesSocket(modelRequest.Model) {
 			service.ReleaseCurrentChannelPoolLease(c)
 			abortWithOpenAiMessage(c, http.StatusBadRequest, "Responses WebSocket is not enabled for this channel", types.ErrorCodeInvalidRequest)
 			return
@@ -341,7 +361,7 @@ func Distribute() func(c *gin.Context) {
 
 func responsesSocketPinnedChannel(c *gin.Context, channelID int, group, modelName string) (*model.Channel, string, error) {
 	channel, err := model.CacheGetChannel(channelID)
-	if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled || !channel.GetSetting().ResponsesWebSocketEnabled {
+	if err != nil || channel == nil || channel.Status != common.ChannelStatusEnabled || !channel.SupportsResponsesSocket(modelName) {
 		return nil, "", errors.New("Responses WebSocket channel is unavailable; reconnect")
 	}
 	requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
@@ -388,7 +408,9 @@ func channelSupportsRequestPath(channel *model.Channel, requestPath string) bool
 // - application/x-www-form-urlencoded
 // - multipart/form-data
 func getModelFromRequest(c *gin.Context) (*ModelRequest, error) {
-	if strings.HasPrefix(c.Request.Header.Get("Content-Type"), "application/json") {
+	contentType := c.ContentType()
+	path := c.Request.URL.Path
+	if contentType == "application/json" || (path == "/v1/responses" || path == "/v1/messages" || path == "/v1/chat/completions") && (contentType == "" || strings.HasSuffix(contentType, "+json")) {
 		modelRequest, err := getModelFromJSONBody(c)
 		if err != nil {
 			return nil, errors.New(i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))
@@ -416,7 +438,7 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	if !gjson.ValidBytes(requestBody) {
 		return nil, errors.New("invalid JSON request body")
 	}
-	if err := inspectResponsesHostedTools(c, requestBody); err != nil {
+	if err := inspectHostedTools(c, requestBody); err != nil {
 		return nil, err
 	}
 
@@ -424,6 +446,28 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	model, err := getJSONStringValue(values[0], "model")
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(strings.ToLower(model), "gemini") && (c.Request.URL.Path == "/v1/chat/completions" || c.Request.URL.Path == "/v1/responses") {
+		google := gjson.GetBytes(requestBody, "extra_body.google")
+		var required dto.GeminiToolRequirements
+		if google.Exists() && c.Request.URL.Path == "/v1/chat/completions" {
+			required, err = relaycommon.GeminiToolRequirements([]byte(google.Raw), false)
+			if err != nil {
+				return nil, err
+			}
+		}
+		for _, tool := range gjson.GetBytes(requestBody, "tools").Array() {
+			fn := tool.Get("function")
+			if c.Request.URL.Path == "/v1/responses" && tool.Get("type").Str == "function" {
+				fn = tool
+			}
+			if fn.Get("name").Str == "googleSearch" && !fn.Get("parameters").Exists() && fn.Get("description").Str == "" {
+				required.GoogleSearch = true
+			}
+		}
+		if required.Restricted() {
+			common.SetContextKey(c, constant.ContextKeyGeminiToolRequirements, required)
+		}
 	}
 	group, err := getJSONStringValue(values[1], "group")
 	if err != nil {
@@ -572,6 +616,25 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		// Gemini API 路径处理: /v1beta/models/gemini-2.0-flash:generateContent
 		relayMode := relayconstant.RelayModeGemini
 		modelName := extractModelNameFromGeminiPath(c.Request.URL.Path)
+		action := relayconstant.GeminiModelAction(c.Request.URL.Path)
+		if action == "generateContent" || action == "streamGenerateContent" {
+			storage, err := common.GetBodyStorage(c)
+			if err != nil {
+				return nil, false, err
+			}
+			body, err := storage.Bytes()
+			if err != nil {
+				return nil, false, err
+			}
+			required, err := relaycommon.GeminiToolRequirements(body, false)
+			if err != nil {
+				return nil, false, err
+			}
+			if required.Restricted() {
+				common.SetContextKey(c, constant.ContextKeyGeminiToolRequirements, required)
+			}
+			c.Request.Body = io.NopCloser(storage)
+		}
 		if modelName != "" {
 			modelRequest.Model = modelName
 		}

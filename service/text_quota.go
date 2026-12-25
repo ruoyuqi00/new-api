@@ -63,13 +63,14 @@ type textQuotaSummary struct {
 	AudioInputPrice            float64
 	ImageGenerationCallPrice   float64
 	ImageGenerationOnlyBilling bool
+	GeminiFixedOutput          bool
 	ToolCallSurchargeQuota     decimal.Decimal
 	ExecutedToolSurchargeQuota decimal.Decimal
 	ToolSurchargeItems         []ToolSurchargeItem
 }
 
 func (summary textQuotaSummary) hasBillableUsage() bool {
-	return summary.TotalTokens > 0 || !summary.ExecutedToolSurchargeQuota.IsZero() ||
+	return summary.GeminiFixedOutput || summary.TotalTokens > 0 || !summary.ExecutedToolSurchargeQuota.IsZero() ||
 		(summary.IsClaudeUsageSemantic && (summary.CacheTokens > 0 || cacheWriteTokensTotal(summary) > 0))
 }
 
@@ -226,6 +227,8 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		UsageSemantic:        usageSemanticFromUsage(relayInfo, usage),
 	}
 	summary.IsClaudeUsageSemantic = summary.UsageSemantic == "anthropic"
+	summary.GeminiFixedOutput = relayInfo.PriceData.UsePrice && relayInfo.GeminiStreamOutputSent &&
+		IsNativeGeminiTextSettlementRequest(ctx, relayInfo)
 
 	if usage == nil {
 		usage = &dto.Usage{
@@ -755,6 +758,9 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	unconfirmedClaudeMessagesUsage := !authoritativeUsage && claudeTextUsage
 	perCallExpression := relayInfo.TieredBillingSnapshot != nil &&
 		relayInfo.TieredBillingSnapshot.BillingMode == billingexpr.BillingModePerCallExpr
+	geminiFixedStream := !authoritativeUsage && relayInfo.IsStream && (relayInfo.PriceData.UsePrice || perCallExpression) &&
+		relayInfo.ChannelMeta != nil && relayInfo.ChannelType == constant.ChannelTypeGemini &&
+		IsNativeGeminiTextSettlementRequest(ctx, relayInfo)
 	if estimatedGPTTextUsage && relayInfo.GetEstimatePromptTokens() <= 0 &&
 		(originUsage == nil || originUsage.PromptTokens <= 0) && relayInfo.Request != nil {
 		if requestMeta := relayInfo.Request.GetTokenCountMeta(); requestMeta != nil {
@@ -789,6 +795,8 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		if unconfirmedClaudeMessagesUsage {
 			relayInfo.PreservePreConsumedQuota = false
 			extraContent = append(extraContent, "unconfirmed Claude Messages usage; pre-consumed quota refunded")
+		} else if geminiFixedStream {
+			extraContent = append(extraContent, "Gemini terminal usage unavailable; token counts are estimates")
 		} else {
 			extraContent = append(extraContent, "authoritative terminal usage unavailable; tokens estimated locally; estimated input treated as cache read")
 		}
@@ -865,7 +873,7 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	// A token reservation includes the requested maximum output budget, which
 	// cannot become actual consumption when an accepted stream loses usage.
 	// Fixed per-call billing still retains its agreed request price.
-	keepReservationForAcceptedDisconnect := perCallExpression && !unconfirmedClaudeMessagesUsage &&
+	keepReservationForAcceptedDisconnect := perCallExpression && !geminiFixedStream && !unconfirmedClaudeMessagesUsage &&
 		isFailedTextStreamRefundEligible(ctx, relayInfo) &&
 		shouldKeepReservationForAcceptedDisconnect(relayInfo, authoritativeUsage)
 	if keepReservationForAcceptedDisconnect {
@@ -897,6 +905,22 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	refundUnconfirmedFailedStream := !unconfirmedClaudeMessagesUsage && isFailedTextStreamRefundEligible(ctx, relayInfo) &&
 		shouldRefundUnconfirmedFailedStream(relayInfo, authoritativeUsage)
+	if geminiFixedStream {
+		// Native Gemini can lose the usage frame when a client closes the
+		// connection after receiving the answer. Keep the configured price
+		// only for a successful write, never for a local token estimate.
+		refundUnconfirmedFailedStream = !relayInfo.GeminiStreamOutputSent || relayInfo.GeminiStreamRejected
+		if status := relayInfo.StreamStatus; status != nil {
+			switch status.EndReason {
+			case relaycommon.StreamEndReasonDone, relaycommon.StreamEndReasonEOF, relaycommon.StreamEndReasonClientGone:
+			default:
+				refundUnconfirmedFailedStream = true
+			}
+		}
+		if !refundUnconfirmedFailedStream {
+			extraContent = append(extraContent, "Gemini output sent; settled once at the configured per-call price")
+		}
+	}
 	if refundUnconfirmedFailedStream {
 		summary.Quota = quotaFromDecimalSaturating(summary.ExecutedToolSurchargeQuota)
 		settledFromReservation = false
@@ -964,7 +988,10 @@ func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	if !authoritativeUsage {
 		other["usage_unconfirmed"] = true
 		other["usage_source"] = "estimated"
-		if estimatedGPTTextUsage {
+		if geminiFixedStream {
+			other["gemini_output_sent"] = relayInfo.GeminiStreamOutputSent
+			other["settled_per_call"] = !refundUnconfirmedFailedStream
+		} else if estimatedGPTTextUsage {
 			other["settled_from_estimate"] = true
 			other["estimated_cache_assumed"] = true
 		}

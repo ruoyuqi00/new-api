@@ -19,7 +19,7 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	fields := gjson.GetManyBytes(body, names...)
 	add := func(tool string) {
 		switch tool {
-		case dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch, dto.BuildInToolCodeInterpreter:
+		case dto.BuildInToolWebSearch, dto.BuildInToolWebSearchPreview, dto.BuildInToolFileSearch, dto.BuildInToolCodeInterpreter, "image_generation", "shell":
 			if !slices.Contains(required, tool) {
 				required = append(required, tool)
 			}
@@ -27,10 +27,27 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	}
 
 	for _, tool := range fields[0].Array() {
-		if err := ValidateResponsesFieldNames(tool, "type", "vector_store_ids", "container"); err != nil {
+		if err := ValidateResponsesFieldNames(tool, "type", "vector_store_ids", "container", "environment"); err != nil {
 			return nil, nil, err
 		}
 		toolType := tool.Get("type").Str
+		if toolType == "shell" {
+			environment := tool.Get("environment")
+			if err := ValidateResponsesFieldNames(environment, "type", "file_ids", "skills", "network_policy", "memory_limit"); err != nil {
+				return nil, nil, err
+			}
+			switch environment.Get("type").Str {
+			case "local":
+				continue
+			case "container_auto":
+				if environment.Get("file_ids").Exists() || environment.Get("skills").Exists() ||
+					environment.Get("network_policy").Exists() || (environment.Get("memory_limit").Exists() && environment.Get("memory_limit").Str != "1g") {
+					return nil, nil, errors.New("hosted shell requires an isolated automatic container without files or network access")
+				}
+			default:
+				return nil, nil, errors.New("shell requires a local environment or a new automatic container")
+			}
+		}
 		add(toolType)
 		if toolType == dto.BuildInToolCodeInterpreter {
 			container := tool.Get("container")
@@ -66,12 +83,17 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 	if err := ValidateResponsesFieldNames(choice, "type", "tools"); err != nil {
 		return nil, nil, err
 	}
-	add(choice.Get("type").Str)
+	// Shell execution mode is defined by the declaration, not tool_choice.
+	if choice.Get("type").Str != "shell" {
+		add(choice.Get("type").Str)
+	}
 	for _, tool := range choice.Get("tools").Array() {
 		if err := ValidateResponsesFieldNames(tool, "type"); err != nil {
 			return nil, nil, err
 		}
-		add(tool.Get("type").Str)
+		if tool.Get("type").Str != "shell" {
+			add(tool.Get("type").Str)
+		}
 	}
 
 	hasItemReference := false
@@ -82,7 +104,7 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 			if err := ValidateResponsesFieldNames(item, "type"); err != nil {
 				return nil, nil, err
 			}
-			if codeInterpreter && !isInlineResponsesTextMessage(item) {
+			if (codeInterpreter || slices.Contains(required, "shell")) && !isInlineResponsesTextMessage(item) {
 				inlineText = false
 			}
 			switch item.Get("type").Str {
@@ -98,11 +120,11 @@ func ResponsesHostedToolRequirements(body []byte) (required, stores []string, er
 		}
 	}
 
-	if codeInterpreter &&
+	if (codeInterpreter || slices.Contains(required, "shell")) &&
 		(fields[3].Type != gjson.False || fields[4].Str != "" ||
 			fields[5].Type != gjson.Null || fields[6].Type != gjson.Null ||
 			(fields[7].Type != gjson.Null && fields[7].Type != gjson.False) || !inlineText) {
-		return nil, nil, errors.New("code_interpreter requires inline text, store: false and no prior container or response")
+		return nil, nil, errors.New("code_interpreter or hosted shell requires inline text, store: false and no prior container or response")
 	}
 
 	if slices.Contains(required, dto.BuildInToolFileSearch) {

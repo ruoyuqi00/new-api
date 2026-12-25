@@ -438,7 +438,8 @@ func TestPricingOnlyAdvertisesTokenCountFromVisibleEnabledChannels(t *testing.T)
 	t.Cleanup(model.InvalidatePricingCache)
 	const modelName = "gemini-example-c"
 	for _, channel := range []model.Channel{
-		{Name: "default-generation", Group: "default", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusEnabled},
+		{Name: "default-generation", Group: "default", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusEnabled,
+			OtherSettings: `{"native_token_count_enabled":false}`},
 		{Name: "hidden-count", Group: "other", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusEnabled,
 			OtherSettings: `{"native_token_count_enabled":true}`},
 		{Name: "disabled-count", Group: "default", Type: constant.ChannelTypeGemini, Status: common.ChannelStatusManuallyDisabled,
@@ -464,7 +465,7 @@ func TestPricingOnlyAdvertisesTokenCountFromVisibleEnabledChannels(t *testing.T)
 	}
 	assert.Empty(t, requestPricing().NativeTokenCountPaths)
 	require.NoError(t, db.Model(&model.Channel{}).Where("name = ?", "default-generation").
-		Update("settings", `{"native_token_count_enabled":true}`).Error)
+		Update("settings", `{}`).Error)
 	model.InvalidatePricingCache()
 	assert.Equal(t, []string{"/v1beta/models/{model}:countTokens"}, requestPricing().NativeTokenCountPaths)
 	assert.Empty(t, pricingByModelName(model.GetPricing())[modelName].NativeTokenCountPaths)

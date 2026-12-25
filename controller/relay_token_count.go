@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relay"
@@ -53,7 +54,8 @@ func RelayTokenCount(c *gin.Context) {
 		writeError(http.StatusBadRequest, types.ErrorCodeInvalidRequest, "invalid token count path")
 		return
 	}
-	if !info.ChannelOtherSettings.NativeTokenCountEnabled || !model.ChannelTypeSupportsNativeTokenCount(info.ChannelType, path) {
+	if !info.ChannelOtherSettings.AllowsNativeTokenCount() || !model.ChannelTypeSupportsNativeTokenCount(info.ChannelType, path) ||
+		(info.ChannelType == constant.ChannelTypeOpenAI && info.ChannelOtherSettings.NativeTokenCountEnabled == nil && !common.IsGPTTextModel(info.OriginModelName)) {
 		writeError(http.StatusServiceUnavailable, types.ErrorCodeModelNotFound, "token counting is not enabled for this channel")
 		return
 	}

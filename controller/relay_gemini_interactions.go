@@ -62,6 +62,14 @@ func PrepareGeminiInteraction(c *gin.Context) {
 			geminiInteractionError(c, http.StatusBadRequest, err.Error())
 			return
 		}
+		required, err := relaycommon.GeminiToolRequirements(body, true)
+		if err != nil {
+			geminiInteractionError(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		if required.Restricted() {
+			common.SetContextKey(c, constant.ContextKeyGeminiToolRequirements, required)
+		}
 		c.Request.Header.Set("Content-Type", "application/json")
 	}
 
@@ -188,7 +196,7 @@ func createGeminiInteraction(c *gin.Context, body []byte, parent *model.RelayPro
 	info := relaycommon.GenRelayInfoGemini(c, nil)
 	info.InitChannelMeta(c)
 	info.RequestURLPath = geminiInteractionPath
-	if info.ChannelType != constant.ChannelTypeGemini || !info.ChannelOtherSettings.GeminiInteractionsEnabled {
+	if info.ChannelType != constant.ChannelTypeGemini || !info.ChannelOtherSettings.AllowsGeminiInteractions() {
 		geminiInteractionError(c, http.StatusServiceUnavailable, "Gemini Interactions is not enabled for the selected channel")
 		return
 	}
@@ -211,6 +219,11 @@ func createGeminiInteraction(c *gin.Context, body []byte, parent *model.RelayPro
 	modelName, parentID, meta, err := validateGeminiInteraction(body)
 	if err != nil || modelName != info.OriginModelName || (parent == nil && parentID != "") || (parent != nil && parentID != parent.ID) {
 		geminiInteractionError(c, http.StatusBadRequest, "invalid interaction parameters after channel overrides")
+		return
+	}
+	required, err := relaycommon.GeminiToolRequirements(body, true)
+	if err != nil || !info.ChannelOtherSettings.AllowsGeminiTools(required) {
+		geminiInteractionError(c, http.StatusForbidden, "the selected Gemini channel does not allow these tools or file search stores")
 		return
 	}
 	body, err = sjson.SetBytes(body, "model", info.UpstreamModelName)

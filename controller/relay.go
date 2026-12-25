@@ -466,7 +466,9 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		}
 		requiredTools := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesHostedTools)
 		fileSearchStores := common.GetContextKeyStringSlice(c, constant.ContextKeyResponsesFileSearchStores)
-		if !channel.SupportsResponsesHostedTools(retryParam.ModelName, requiredTools, fileSearchStores) {
+		geminiTools, _ := common.GetContextKeyType[dto.GeminiToolRequirements](c, constant.ContextKeyGeminiToolRequirements)
+		if !channel.SupportsClaudeHostedTools(common.GetContextKeyStringSlice(c, constant.ContextKeyClaudeHostedTools)) || !channel.SupportsGeminiTools(geminiTools) ||
+			!channel.SupportsResponsesHostedTools(retryParam.ModelName, requiredTools, fileSearchStores) {
 			retryParam.SkipChannelID(retryChannelID)
 			return getChannel(c, info, retryParam)
 		}

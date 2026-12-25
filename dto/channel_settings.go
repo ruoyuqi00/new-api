@@ -2,6 +2,7 @@ package dto
 
 import (
 	"fmt"
+	"github.com/QuantumNous/new-api/common"
 	"math"
 	"net/url"
 	"slices"
@@ -13,7 +14,7 @@ type ChannelSettings struct {
 	ThinkingToContent                bool     `json:"thinking_to_content,omitempty"`
 	Proxy                            string   `json:"proxy"`
 	PassThroughBodyEnabled           bool     `json:"pass_through_body_enabled,omitempty"`
-	ResponsesWebSocketEnabled        bool     `json:"responses_websocket_enabled,omitempty"`
+	ResponsesWebSocketEnabled        *bool    `json:"responses_websocket_enabled,omitempty"`
 	SystemPrompt                     string   `json:"system_prompt,omitempty"`
 	SystemPromptOverride             bool     `json:"system_prompt_override,omitempty"`
 	ClaudeCacheTokenMultiplier       *float64 `json:"claude_cache_token_multiplier,omitempty"`
@@ -71,9 +72,13 @@ const (
 )
 
 type ChannelOtherSettings struct {
-	NativeTokenCountEnabled               bool                            `json:"native_token_count_enabled,omitempty"`
-	GeminiResponsesStrictTools            bool                            `json:"gemini_responses_strict_tools,omitempty"`
-	GeminiInteractionsEnabled             bool                            `json:"gemini_interactions_enabled,omitempty"`
+	NativeTokenCountEnabled               *bool                           `json:"native_token_count_enabled,omitempty"`
+	GeminiResponsesStrictTools            *bool                           `json:"gemini_responses_strict_tools,omitempty"`
+	GeminiInteractionsEnabled             *bool                           `json:"gemini_interactions_enabled,omitempty"`
+	GeminiGoogleSearch                    bool                            `json:"gemini_google_search,omitempty"`
+	GeminiGoogleMaps                      bool                            `json:"gemini_google_maps,omitempty"`
+	GeminiFileSearchStores                []string                        `json:"gemini_file_search_stores,omitempty"`
+	ClaudeHostedTools                     []string                        `json:"claude_hosted_tools,omitempty"`
 	ResponsesHostedTools                  []string                        `json:"responses_hosted_tools,omitempty"`
 	ResponsesHostedToolModels             map[string][]string             `json:"responses_hosted_tool_models,omitempty"`
 	ResponsesFileSearchStoreIDs           []string                        `json:"responses_file_search_store_ids,omitempty"`
@@ -104,6 +109,71 @@ type ChannelOtherSettings struct {
 }
 
 type ImageCapabilityShape string
+
+func (s ChannelSettings) AllowsResponsesWebSocket(model string) bool {
+	if s.ResponsesWebSocketEnabled != nil {
+		return *s.ResponsesWebSocketEnabled
+	}
+	return common.IsGPTTextModel(model)
+}
+
+// Missing flags inherit the native protocol defaults.
+// Explicit capability exclusions are retained for limited upstreams.
+func (s ChannelOtherSettings) AllowsNativeTokenCount() bool {
+	return s.NativeTokenCountEnabled == nil || *s.NativeTokenCountEnabled
+}
+
+func (s ChannelOtherSettings) AllowsGeminiInteractions() bool {
+	return s.GeminiInteractionsEnabled == nil || *s.GeminiInteractionsEnabled
+}
+
+func (s ChannelOtherSettings) StrictGeminiTools() bool {
+	return s.GeminiResponsesStrictTools == nil || *s.GeminiResponsesStrictTools
+}
+
+type GeminiToolRequirements struct {
+	GoogleSearch     bool
+	GoogleMaps       bool
+	FileSearchStores []string
+}
+
+func ValidGeminiFileSearchStore(name string) bool {
+	id, ok := strings.CutPrefix(name, "fileSearchStores/")
+	if !ok || id == "" {
+		return false
+	}
+	for _, ch := range id {
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func (r GeminiToolRequirements) Restricted() bool {
+	return r.GoogleSearch || r.GoogleMaps || len(r.FileSearchStores) > 0
+}
+
+func (s ChannelOtherSettings) AllowsGeminiTools(r GeminiToolRequirements) bool {
+	if (r.GoogleSearch && !s.GeminiGoogleSearch) || (r.GoogleMaps && !s.GeminiGoogleMaps) {
+		return false
+	}
+	for _, store := range r.FileSearchStores {
+		if !slices.Contains(s.GeminiFileSearchStores, store) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s ChannelOtherSettings) AllowsClaudeHostedTools(required []string) bool {
+	for _, tool := range required {
+		if !slices.Contains(s.ClaudeHostedTools, tool) {
+			return false
+		}
+	}
+	return true
+}
 
 func (s ChannelOtherSettings) SupportsResponsesHostedTool(model, tool string) bool {
 	if !slices.Contains(s.ResponsesHostedTools, tool) {

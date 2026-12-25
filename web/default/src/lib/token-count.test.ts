@@ -113,3 +113,31 @@ test('Responses examples use the selected tool and an explicit shared store plac
     }
   }
 })
+
+test('native file uploads and tool examples use the right provider schema', () => {
+  const origin = 'https://api.example.test'
+  const gpt = buildProtocolExample(origin, 'gpt-5.4', '/v1/files')
+  assert.ok(gpt.includes('purpose=user_data'))
+  assert.ok(!gpt.includes('anthropic-version'))
+  assert.ok(
+    buildProtocolExample(origin, 'claude-fixture', '/v1/files').includes(
+      'anthropic-version'
+    )
+  )
+  assert.ok(
+    buildResponsesToolExample(
+      origin,
+      'claude-fixture',
+      'web_search',
+      '/v1/messages'
+    ).includes('web_search_20250305')
+  )
+  assert.ok(
+    buildResponsesToolExample(
+      origin,
+      'gemini-fixture',
+      'google_maps',
+      '/v1beta/models/gemini-fixture:generateContent'
+    ).includes('googleMaps')
+  )
+})

@@ -2953,7 +2953,7 @@ For cross-document retrieval, `file_search` queries an upstream vector store aut
 
 Enabled models accept `POST /v1/responses/input_tokens` with `{"model":"model name","input":"text to count"}`. Claude uses `POST /v1/messages/count_tokens`. Gemini uses `POST /v1beta/models/{model}:countTokens`. Use the corresponding protocol's request body. Availability follows the Key's group and model permissions. Native counting does not incur generation charges.
 
-The `超级福利GPT组` group supports `web_search` for `gpt-6.1-sol`, `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6-sol`, `gpt-6.2-astra`, and `gpt-6.3-astra`. Submit the following JSON to `POST /v1/responses`. Search calls and model usage follow the configured prices.
+For authorized models, submit the following JSON to `POST /v1/responses`. Search calls and model usage follow the configured prices.
 
 ```json
 {
@@ -2965,11 +2965,29 @@ The `超级福利GPT组` group supports `web_search` for `gpt-6.1-sol`, `gpt-6-l
 }
 ```
 
-`web_search_preview` and vector retrieval become available after support is verified and enabled. Open “API capabilities and examples” in the Key editor to see the current Key's models and API paths.
+Native GPT and Claude channels accept function calls, token counts and temporary file inputs by default, subject to model support and Key permissions. Responses WebSocket requires a compatible GPT channel. Claude web fetch and tool search need no extra permission. Search and code execution require channel permission. Declare `{"type":"web_search_20250305","name":"web_search"}` or `{"type":"code_execution_20250825","name":"code_execution"}` in the tools array of `POST /v1/messages`. GPT search, file search, code interpreter, hosted shell and image generation require channel permission. Local shell does not. Hosted shell requires `store: false`, inline text and `{"type":"shell","environment":{"type":"container_auto"}}` without a prior container. Check API capabilities and examples for your Key.
 
 ### Gemini SDK Model Discovery
 
 Use `GET /v1beta/models` to list Gemini SDK models available to your Key and `GET /v1beta/models/{model}` to retrieve one. Both requests accept `x-goog-api-key` or Bearer authentication. The returned `name` starts with `models/` and keeps the platform model name, including aliases such as `-c`. The `supportedGenerationMethods` list shows the configured generation, streaming, embedding, or native token counting methods for that model.
+
+### Gemini tool calling
+
+Native Gemini channels enable function calling, `countTokens`, Interactions, URL context and code execution by default. Standard model usage charges apply. Available combinations depend on the selected model.
+
+| Tool | generateContent tools entry | Interactions tools entry | Channel requirement |
+| --- | --- | --- | --- |
+| URL context | `{"urlContext":{}}` | `{"type":"url_context"}` | Enabled by default |
+| Code execution | `{"codeExecution":{}}` | `{"type":"code_execution"}` | Enabled by default |
+| Google Search | `{"googleSearch":{}}` | `{"type":"google_search"}` | Search permission, possible extra charges |
+| Google Maps | `{"googleMaps":{}}` | `{"type":"google_maps"}` | Maps permission, possible extra charges |
+| File search | `{"fileSearch":{"fileSearchStoreNames":["fileSearchStores/example"]}}` | `{"type":"file_search","file_search_store_names":["fileSearchStores/example"]}` | Authorized shared stores only |
+
+Chat clients can pass the generateContent tools array in `extra_body.google.tools`. One channel must allow all tools in a request. Continue a saved interaction on the same channel with the same Key.
+
+Declare client functions in `tools[].functionDeclarations` on native `generateContent` or `streamGenerateContent` requests. After executing a `functionCall`, append the full model message to the history with its `thoughtSignature` and return the result as a `functionResponse`. Reuse the returned call `id` if present. Models that support streaming function arguments accept `toolConfig.functionCallingConfig.streamFunctionCallArguments`.
+
+For `/v1/chat/completions`, replay the assistant's full `tool_calls`, including any returned `extra_content.google`, and send tool results with the matching `tool_call_id`. For `/v1/responses`, replay the full `function_call` item and a `function_call_output` with the same `call_id`. In a Responses stream, the complete call is available in `response.output_item.done`. Use a supported native Gemini channel for hosted tools such as Google Search and URL Context.
 
 ### Claude Files and Messages
 
@@ -2985,7 +3003,7 @@ Check your API Key's available endpoints for models that support `POST /v1beta/i
 {"model":"gemini-example-c","input":"Summarize this in one sentence.","store":true}
 ```
 
-Text requests can declare `function` tools for the client to execute. Set `stream: true` for SSE deltas and read final usage from `interaction.completed`. With the same Key, retrieve a completed interaction at `GET /v1beta/interactions/{id}` or pass the returned `id` as `previous_interaction_id` in a later request to the same model. Use `DELETE /v1beta/interactions/{id}` to delete a saved interaction. `store: false` returns a one-time result. Creation follows the model's pricing and Token adjustments. Retrieval and deletion incur no generation charges. Background jobs, stream resumption, multimedia and hosted tools are unavailable.
+Text requests can declare `function` tools for the client to execute. Set `stream: true` for SSE deltas and read final usage from `interaction.completed`. With the same Key, retrieve a completed interaction at `GET /v1beta/interactions/{id}` or pass the returned `id` as `previous_interaction_id` in a later request to the same model. Use `DELETE /v1beta/interactions/{id}` to delete a saved interaction. `store: false` returns a one-time result. Creation follows the model's pricing and Token adjustments. Retrieval and deletion incur no generation charges. Background jobs, stream resumption and multimedia input are unavailable.
 
 Use `GET /v1/files` to list files, `GET /v1/files/{id}` for metadata, and `DELETE /v1/files/{id}` to delete a file early. Use `next_page` to continue listing. Temporary input files support Messages attachments. Code execution containers and generated artifact downloads require separate upstream capabilities.
 

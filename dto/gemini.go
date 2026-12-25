@@ -28,6 +28,7 @@ func (r *GeminiChatRequest) UnmarshalJSON(data []byte) error {
 	var aux struct {
 		Alias
 		SystemInstructionSnake *GeminiChatContent `json:"system_instruction,omitempty"`
+		ToolConfigSnake        *ToolConfig        `json:"tool_config,omitempty"`
 	}
 
 	if err := common.Unmarshal(data, &aux); err != nil {
@@ -39,20 +40,65 @@ func (r *GeminiChatRequest) UnmarshalJSON(data []byte) error {
 	if aux.SystemInstructionSnake != nil {
 		r.SystemInstructions = aux.SystemInstructionSnake
 	}
+	if aux.ToolConfigSnake != nil {
+		r.ToolConfig = aux.ToolConfigSnake
+	}
 
 	return nil
 }
 
 type ToolConfig struct {
-	FunctionCallingConfig *FunctionCallingConfig `json:"functionCallingConfig,omitempty"`
-	RetrievalConfig       *RetrievalConfig       `json:"retrievalConfig,omitempty"`
-	IncludeServerSideToolInvocations *bool       `json:"includeServerSideToolInvocations,omitempty"`
+	FunctionCallingConfig            *FunctionCallingConfig `json:"functionCallingConfig,omitempty"`
+	RetrievalConfig                  *RetrievalConfig       `json:"retrievalConfig,omitempty"`
+	IncludeServerSideToolInvocations *bool                  `json:"includeServerSideToolInvocations,omitempty"`
 }
 
 type FunctionCallingConfig struct {
-	Mode                 FunctionCallingConfigMode `json:"mode,omitempty"`
-	AllowedFunctionNames []string                  `json:"allowedFunctionNames,omitempty"`
+	Mode                        FunctionCallingConfigMode `json:"mode,omitempty"`
+	AllowedFunctionNames        []string                  `json:"allowedFunctionNames,omitempty"`
+	StreamFunctionCallArguments *bool                     `json:"streamFunctionCallArguments,omitempty"`
 }
+
+func (t *ToolConfig) UnmarshalJSON(data []byte) error {
+	type alias ToolConfig
+	var wire struct {
+		alias
+		FunctionCallingConfig            *FunctionCallingConfig `json:"function_calling_config"`
+		IncludeServerSideToolInvocations *bool                  `json:"include_server_side_tool_invocations"`
+	}
+	if err := common.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*t = ToolConfig(wire.alias)
+	if wire.FunctionCallingConfig != nil {
+		t.FunctionCallingConfig = wire.FunctionCallingConfig
+	}
+	if wire.IncludeServerSideToolInvocations != nil {
+		t.IncludeServerSideToolInvocations = wire.IncludeServerSideToolInvocations
+	}
+	return nil
+}
+
+func (c *FunctionCallingConfig) UnmarshalJSON(data []byte) error {
+	type alias FunctionCallingConfig
+	var wire struct {
+		alias
+		AllowedFunctionNames        []string `json:"allowed_function_names"`
+		StreamFunctionCallArguments *bool    `json:"stream_function_call_arguments"`
+	}
+	if err := common.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*c = FunctionCallingConfig(wire.alias)
+	if wire.AllowedFunctionNames != nil {
+		c.AllowedFunctionNames = wire.AllowedFunctionNames
+	}
+	if wire.StreamFunctionCallArguments != nil {
+		c.StreamFunctionCallArguments = wire.StreamFunctionCallArguments
+	}
+	return nil
+}
+
 type FunctionCallingConfigMode string
 
 type RetrievalConfig struct {
@@ -238,18 +284,36 @@ func (g *GeminiInlineData) UnmarshalJSON(data []byte) error {
 }
 
 type FunctionCall struct {
-	ID           string `json:"id,omitempty"`
-	FunctionName string `json:"name"`
-	Arguments    any    `json:"args"`
+	ID           string          `json:"id,omitempty"`
+	FunctionName string          `json:"name"`
+	Arguments    any             `json:"args,omitempty"`
+	PartialArgs  json.RawMessage `json:"partialArgs,omitempty"`
+	WillContinue *bool           `json:"willContinue,omitempty"`
+}
+
+func (c *FunctionCall) UnmarshalJSON(data []byte) error {
+	type alias FunctionCall
+	var wire struct {
+		alias
+		Arguments json.RawMessage `json:"args"`
+	}
+	if err := common.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*c = FunctionCall(wire.alias)
+	if len(wire.Arguments) != 0 && common.GetJsonType(wire.Arguments) != "null" {
+		c.Arguments = wire.Arguments
+	}
+	return nil
 }
 
 type GeminiFunctionResponse struct {
-	Name         string                 `json:"name"`
-	Response     map[string]interface{} `json:"response"`
-	WillContinue json.RawMessage        `json:"willContinue,omitempty"`
-	Scheduling   json.RawMessage        `json:"scheduling,omitempty"`
-	Parts        json.RawMessage        `json:"parts,omitempty"`
-	ID           json.RawMessage        `json:"id,omitempty"`
+	Name         string                     `json:"name"`
+	Response     map[string]json.RawMessage `json:"response"`
+	WillContinue json.RawMessage            `json:"willContinue,omitempty"`
+	Scheduling   json.RawMessage            `json:"scheduling,omitempty"`
+	Parts        json.RawMessage            `json:"parts,omitempty"`
+	ID           json.RawMessage            `json:"id,omitempty"`
 }
 
 type GeminiPartExecutableCode struct {
@@ -288,7 +352,10 @@ func (p *GeminiPart) UnmarshalJSON(data []byte) error {
 	type Alias GeminiPart
 	var aux struct {
 		Alias
-		InlineDataSnake *GeminiInlineData `json:"inline_data,omitempty"` // snake_case variant
+		InlineDataSnake       *GeminiInlineData       `json:"inline_data,omitempty"` // snake_case variant
+		FunctionCallSnake     *FunctionCall           `json:"function_call,omitempty"`
+		FunctionResponseSnake *GeminiFunctionResponse `json:"function_response,omitempty"`
+		ThoughtSignatureSnake json.RawMessage         `json:"thought_signature,omitempty"`
 	}
 
 	if err := common.Unmarshal(data, &aux); err != nil {
@@ -304,7 +371,15 @@ func (p *GeminiPart) UnmarshalJSON(data []byte) error {
 	} else if aux.InlineData != nil { // Fallback to camelCase from Alias
 		p.InlineData = aux.InlineData
 	}
-	// Other fields like Text, FunctionCall etc. are already populated via aux.Alias
+	if aux.FunctionCallSnake != nil {
+		p.FunctionCall = aux.FunctionCallSnake
+	}
+	if aux.FunctionResponseSnake != nil {
+		p.FunctionResponse = aux.FunctionResponseSnake
+	}
+	if len(aux.ThoughtSignatureSnake) != 0 {
+		p.ThoughtSignature = aux.ThoughtSignatureSnake
+	}
 
 	return nil
 }

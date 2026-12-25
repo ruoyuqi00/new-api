@@ -78,15 +78,6 @@ func validateGeminiInteraction(body []byte) (string, string, *types.TokenCountMe
 	if containsUnsupportedInput {
 		return "", "", nil, errors.New("this interaction accepts text and client function calls")
 	}
-	tools := request.Get("tools")
-	if tools.Exists() && tools.Type != gjson.Null && !tools.IsArray() {
-		return "", "", nil, errors.New("tools must be an array")
-	}
-	for _, tool := range tools.Array() {
-		if tool.Get("type").Str != "function" {
-			return "", "", nil, errors.New("hosted tools are not enabled for Gemini Interactions")
-		}
-	}
 	parts := []string{input.Raw}
 	for _, field := range []string{"system_instruction", "tools"} {
 		if value := request.Get(field); value.Exists() {

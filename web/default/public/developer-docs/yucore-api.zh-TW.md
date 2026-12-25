@@ -2953,7 +2953,7 @@ WAV 和 MP3 使用 `{"type":"input_audio","file_id":"上傳回傳的 ID"}`。請
 
 已啟用計數的模型可以呼叫 `POST /v1/responses/input_tokens`，傳入 `{"model":"模型名稱","input":"待計數內容"}`。Claude 使用 `POST /v1/messages/count_tokens`，Gemini 使用 `POST /v1beta/models/{model}:countTokens`，請求內容分別遵循對應協定。是否可用取決於 Key 的群組和模型權限，原生計數不產生生成扣費。
 
-「超级福利GPT组」已支援 `web_search`，支援的型號為 `gpt-6.1-sol`、`gpt-6-luna`、`gpt-6.1-terra`、`gpt-6.2-sol`、`gpt-6-sol`、`gpt-6.2-astra` 和 `gpt-6.3-astra`。透過 `POST /v1/responses` 提交以下 JSON，搜尋呼叫與模型用量依現有計費設定結算。
+以下是已授權模型使用 `POST /v1/responses` 發起網路搜尋的範例。搜尋呼叫和模型用量按現有設定計費。
 
 ```json
 {
@@ -2965,11 +2965,29 @@ WAV 和 MP3 使用 `{"type":"input_audio","file_id":"上傳回傳的 ID"}`。請
 }
 ```
 
-`web_search_preview` 與向量庫檢索會在完成支援驗證並啟用後提供。可在 Key 編輯頁面的「API capabilities and examples」查看目前 Key 的可用模型與路徑。
+GPT 和 Claude 原生渠道預設支援函式呼叫、Token 計數和暫存檔案輸入，仍須模型支援及目前 Key 的存取權。GPT 的 Responses WebSocket 需要渠道支援。Claude 的網頁讀取（`web_fetch`）和工具搜尋（`tool_search`）無需額外授權。網路搜尋和程式碼執行需要渠道授權，可在 `POST /v1/messages` 中宣告 `{"type":"web_search_20250305","name":"web_search"}` 或 `{"type":"code_execution_20250825","name":"code_execution"}`。GPT 的搜尋、檔案檢索、程式碼解譯器、託管 Shell 和圖片生成按渠道授權，本機 Shell 無需此授權。託管 Shell 使用 `store: false`、內嵌文字和 `{"type":"shell","environment":{"type":"container_auto"}}`，無法引用現有容器。請以 Key 的「API 能力與接入範例」為準。
 
 ### Gemini SDK 模型探索
 
 Gemini SDK 可用 `GET /v1beta/models` 列出目前 Key 可用的模型，再以 `GET /v1beta/models/{model}` 查詢單一模型。兩種請求皆支援 `x-goog-api-key` 和 Bearer 驗證。`name` 以 `models/` 開頭，後面保留平台模型名稱與 `-c` 等別名。可從 `supportedGenerationMethods` 查看該模型可呼叫的生成、串流、Embedding 或原生 Token 計數方法。
+
+### Gemini 工具呼叫
+
+Gemini 原生渠道預設開放函式呼叫、`countTokens`、Interactions、網址上下文與程式碼執行。模型用量按原規則計費。實際支援的工具組合取決於所選模型。
+
+| 功能 | generateContent 的 tools 陣列項目 | Interactions 的 tools 陣列項目 | 渠道要求 |
+| --- | --- | --- | --- |
+| 網址上下文 | `{"urlContext":{}}` | `{"type":"url_context"}` | 預設開放 |
+| 程式碼執行 | `{"codeExecution":{}}` | `{"type":"code_execution"}` | 預設開放 |
+| Google 搜尋 | `{"googleSearch":{}}` | `{"type":"google_search"}` | 需開啟搜尋，可能另收費 |
+| Google 地圖 | `{"googleMaps":{}}` | `{"type":"google_maps"}` | 需開啟地圖，可能另收費 |
+| 檔案檢索 | `{"fileSearch":{"fileSearchStoreNames":["fileSearchStores/example"]}}` | `{"type":"file_search","file_search_store_names":["fileSearchStores/example"]}` | 僅限渠道授權的共用資料庫 |
+
+使用 Chat 相容介面時，可在 `extra_body.google.tools` 傳入上表的 generateContent 工具陣列。多工具請求需要同一渠道支援所有工具。續接互動時使用原本的渠道與金鑰。
+
+在原生 `generateContent` 或 `streamGenerateContent` 請求中，使用 `tools[].functionDeclarations` 宣告用戶端函式。執行 `functionCall` 後，將包含 `thoughtSignature` 的完整模型訊息放回歷程，再以 `functionResponse` 提交結果。模型回傳呼叫 `id` 時，結果須使用相同的 `id`。支援串流函式參數的模型可以設定 `toolConfig.functionCallingConfig.streamFunctionCallArguments`。
+
+使用 `/v1/chat/completions` 時，請保留助理完整的 `tool_calls`，包括回傳的 `extra_content.google`，再用相符的 `tool_call_id` 提交結果。使用 `/v1/responses` 時，請回傳完整的 `function_call` 項目，以及相同 `call_id` 的 `function_call_output`。串流 Responses 可在 `response.output_item.done` 取得完整呼叫。Google Search、URL Context 等託管工具請使用支援的 Gemini 原生渠道。
 
 ### Claude Files 與 Messages
 
@@ -2985,7 +3003,7 @@ Gemini SDK 可用 `GET /v1beta/models` 列出目前 Key 可用的模型，再以
 {"model":"gemini-example-c","input":"Summarize this in one sentence.","store":true}
 ```
 
-文字請求可宣告由客戶端執行的 `function` 工具。加上 `stream: true` 可透過 SSE 接收增量，並從 `interaction.completed` 取得最終用量。使用建立時的 Key 呼叫 `GET /v1beta/interactions/{id}` 讀取已完成的互動，或在下一次建立請求中以 `previous_interaction_id` 傳入回傳的 `id` 續接同一模型。`DELETE /v1beta/interactions/{id}` 刪除已儲存的互動。`store: false` 只回傳本次結果。建立沿用目前模型的計費和 Token 調整，讀取和刪除不計生成費用。背景工作、串流續傳、多媒體和託管工具尚未開放。
+文字請求可宣告由客戶端執行的 `function` 工具。加上 `stream: true` 可透過 SSE 接收增量，並從 `interaction.completed` 取得最終用量。使用建立時的 Key 呼叫 `GET /v1beta/interactions/{id}` 讀取已完成的互動，或在下一次建立請求中以 `previous_interaction_id` 傳入回傳的 `id` 續接同一模型。`DELETE /v1beta/interactions/{id}` 刪除已儲存的互動。`store: false` 只回傳本次結果。建立沿用目前模型的計費和 Token 調整，讀取和刪除不計生成費用。背景工作、串流續傳和多媒體輸入尚未開放。
 
 使用 `GET /v1/files` 查看檔案，`GET /v1/files/{id}` 查看中繼資料，`DELETE /v1/files/{id}` 提前刪除。清單可透過 `next_page` 繼續分頁。暫存輸入檔案適用於 Messages 附件，程式碼執行容器與產物下載需要獨立的服務能力。
 

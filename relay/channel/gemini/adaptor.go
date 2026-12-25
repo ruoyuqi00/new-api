@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	appconstant "github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/relay/channel"
 	"github.com/QuantumNous/new-api/relay/channel/openai"
@@ -302,7 +303,7 @@ func (a *Adaptor) ConvertEmbeddingRequest(c *gin.Context, info *relaycommon.Rela
 }
 
 func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.OpenAIResponsesRequest) (any, error) {
-	request, err := preprocessGeminiOpenAIResponsesRequest(request, info.ChannelOtherSettings.GeminiResponsesStrictTools)
+	request, err := preprocessGeminiOpenAIResponsesRequest(request, info.ChannelOtherSettings.StrictGeminiTools())
 	if err != nil {
 		return nil, err
 	}
@@ -316,6 +317,22 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
+	// Recheck the exact wire request after Chat/Responses conversion, body
+	// passthrough and channel parameter overrides. Interactions has its own path.
+	if info.ChannelType == appconstant.ChannelTypeGemini && requestBody != nil {
+		data, body, err := relaycommon.InspectWireBody(requestBody)
+		requestBody = body
+		if err != nil {
+			return nil, err
+		}
+		required, err := relaycommon.GeminiToolRequirements(data, false)
+		if err != nil {
+			return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+		if !info.ChannelOtherSettings.AllowsGeminiTools(required) {
+			return nil, types.NewErrorWithStatusCode(errors.New("Gemini tool or file search store is not enabled on this channel"), types.ErrorCodeInvalidRequest, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+	}
 	return channel.DoApiRequest(a, c, info, requestBody)
 }
 

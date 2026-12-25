@@ -1791,6 +1791,57 @@ func TestNativeGeminiTextPolicyExcludesMediaAndPreservesProviderUsage(t *testing
 	require.False(t, isGPTTextSettlementRequest(nil, info))
 }
 
+func TestGeminiFixedStreamBillingRequiresOutputWhenUsageIsMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name                           string
+		end                            relaycommon.StreamEndReason
+		sent, rejected, exact, metered bool
+		want                           int
+	}{
+		{"client closed after answer", relaycommon.StreamEndReasonClientGone, true, false, false, false, 18750},
+		{"client closed before answer", relaycommon.StreamEndReasonClientGone, false, false, false, false, 0},
+		{"complete without usage", relaycommon.StreamEndReasonEOF, true, false, false, false, 18750},
+		{"blocked after partial output", relaycommon.StreamEndReasonClientGone, true, true, false, false, 0},
+		{"upstream read failed", relaycommon.StreamEndReasonScannerErr, true, false, false, false, 0},
+		{"empty result", relaycommon.StreamEndReasonDone, false, false, false, false, 0},
+		{"confirmed usage", relaycommon.StreamEndReasonClientGone, true, false, true, false, 18750},
+		{"metered client disconnect", relaycommon.StreamEndReasonClientGone, true, false, false, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			truncate(t)
+			seedUser(t, 101, 0)
+			seedChannel(t, 201)
+			billing := &recordingTaskBillingSettler{preConsumed: 18750}
+			info := &relaycommon.RelayInfo{
+				UserId: 101, TokenId: 301, UsingGroup: "default", OriginModelName: "gemini-4-neon-c",
+				RequestURLPath: "/v1beta/models/gemini-4-neon-c:streamGenerateContent",
+				IsStream:       true, RelayFormat: types.RelayFormatGemini, StartTime: time.Now(), Billing: billing,
+				GeminiStreamOutputSent: tc.sent, GeminiStreamRejected: tc.rejected,
+				StreamStatus: relaycommon.NewStreamStatus(),
+				ChannelMeta:  &relaycommon.ChannelMeta{ChannelId: 201, ChannelType: constant.ChannelTypeGemini},
+				PriceData:    types.PriceData{UsePrice: !tc.metered, ModelPrice: 0.075, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 0.5}},
+			}
+			info.StreamStatus.SetEndReason(tc.end, nil)
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, info.RequestURLPath, nil)
+			usage := &dto.Usage{PromptTokens: 91688, CompletionTokens: 56, TotalTokens: 91744, UsageSource: "estimated"}
+			if tc.exact {
+				usage.UsageSource = "upstream"
+			}
+			require.NoError(t, postTextConsumeQuota(ctx, info, usage, nil))
+			assert.Equal(t, []int{tc.want}, billing.settled)
+			var logs []model.Log
+			require.NoError(t, model.LOG_DB.Where("user_id = ?", info.UserId).Find(&logs).Error)
+			require.Len(t, logs, 1)
+			assert.Equal(t, tc.want, logs[0].Quota)
+			if tc.want > 0 && !tc.exact {
+				assert.Contains(t, logs[0].Other, `"settled_per_call":true`)
+				assert.NotContains(t, logs[0].Content, "refunded")
+			}
+		})
+	}
+}
+
 func TestGPTTextEstimatedSettlementRecountsPromptWhenInitialEstimateIsMissing(t *testing.T) {
 	originalEnabled := constant.StreamUsageDrainEnabled
 	constant.StreamUsageDrainEnabled = true

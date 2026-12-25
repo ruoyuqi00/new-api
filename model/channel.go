@@ -1032,6 +1032,11 @@ func (channel *Channel) ValidateSettings() error {
 	if err := ValidateImageCapabilitySettings(*channelOtherSettings); err != nil {
 		return err
 	}
+	for _, store := range channelOtherSettings.GeminiFileSearchStores {
+		if !dto.ValidGeminiFileSearchStore(store) {
+			return fmt.Errorf("invalid Gemini file search store, expected fileSearchStores/<id>")
+		}
+	}
 	if channel.Type == constant.ChannelTypeAdvancedCustom {
 		if channelOtherSettings.AdvancedCustom == nil {
 			return fmt.Errorf("advanced_custom is required")

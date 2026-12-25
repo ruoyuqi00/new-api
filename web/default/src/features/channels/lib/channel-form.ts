@@ -47,6 +47,17 @@ function parseOptionalJson(value: string | undefined): unknown {
   return JSON.parse(value)
 }
 
+function geminiStoreNames(value?: string): string[] {
+  return [
+    ...new Set(
+      (value ?? '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+    ),
+  ]
+}
+
 function isJsonObjectValue(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -219,8 +230,10 @@ export const channelFormSchema = z
     aws_key_type: z.enum(['ak_sk', 'api_key']).optional(), // AWS specific
     azure_responses_version: z.string().optional(), // Azure specific
     native_token_count_enabled: z.boolean().optional(),
-    gemini_responses_strict_tools: z.boolean().optional(),
-    gemini_interactions_enabled: z.boolean().optional(),
+    gemini_google_search: z.boolean().optional(),
+    gemini_google_maps: z.boolean().optional(),
+    gemini_file_search_stores: z.string().optional(),
+    claude_hosted_tools: z.array(z.string()).optional(),
     responses_hosted_tools: z.array(z.string()).optional(),
     responses_hosted_tool_models: z
       .record(z.string(), z.array(z.string()))
@@ -242,6 +255,18 @@ export const channelFormSchema = z
     upstream_model_update_ignored_models: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    if (
+      data.type === 24 &&
+      geminiStoreNames(data.gemini_file_search_stores).some(
+        (name) => !/^fileSearchStores\/[a-zA-Z0-9_-]+$/.test(name)
+      )
+    ) {
+      addRequiredIssue(
+        ctx,
+        'gemini_file_search_stores',
+        'Use fileSearchStores/<id> for each store.'
+      )
+    }
     if ([3, 8, 36, 45].includes(data.type) && !data.base_url?.trim()) {
       addRequiredIssue(
         ctx,
@@ -365,7 +390,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   thinking_to_content: false,
   proxy: '',
   pass_through_body_enabled: false,
-  responses_websocket_enabled: false,
+  responses_websocket_enabled: undefined,
   system_prompt: '',
   system_prompt_override: false,
   // Type-specific settings
@@ -373,9 +398,11 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   vertex_key_type: 'json',
   aws_key_type: 'ak_sk',
   azure_responses_version: '',
-  native_token_count_enabled: false,
-  gemini_responses_strict_tools: false,
-  gemini_interactions_enabled: false,
+  native_token_count_enabled: undefined,
+  gemini_google_search: false,
+  gemini_google_maps: false,
+  gemini_file_search_stores: '',
+  claude_hosted_tools: [],
   responses_hosted_tools: [],
   responses_hosted_tool_models: {},
   responses_file_search_store_ids: '',
@@ -413,7 +440,7 @@ export function transformChannelToFormDefaults(
     thinking_to_content: false,
     proxy: '',
     pass_through_body_enabled: false,
-    responses_websocket_enabled: false,
+    responses_websocket_enabled: undefined as boolean | undefined,
     system_prompt: '',
     system_prompt_override: false,
   }
@@ -430,7 +457,7 @@ export function transformChannelToFormDefaults(
         thinking_to_content: parsed.thinking_to_content || false,
         proxy: parsed.proxy || '',
         pass_through_body_enabled: parsed.pass_through_body_enabled || false,
-        responses_websocket_enabled: parsed.responses_websocket_enabled === true,
+        responses_websocket_enabled: parsed.responses_websocket_enabled,
         system_prompt: parsed.system_prompt || '',
         system_prompt_override: parsed.system_prompt_override || false,
       }
@@ -445,9 +472,11 @@ export function transformChannelToFormDefaults(
   let azureResponsesVersion = ''
   let isEnterpriseAccount = false
   let awsKeyType: 'ak_sk' | 'api_key' = 'ak_sk'
-  let nativeTokenCountEnabled = false
-  let geminiResponsesStrictTools = false
-  let geminiInteractionsEnabled = false
+  let nativeTokenCountEnabled: boolean | undefined
+  let geminiGoogleSearch = false
+  let geminiGoogleMaps = false
+  let geminiFileSearchStores = ''
+  let claudeHostedTools: string[] = []
   let responsesHostedTools: string[] = []
   let responsesHostedToolModels: Record<string, string[]> = {}
   let responsesFileSearchStores = ''
@@ -476,9 +505,19 @@ export function transformChannelToFormDefaults(
       azureResponsesVersion = parsed.azure_responses_version || ''
       isEnterpriseAccount = parsed.openrouter_enterprise === true
       awsKeyType = parsed.aws_key_type || 'ak_sk'
-      nativeTokenCountEnabled = parsed.native_token_count_enabled === true
-      geminiResponsesStrictTools = parsed.gemini_responses_strict_tools === true
-      geminiInteractionsEnabled = parsed.gemini_interactions_enabled === true
+      nativeTokenCountEnabled = parsed.native_token_count_enabled
+      geminiGoogleSearch = parsed.gemini_google_search === true
+      geminiGoogleMaps = parsed.gemini_google_maps === true
+      if (Array.isArray(parsed.gemini_file_search_stores)) {
+        geminiFileSearchStores = parsed.gemini_file_search_stores
+          .filter((name: unknown) => typeof name === 'string')
+          .join(', ')
+      }
+      if (Array.isArray(parsed.claude_hosted_tools)) {
+        claudeHostedTools = parsed.claude_hosted_tools.filter(
+          (tool: unknown): tool is string => typeof tool === 'string'
+        )
+      }
       if (Array.isArray(parsed.responses_hosted_tools)) {
         responsesHostedTools = parsed.responses_hosted_tools.filter(
           (tool: unknown): tool is string => typeof tool === 'string'
@@ -583,8 +622,10 @@ export function transformChannelToFormDefaults(
     azure_responses_version: azureResponsesVersion,
     aws_key_type: awsKeyType,
     native_token_count_enabled: nativeTokenCountEnabled,
-    gemini_responses_strict_tools: geminiResponsesStrictTools,
-    gemini_interactions_enabled: geminiInteractionsEnabled,
+    gemini_google_search: geminiGoogleSearch,
+    gemini_google_maps: geminiGoogleMaps,
+    gemini_file_search_stores: geminiFileSearchStores,
+    claude_hosted_tools: claudeHostedTools,
     responses_hosted_tools: responsesHostedTools,
     responses_hosted_tool_models: responsesHostedToolModels,
     responses_file_search_store_ids: responsesFileSearchStores,
@@ -616,7 +657,7 @@ function buildSettingJSON(formData: ChannelFormValues): string {
     thinking_to_content: formData.thinking_to_content || false,
     proxy: formData.proxy || '',
     pass_through_body_enabled: formData.pass_through_body_enabled || false,
-    responses_websocket_enabled: formData.responses_websocket_enabled || false,
+    responses_websocket_enabled: formData.responses_websocket_enabled,
     system_prompt: formData.system_prompt || '',
     system_prompt_override: formData.system_prompt_override || false,
   })
@@ -667,23 +708,33 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     delete settingsObj.aws_key_type
   }
 
-  if (
-    NATIVE_TOKEN_COUNT_CHANNEL_TYPES.includes(formData.type) &&
-    formData.native_token_count_enabled
-  ) {
-    settingsObj.native_token_count_enabled = true
+  if (formData.type === 24) {
+    // Existing explicit API overrides survive edits to unrelated settings.
+    settingsObj.gemini_google_search = formData.gemini_google_search === true
+    settingsObj.gemini_google_maps = formData.gemini_google_maps === true
+    settingsObj.gemini_file_search_stores = geminiStoreNames(
+      formData.gemini_file_search_stores
+    )
   } else {
-    delete settingsObj.native_token_count_enabled
-  }
-  if (formData.type === 24 && formData.gemini_responses_strict_tools) {
-    settingsObj.gemini_responses_strict_tools = true
-  } else {
+    if (
+      NATIVE_TOKEN_COUNT_CHANNEL_TYPES.includes(formData.type) &&
+      formData.native_token_count_enabled !== undefined
+    ) {
+      settingsObj.native_token_count_enabled =
+        formData.native_token_count_enabled
+    } else {
+      delete settingsObj.native_token_count_enabled
+    }
+    delete settingsObj.gemini_google_search
+    delete settingsObj.gemini_google_maps
+    delete settingsObj.gemini_file_search_stores
     delete settingsObj.gemini_responses_strict_tools
-  }
-  if (formData.type === 24 && formData.gemini_interactions_enabled) {
-    settingsObj.gemini_interactions_enabled = true
-  } else {
     delete settingsObj.gemini_interactions_enabled
+  }
+  if (formData.type === 14) {
+    settingsObj.claude_hosted_tools = formData.claude_hosted_tools ?? []
+  } else {
+    delete settingsObj.claude_hosted_tools
   }
   if (formData.type === 1 && formData.responses_hosted_tools?.length) {
     settingsObj.responses_hosted_tools = formData.responses_hosted_tools

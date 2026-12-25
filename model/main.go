@@ -178,6 +178,13 @@ func chooseDB(envName string, isLog bool) (*gorm.DB, common.DatabaseType, error)
 	return db, common.DatabaseTypeSQLite, err
 }
 
+// For a binary-only hot replacement on an already migrated database, pin
+// the opt-out to this release. A subsequent version runs migrations normally.
+func runStartupMigrations() bool {
+	unchanged := os.Getenv("MIGRATED_SCHEMA_FOR_VERSION")
+	return common.IsMasterNode && (unchanged == "" || unchanged != common.Version || common.Version == "v0.0.0")
+}
+
 func InitDB() (err error) {
 	db, dbType, err := chooseDB("SQL_DSN", false)
 	if err == nil {
@@ -204,7 +211,7 @@ func InitDB() (err error) {
 		sqlDB.SetMaxOpenConns(common.GetEnvOrDefault("SQL_MAX_OPEN_CONNS", 1000))
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 60)))
 
-		if !common.IsMasterNode {
+		if !runStartupMigrations() {
 			return nil
 		}
 		if common.UsingMainDatabase(common.DatabaseTypeMySQL) {
@@ -248,7 +255,7 @@ func InitLogDB() (err error) {
 		sqlDB.SetMaxOpenConns(common.GetEnvOrDefault("SQL_MAX_OPEN_CONNS", 1000))
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 60)))
 
-		if !common.IsMasterNode {
+		if !runStartupMigrations() {
 			return nil
 		}
 		common.SysLog("database migration started")

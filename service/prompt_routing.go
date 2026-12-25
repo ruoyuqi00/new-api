@@ -7,6 +7,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
@@ -216,6 +217,7 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 		return nil, ""
 	}
 	requiredTools := common.GetContextKeyStringSlice(param.Ctx, constant.ContextKeyResponsesHostedTools)
+	geminiTools, _ := common.GetContextKeyType[dto.GeminiToolRequirements](param.Ctx, constant.ContextKeyGeminiToolRequirements)
 	fileSearchStores := common.GetContextKeyStringSlice(param.Ctx, constant.ContextKeyResponsesFileSearchStores)
 	for _, id := range match.Rule.ChannelIDs {
 		if _, skipped := match.SkippedChannelIDs[id]; skipped {
@@ -231,7 +233,7 @@ func NextPromptRoutingChannel(param *RetryParam) (*model.Channel, string) {
 		if RequiresNativeClaudeFiles(param.Ctx) && channel.Type != constant.ChannelTypeAnthropic {
 			continue
 		}
-		if !channel.SupportsResponsesHostedTools(param.ModelName, requiredTools, fileSearchStores) {
+		if !channel.SupportsClaudeHostedTools(common.GetContextKeyStringSlice(param.Ctx, constant.ContextKeyClaudeHostedTools)) || !channel.SupportsGeminiTools(geminiTools) || !channel.SupportsResponsesHostedTools(param.ModelName, requiredTools, fileSearchStores) {
 			continue
 		}
 		if param.ImageRequirements != nil && !model.ChannelSupportsImageRequest(channel, param.ModelName, *param.ImageRequirements) {

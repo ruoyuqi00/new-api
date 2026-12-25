@@ -351,6 +351,10 @@ func (r replayableBodyReader) Size() int64 {
 	return r.storage.Size()
 }
 
+func (r replayableBodyReader) Bytes() ([]byte, error) {
+	return r.storage.Bytes()
+}
+
 func (r replayableBodyReader) NewReader() (io.ReadCloser, error) {
 	return r.storage.NewReader()
 }
